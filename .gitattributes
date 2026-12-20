@@ -1,3 +1,6 @@
 # The launchers only work with their own system's line endings
 *.command text eol=lf
 *.bat text eol=crlf
+
+# Compiled from src/ by "npm run build"
+web/js/*.js linguist-generated

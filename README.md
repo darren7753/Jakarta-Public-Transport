@@ -240,7 +240,7 @@ BMKG's forecast updates twice a day, so the worker only fetches a place again af
 | Traffic cameras on routes | ~640 at 356 spots |
 | Weather places | ~600 kelurahan in Jakarta and the 8 cities around it |
 | Frame rate | steady 60 fps with ~3,900 buses |
-| Front-end build step | none: plain ES modules |
+| Front end | TypeScript (strict), compiled to plain ES modules; no bundler |
 | Python dependencies | 1 (`paho-mqtt`) |
 
 ## Run it yourself
@@ -273,6 +273,15 @@ uv run build_cctv.py           # refresh the camera list
 uv run build_weather.py        # refresh the weather places (rarely needed)
 ```
 
+To change the page's code (you need [Node.js](https://nodejs.org); running the map doesn't):
+
+```bash
+npm install                    # once: the TypeScript compiler and the libraries' types
+npm run build                  # checks the types in src/ and writes web/js/ (npm run watch: after every save)
+```
+
+The page runs the files in `web/js/`, which are committed so the map starts without Node.js. Edit `src/`, never `web/js/`, and commit both.
+
 The official route-map pictures are not in this repository, so the **Original** tab of the route panel stays off. The live diagram works without them.
 
 ## Project layout
@@ -289,17 +298,20 @@ cctv_review.json      what each camera really shows, found by looking at its pic
 build_weather.py      region codes + BMKG → web/weather.json
 bus_models/           three.js bus models and the script that bakes them into sprite sheets
 readme_shots.py       takes the pictures and animations in this README, always at the same places and size
-web/
+src/                  the page's code in TypeScript
+  types.d.ts          the shapes of the data: schedule, bus reports, cameras, weather
+  app.ts              state, panels, search, follow, polling
+  map.ts              MapLibre map, own basemap style, routes, stops, camera
+  buses.ts            WebGL shaders that draw and move the buses
+  road.ts             snapping buses onto their trip's road
+  line.ts             the live route diagram
+  cctv.ts             camera spots along the road, the video players (mpegts.js for Molecool, hls.js for the rest)
+  weather.ts          warnings, forecast chips, time bar
+  vehicles.ts         hull number → bus model
+web/                  what the server sends to the browser
   index.html          page structure
   styles.css          all styles, light and dark tokens
-  app.js              state, panels, search, follow, polling
-  map.js              MapLibre map, own basemap style, routes, stops, camera
-  buses.js            WebGL shaders that draw and move the buses
-  road.js             snapping buses onto their trip's road
-  line.js             the live route diagram
-  cctv.js             camera spots along the road, the video players (mpegts.js for Molecool, hls.js for the rest)
-  weather.js          warnings, forecast chips, time bar
-  vehicles.js         hull number → bus model
+  js/                 src/ compiled by `npm run build`; don't edit
   buses/              baked bus pictures and meshes
   vendor/             MapLibre GL JS, hls.js and mpegts.js, served locally
 ```

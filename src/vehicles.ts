@@ -1,4 +1,5 @@
-// Which vehicle is this bus, and how big to draw it. The models themselves are made in bus_models/ and drawn by buses.js.
+// Which vehicle is this bus, and how big to draw it. The models themselves are made in bus_models/ and drawn by buses.ts.
+import type { ModelId } from "./types.js";
 
 // From the hull number where we know it, otherwise the usual vehicle of its service type. Ranges from
 // id.wikipedia.org/wiki/Armada_Transjakarta, checked bus by bus on 17 Dec 2026 against en.wikipedia "Transjakarta" and
@@ -17,38 +18,38 @@ const RANGES = {
   "royal-purple": "TJ 532-631",
   "double-decker": "TJ 347-354, TJ 381-387, TJ 884",
 };
-const BY_SERVICE = { "Mikrotrans": "van", "BRT": "single-blue", "Angkutan Umum Integrasi": "single-red",
+const BY_SERVICE: Record<string, ModelId> = { "Mikrotrans": "van", "BRT": "single-blue", "Angkutan Umum Integrasi": "single-red",
                      "Transjabodetabek": "single-red", "Royaltrans": "royal-purple", "Bus Wisata": "double-decker" };
 const VAN_OPERATORS = new Set(["KWK", "KMJ", "KPM", "BDL", "PUS", "LSG", "KMK", "PRM", "KJG", "KLM", "KST"]);   // small-bus operators (they also run some Rusun routes)
-const VEHICLE = { "artic-blue": "Articulated bus, 18 m", "maxi-blue": "Extra-long bus, 14 m", "single-blue": "Single bus, 12 m",
+const VEHICLE: Record<ModelId, string> = { "artic-blue": "Articulated bus, 18 m", "maxi-blue": "Extra-long bus, 14 m", "single-blue": "Single bus, 12 m",
   "single-red": "Metrotrans, 12 m", "single-orange": "Metrotrans, 12 m", "medium-red": "Minitrans, 7 m",
   "royal-purple": "Royaltrans", "double-decker": "Double-decker", "van": "Mikrotrans van" };
-const MODELS = Object.keys(VEHICLE);
+const MODELS = Object.keys(VEHICLE) as ModelId[];
 
-const ranges = {};                                        // operator -> [[from, to, model]]
-for (const [model, txt] of Object.entries(RANGES)) txt.split(", ").forEach(s => {
-  const [, op, a, b] = s.match(/^(\w+) (\d+)(?:-(\d+))?$/);
+const ranges: Record<string, [from: number, to: number, model: ModelId][]> = {};                                        // operator -> [[from, to, model]]
+for (const [model, txt] of Object.entries(RANGES) as [ModelId, string][]) txt.split(", ").forEach(s => {
+  const [, op, a, b] = s.match(/^(\w+) (\d+)(?:-(\d+))?$/)!;
   (ranges[op] ||= []).push([+a, +(b || a), model]);
 });
-function vehicleOf(id, service) {
+function vehicleOf(id: string, service: string | null): ModelId {
   const m = /^([A-Z]+)-?(\d+)/.exec(id || "");
   if (m) {
     const hit = (ranges[m[1]] || []).find(r => +m[2] >= r[0] && +m[2] <= r[1]);
     if (hit) return hit[2];
     if (VAN_OPERATORS.has(m[1])) return "van";
   }
-  return BY_SERVICE[service] || "medium-red";
+  return BY_SERVICE[service!] || "medium-red";
 }
 
 // How long a 12 m bus is on screen, in px, at map zoom z. Much larger than life when zoomed out, or you would not see it.
 const PX = [[9, 13], [10, 17], [12, 28], [14, 42], [16, 60], [17, 72], [18, 84]];
-function px12(z) {
+function px12(z: number) {
   const i = PX.findIndex(p => z <= p[0]);
   if (i < 1) return PX[i ? PX.length - 1 : 0][1];
   const [[z0, p0], [z1, p1]] = [PX[i - 1], PX[i]];
   return p0 + (p1 - p0) * (z - z0) / (z1 - z0);
 }
 // px per metre for a vehicle `len` metres long. Length differences are close to real up close and softened when zoomed out, or a 4 m van would be a speck.
-const pxPerMetre = (len, z) => { const p = px12(z); return p * (len / 12) ** (.55 + .35 * Math.min(1, Math.max(0, (p - 17) / 45))) / len; };
+const pxPerMetre = (len: number, z: number) => { const p = px12(z); return p * (len / 12) ** (.55 + .35 * Math.min(1, Math.max(0, (p - 17) / 45))) / len; };
 
 export { MODELS, VEHICLE, vehicleOf, pxPerMetre };

@@ -5,6 +5,9 @@ __pycache__/
 .pytest_cache/
 .ruff_cache/
 
+# Node (only for compiling src/ to web/js/)
+node_modules/
+
 # Secrets and logs
 .env
 .env.*

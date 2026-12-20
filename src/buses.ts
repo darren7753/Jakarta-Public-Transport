@@ -5,60 +5,63 @@
 import { map, dark, tilted, lens, through, mercX, mercY } from "./map.js";
 import { ORIGIN, X, Y, nearest, onRoad, pointAt } from "./road.js";
 import { MODELS, vehicleOf, pxPerMetre } from "./vehicles.js";
+import type { BusReport, LiveBus, ModelId, ModelShape, OnRoad, Pt, RawReport, Road, RoadReport, Sheet, TimedReport, Track, View } from "./types.js";
+
+type Drawn = { p: Pt; h: number; g: Road | null | undefined; s: number };      // how a bus was drawn just before its report came in
 
 const LIVE_AGE = 240;            // a bus counts as "live" if we heard from it within this many seconds (buses off screen are
                                  // refreshed by a ~2 min sweep of the city, so their last report can be that old)
 // id -> { b, kind (which model, a number), t0, dur, gap, rgb, look..., and one of two ways to move:
 //   on its road:  g (the road), s0m -> s1m (metres along it), way (1, or -1 if it is driving its trip's road the other way), off (a small leftover offset that fades away)
 //   off its road: g null, from -> to in a straight line, pointing at h1 }
-const fleet = new Map();
+const fleet = new Map<string, LiveBus>();
 let serverClock = { ts: 0, local: 0 };
-const setServerTime = ts => {                            // small differences are only how long the answer took: ease towards them, so a glide never stutters
+const setServerTime = (ts: number) => {                            // small differences are only how long the answer took: ease towards them, so a glide never stutters
   const now = performance.now(), off = ts - (serverNow() || 0);
   serverClock = { ts: serverClock.ts && Math.abs(off) < 1.5 ? ts - off * .9 : ts, local: now };
 };
 const redrawBuses = () => { lastDraw = 0; };
 const serverNow = () => serverClock.ts + (performance.now() - serverClock.local) / 1000;
-const ageOf = b => Math.max(0, serverNow() - b.recv);
-const isLive = b => ageOf(b) <= LIVE_AGE;
+const ageOf = (b: BusReport) => Math.max(0, serverNow() - b.recv);
+const isLive = (b: BusReport) => ageOf(b) <= LIVE_AGE;
 
 // Progress towards the latest report. If the next one is late the bus keeps drifting at its last speed, slowing to a stop.
-function progress(e, now) {
+function progress(e: LiveBus, now: number) {
   const p = Math.max(0, (now - e.t0) / e.dur);
   if (p <= 1 || e.hold) return Math.min(p, 1);           // hold: easing back or parked, so no drifting
   const q = Math.min(p - 1, 1);
   return 1 + q - q * q / 2;
 }
 // The bus being looked at is drawn exactly BEHIND seconds ago: between the two reports around that moment, both already here. So its
-// place on the map is where it really was, at a known time, and a camera's video held to the same delay shows the same moment (cctv.js).
+// place on the map is where it really was, at a known time, and a camera's video held to the same delay shows the same moment (cctv.ts).
 // e.track: { raws: its reports of the last minute { t: the report's own time, p: map position, m: [x, y] in metres }, g: its road (null: on none we know),
 // way, reps: the same reports as { t, s: metres along that road }, pts: those with their times put right (timed), and what is left of the last correction, fading out since `at`:
 // off (metres along the road), shift (map position), turn (radians) }
 const BEHIND = 12, FADE = 2500;
 // A video that can't be as fresh as that (the relay, 10-20 s) is not waited for: the map waits for the video instead (delayMap). It gets there gently.
 let delay = { from: BEHIND, to: BEHIND, at: 0 };
-const behindAt = now => delay.from + Math.sign(delay.to - delay.from) * Math.min(Math.abs(delay.to - delay.from), Math.max(0, now - delay.at) / 5000);
-function delayMap(sec) { if (Math.abs(sec - delay.to) > .7) { const now = performance.now(); delay = { from: behindAt(now), to: sec, at: now }; } }
-let chosen = null;
-function between(pts, t) {                               // where in a list of reports time t is -> [the report before, the one after, how far from one to the other]
+const behindAt = (now: number) => delay.from + Math.sign(delay.to - delay.from) * Math.min(Math.abs(delay.to - delay.from), Math.max(0, now - delay.at) / 5000);
+function delayMap(sec: number) { if (Math.abs(sec - delay.to) > .7) { const now = performance.now(); delay = { from: behindAt(now), to: sec, at: now }; } }
+let chosen: string | null = null;
+function between<T extends { t: number }>(pts: T[], t: number): [T, T, number] {                               // where in a list of reports time t is -> [the report before, the one after, how far from one to the other]
   const n = pts.length; if (n < 2 || t <= pts[0].t) return [pts[0], pts[0], 0];
   let i = n - 1; while (i > 1 && t < pts[i - 1].t) i--;
   const a = pts[i - 1], b = pts[i], q = Math.min(t - b.t, 6);
   return [a, b, q <= 0 ? (t - a.t) / (b.t - a.t) : 1 + (q - q * q / 12) / (b.t - a.t)];      // the next report is late: carry on, slowing to a stop
 }
 // Metres along its road at time t (server clock, seconds): a smooth line through the reports, so it brakes and pulls away like a bus, and never overshoots one
-function trackAt(e, t) {
-  const [a, b, q] = between(e.track.pts, t); if (a === b || q >= 1) return b.s + (q > 1 ? b.v * (q - 1) * (b.t - a.t) : 0);
+function trackAt(e: LiveBus, t: number) {
+  const [a, b, q] = between(e.track!.pts, t); if (a === b || q >= 1) return b.s + (q > 1 ? b.v * (q - 1) * (b.t - a.t) : 0);
   const h = b.t - a.t, m = (b.s - a.s) / h, r = q * q, c = r * q;
   return a.s * (2 * c - 3 * r + 1) + b.s * (3 * r - 2 * c) + h * (calmed(a.v, m) * (c - 2 * r + q) + calmed(b.v, m) * (c - r));
 }
-const calmed = (v, m) => v * m <= 0 ? 0 : Math.sign(m) * Math.min(Math.abs(v), 3 * Math.abs(m));
+const calmed = (v: number, m: number) => v * m <= 0 ? 0 : Math.sign(m) * Math.min(Math.abs(v), 3 * Math.abs(m));
 // The GPS of a standing bus holds its place and lets go too late: the next report has it 50-80 m further within 3 s, when the cameras saw it leave
 // up to 6 s before (90 passes, 2026-12-20). So when a place could only be reached by pulling away harder than PULL, the bus left the one before
 // it earlier than that report says. reps: [{ t, s }] in order -> the same with times a bus can drive, and its speed v at each.
 const PULL = 1.1;
-function timed(reps, way) {
-  const p = reps.map(r => ({ t: r.t, s: r.s })), along = (a, b) => (b.s - a.s) * way;
+function timed(reps: RoadReport[], way: number) {
+  const p = reps.map(r => ({ t: r.t, s: r.s }) as TimedReport), along = (a: RoadReport, b: RoadReport) => (b.s - a.s) * way;
   for (let i = p.length - 2; i >= 0; i--) {
     const a = p[i], b = p[i + 1], c = p[i + 2], far = along(a, b), dt = b.t - a.t; if (far < 8) continue;
     let k = i; while (k > 0 && Math.abs(along(p[k - 1], a)) < 4) k--;      // it stood there since report k
@@ -74,22 +77,22 @@ function timed(reps, way) {
   p.forEach((q, i) => { const l = m[i - 1], r = m[i]; q.v = l == null ? r ?? 0 : r == null ? l : l * r <= 0 || Math.min(Math.abs(l), Math.abs(r)) < .3 ? 0 : 2 * l * r / (l + r); });
   return p;
 }
-const rawAt = (e, t, k = "p") => { const [a, b, q] = between(e.track.raws, t); return [a[k][0] + (b[k][0] - a[k][0]) * q, a[k][1] + (b[k][1] - a[k][1]) * q]; };
-const shownAt = now => serverNow() + (now - performance.now()) / 1000 - behindAt(now);      // the moment the map shows
-const left = (k, now) => { const t = Math.min(1, Math.max(0, (now - k.at) / FADE)); return 1 - t * t * (3 - 2 * t); };
-const alongAt = (e, now) => e.track?.g ? trackAt(e, shownAt(now)) + e.track.off * left(e.track, now) : e.s0m + (e.s1m - e.s0m) * progress(e, now);
-const rawOf = (t, b, raw) => ({ t, p: raw, m: [X(b.lon), Y(b.lat)] });
-function keepTrack(e, was) {                             // after a report of the chosen bus; was: how it was drawn until now { p, h, g, s }
-  const now = performance.now(), t = e.b.recv, g = e.g, way = e.way || 1, k = e.track ||= { raws: [], reps: [], pts: [], g: null, h: NONE, off: 0 }, last = k.raws[k.raws.length - 1], gap = last ? t - last.t : 0;
-  const on = g && k.g === g && k.way === way && k.reps.length && gap < 130 && Math.abs(e.seen - k.reps[k.reps.length - 1].s) < gap * 35;      // further along the same road, as far as it can have driven
+const rawAt = (e: LiveBus, t: number, k: "p" | "m" = "p"): Pt => { const [a, b, q] = between(e.track!.raws, t); return [a[k][0] + (b[k][0] - a[k][0]) * q, a[k][1] + (b[k][1] - a[k][1]) * q]; };
+const shownAt = (now: number) => serverNow() + (now - performance.now()) / 1000 - behindAt(now);      // the moment the map shows
+const left = (k: Track, now: number) => { const t = Math.min(1, Math.max(0, (now - k.at) / FADE)); return 1 - t * t * (3 - 2 * t); };
+const alongAt = (e: LiveBus, now: number) => e.track?.g ? trackAt(e, shownAt(now)) + e.track.off * left(e.track, now) : e.s0m + (e.s1m - e.s0m) * progress(e, now);
+const rawOf = (t: number, b: BusReport, raw: Pt): RawReport => ({ t, p: raw, m: [X(b.lon), Y(b.lat)] });
+function keepTrack(e: LiveBus, was: Drawn) {                             // after a report of the chosen bus; was: how it was drawn until now { p, h, g, s }
+  const now = performance.now(), t = e.b.recv, g = e.g, way = e.way || 1, k = e.track ||= { raws: [], reps: [], pts: [], g: null, h: NONE, off: 0 } as unknown as Track, last = k.raws[k.raws.length - 1], gap = last ? t - last.t : 0;
+  const on = g && k.g === g && k.way === way && k.reps.length && gap < 130 && Math.abs(e.seen! - k.reps[k.reps.length - 1].s) < gap * 35;      // further along the same road, as far as it can have driven
   if (gap > 20 && !on || last && apart(last.p, e.raw) > 150 + gap * 35) k.raws = [];      // a long silence, or a jump: start again
   k.raws.push(rawOf(t, e.b, e.raw)); while (k.raws.length > 2 && t - k.raws[1].t > 60) k.raws.shift();
   if (!g) k.reps = [];
   else if (k.g === g && k.way === way && k.raws.length > 1 && k.reps.length) {
-    const end = k.reps[k.reps.length - 1], back = (e.seen - end.s) * way < 0 && Math.abs(e.seen - end.s) < 35;      // GPS wander of a standing bus: wait there
-    k.reps.push({ t, s: back ? end.s : e.seen }); while (k.reps.length > 2 && t - k.reps[1].t > 60) k.reps.shift();
+    const end = k.reps[k.reps.length - 1], back = (e.seen! - end.s) * way < 0 && Math.abs(e.seen! - end.s) < 35;      // GPS wander of a standing bus: wait there
+    k.reps.push({ t, s: back ? end.s : e.seen! }); while (k.reps.length > 2 && t - k.reps[1].t > 60) k.reps.shift();
   } else {                                               // a road new to it (just opened, a new trip, turned round): its last reports, put on that road
-    k.reps = [{ t, s: e.seen }]; let bad = 0;
+    k.reps = [{ t, s: e.seen! }]; let bad = 0;
     for (let i = k.raws.length - 2; i >= 0; i--) {
       const r = k.raws[i], to = k.reps[0], far = 60 + (to.t - r.t) * 30, hit = nearest(g, r.m, way > 0 ? Math.max(0, to.s - far) : to.s - 35, way > 0 ? to.s + 35 : to.s + far);
       if (hit.d > 40) { if (bad++) break; continue; }      // one report beside the road is a GPS slip, two are another road
@@ -103,9 +106,9 @@ function keepTrack(e, was) {                             // after a report of th
   const p = posAt(e, now), far = apart(was.p, p); if (far < 200) k.shift = [was.p[0] - p[0], was.p[1] - p[1]];
   const h = headingAt(e, now); if (was.h !== NONE && h !== NONE && far < 200) k.turn = turnBy(was.h, h);
 }
-function watchBus(id) {                                  // the bus being looked at (null: none)
+function watchBus(id: string | null) {                                  // the bus being looked at (null: none)
   if (chosen === id) return;
-  const now = performance.now(), old = chosen && fleet.get(chosen), e = id && fleet.get(id);
+  const now = performance.now(), old = (chosen && fleet.get(chosen)) as LiveBus | undefined, e = (id && fleet.get(id)) as LiveBus | undefined;
   if (old?.track) {                                      // back to the plain glide, from where it is drawn now to its last report
     const p = posAt(old, now), h = headingAt(old, now), s = old.g ? alongAt(old, now) : 0; old.track = null;
     if (old.g) { old.s0m = s; const q = pointAt(old.g, s); old.off = [p[0] - q[0], p[1] - q[1]]; } else { old.from = p; old.to = old.raw; old.h1 = h; }
@@ -113,15 +116,15 @@ function watchBus(id) {                                  // the bus being looked
   }
   chosen = id; delay = { from: BEHIND, to: BEHIND, at: 0 };
   if (!e) return;
-  const was = { p: posAt(e, now), h: headingAt(e, now), g: e.g, s: e.g ? alongAt(e, now) : 0 }, t = e.b.recv;
-  e.track = { raws: (e.hist || []).filter(h => h.b && h.t < t && t - h.t < 20).map(h => rawOf(h.t, h.b, h.raw)), reps: [], pts: [], g: null, h: was.h, off: 0 };
+  const was: Drawn = { p: posAt(e, now), h: headingAt(e, now), g: e.g, s: e.g ? alongAt(e, now) : 0 }, t = e.b.recv;
+  e.track = { raws: (e.hist || []).filter(h => h.b && h.t < t && t - h.t < 20).map(h => rawOf(h.t, h.b, h.raw)), reps: [], pts: [], g: null, h: was.h, off: 0 } as unknown as Track;
   keepTrack(e, was);
 }
 // Where the chosen bus was `behind` seconds ago, for a video that is that far behind: metres along its road, or (spotBehind) a place [x, y]. null when it isn't followed this way.
-const alongBehind = (e, behind) => e.track?.g ? trackAt(e, serverNow() - behind) : null;
-const spotBehind = (e, behind) => e.track ? rawAt(e, serverNow() - behind, "m") : null;
-const fade = (e, now) => { const t = Math.min(1, Math.max(0, (now - e.t0) / Math.min(e.dur, 2500))); return 1 - t * t * (3 - 2 * t); };
-function posAt(e, now = performance.now()) {
+const alongBehind = (e: LiveBus, behind: number) => e.track?.g ? trackAt(e, serverNow() - behind) : null;
+const spotBehind = (e: LiveBus, behind: number) => e.track ? rawAt(e, serverNow() - behind, "m") : null;
+const fade = (e: LiveBus, now: number) => { const t = Math.min(1, Math.max(0, (now - e.t0) / Math.min(e.dur, 2500))); return 1 - t * t * (3 - 2 * t); };
+function posAt(e: LiveBus, now = performance.now()): Pt {
   if (e.track) {
     const k = e.track, f = left(k, now), p = k.g ? pointAt(k.g, alongAt(e, now)) : rawAt(e, shownAt(now));
     return [p[0] + k.shift[0] * f, p[1] + k.shift[1] * f];
@@ -132,16 +135,16 @@ function posAt(e, now = performance.now()) {
 }
 // Which way it points, in radians clockwise from north. On its road: from the road under its back to the road under its front, `half`
 // metres either way, so it swings through corners like a real bus. Elsewhere: the way it moves, or what the feed says. NONE = unknown.
-const NONE = -100, turnBy = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));      // the short way round
-function headingAt(e, now = performance.now(), half = 8) {
+const NONE = -100, turnBy = (a: number, b: number) => Math.atan2(Math.sin(b - a), Math.cos(b - a));      // the short way round
+function headingAt(e: LiveBus, now = performance.now(), half = 8) {
   const k = e.track;
   let h = e.h1;
   if (k && !k.g) {                                       // off any road: the way it moves, turning at most a quarter turn a second. Standing, its GPS wanders: it keeps facing the way it did
-    const t = shownAt(now), far = [rawAt(e, t - 5), rawAt(e, t + 5)], near = [rawAt(e, t - 1.5), rawAt(e, t + 1.5)], sec = now / 1000, m = Math.max(0, sec - (k.ht ?? -1e9)) * Math.PI / 2;
+    const t = shownAt(now), far: [Pt, Pt] = [rawAt(e, t - 5), rawAt(e, t + 5)], near: [Pt, Pt] = [rawAt(e, t - 1.5), rawAt(e, t + 1.5)], sec = now / 1000, m = Math.max(0, sec - (k.ht ?? -1e9)) * Math.PI / 2;
     if (apart(...far) > GUESS) { const to = against(bearing(...near), bearing(...far)) || apart(...near) < 3 ? bearing(...far) : bearing(...near); k.h = k.h === NONE ? to : k.h + Math.max(-m, Math.min(m, turnBy(k.h, to))); }
     k.ht = Math.max(k.ht ?? 0, sec); h = k.h !== NONE ? k.h : h;
   } else if (e.g) {
-    const g = k ? k.g : e.g, s = Math.min(g.s[g.n - 1] - 1, Math.max(1, alongAt(e, now)));
+    const g = (k ? k.g : e.g)!, s = Math.min(g.s[g.n - 1] - 1, Math.max(1, alongAt(e, now)));
     let a = pointAt(g, s - half), b = pointAt(g, s + half);
     if (apart(a, b) < half * .35) { a = pointAt(g, s - 3); b = pointAt(g, s); }      // right where the road turns back on itself both ends meet: keep the way it came in
     h = Math.atan2(b[0] - a[0], a[1] - b[1]) + ((k ? k.way : e.way) < 0 ? Math.PI : 0);
@@ -149,36 +152,36 @@ function headingAt(e, now = performance.now(), half = 8) {
   }
   return h === NONE ? h : h - (k ? k.turn * left(k, now) : e.lag * fade(e, now));      // lag: how far it still has to turn since the last report
 }
-const lngLatOf = e => { const p = posAt(e); return new maplibregl.MercatorCoordinate(p[0] + ORIGIN[0], p[1] + ORIGIN[1]).toLngLat(); };
+const lngLatOf = (e: LiveBus) => { const p = posAt(e); return new maplibregl.MercatorCoordinate(p[0] + ORIGIN[0], p[1] + ORIGIN[1]).toLngLat(); };
 
-const METRE = 1 / (40075017 * Math.cos(6.2 * Math.PI / 180)), apart = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) / METRE;
+const METRE = 1 / (40075017 * Math.cos(6.2 * Math.PI / 180)), apart = (a: Pt, b: Pt) => Math.hypot(a[0] - b[0], a[1] - b[1]) / METRE;
 // A standing bus's GPS wanders 15 m and more, which looks like driving backwards. So a bus only turns round (or changes to the other leg of
 // a road it drives out and back) once it is TURN metres from e.mark: the furthest it got the way it was going. Less (GUESS) while its
 // direction is only a first guess, not yet driven. A leg its next stop points to needs no proof.
-const TURN = 60, GUESS = 25, bearing = (a, b) => Math.atan2(b[0] - a[0], a[1] - b[1]), against = (a, b) => a !== NONE && b !== NONE && Math.cos(a - b) < -.3;
-function ingest(b) {
+const TURN = 60, GUESS = 25, bearing = (a: Pt, b: Pt) => Math.atan2(b[0] - a[0], a[1] - b[1]), against = (a: number, b: number) => a !== NONE && b !== NONE && Math.cos(a - b) < -.3;
+function ingest(b: BusReport) {
   const e = b.id === chosen ? fleet.get(b.id) : null;
   if (!e) { take(b); if (b.id === chosen) { chosen = null; watchBus(b.id); } return; }
-  const now = performance.now(), was = { p: posAt(e, now), h: headingAt(e, now), g: e.track?.g, s: e.track?.g ? alongAt(e, now) : 0 };
+  const now = performance.now(), was: Drawn = { p: posAt(e, now), h: headingAt(e, now), g: e.track?.g, s: e.track?.g ? alongAt(e, now) : 0 };
   take(b);
   if (e.b === b) keepTrack(e, was);                      // not for a report we already had: that would start the correction over
 }
-function take(b) {
-  const raw = [mercX(b.lon) - ORIGIN[0], mercY(b.lat) - ORIGIN[1]], now = performance.now(), said = b.brg ? b.brg * Math.PI / 180 : NONE;
+function take(b: BusReport) {
+  const raw: Pt = [mercX(b.lon) - ORIGIN[0], mercY(b.lat) - ORIGIN[1]], now = performance.now(), said = b.brg ? b.brg * Math.PI / 180 : NONE;
   let e = fleet.get(b.id);
   if (e && b.recv <= e.b.recv) return;                   // duplicate from the overlap window
   const sameTrip = e && e.g && e.b.trip === b.trip, step = e ? apart(e.raw, raw) : 0, soon = e && b.recv - e.b.recv < 60, sure = e && apart(e.mark, raw) >= (e.known ? TURN : GUESS),
-    moved = step > 15 && soon ? bearing(e.raw, raw) : null, at = sameTrip ? e.seen : null;
+    moved = step > 15 && soon ? bearing(e!.raw, raw) : null, at = sameTrip ? e!.seen : null;
   let road = onRoad(b, at, moved), way = wayOf(e, road, moved, said);
   if (!e) {
-    e = { b, kind: MODELS.indexOf(vehicleOf(b.id, b.type)), t0: now, dur: 1, gap: 3000, a0: 0, a1: 0, s0: .4, s1: .4, rgb: [.6, .6, .6] }; fleet.set(b.id, e);
+    e = { b, kind: MODELS.indexOf(vehicleOf(b.id, b.type)), t0: now, dur: 1, gap: 3000, a0: 0, a1: 0, s0: .4, s1: .4, rgb: [.6, .6, .6] } as unknown as LiveBus; fleet.set(b.id, e);
     rest(e, road, raw, said, way); mark(e, road, raw, true); return;
   }
   if (sameTrip && soon && road) {
-    const other = (r, w) => w !== e.way || Math.abs(r.s - e.seen) > step + TURN;      // that would be turning round, or the other leg
+    const other = (r: { s: number }, w: number) => w !== e!.way || Math.abs(r.s - e.seen!) > step + TURN;      // that would be turning round, or the other leg
     if (!sure && moved != null && other(road, way)) {      // only wandering: stay
       road = onRoad(b, at, null); way = e.way;
-      if (!road || other(road, way)) road = { g: e.g, s: e.seen };
+      if (!road || other(road, way)) road = { g: e.g, s: e.seen } as OnRoad;
     } else if (sure && moved == null) {                  // turned round, but too slowly for `moved`
       const m = bearing(e.mark, raw), r = onRoad(b, at, m), w = wayOf(e, r, m, said); if (r && other(r, w)) { road = r; way = w; }
     }
@@ -195,8 +198,8 @@ function take(b) {
   let back = false;
   if (road) {
     e.way = way;
-    const onSame = e.g === road.g && Math.abs(road.s - along) < far * 2.5 + 60;      // much longer by road than straight across: it was on the other side, don't race around
-    e.s0m = onSame ? along : Math.max(0, road.s - far * e.way);      // joining a road: start as far back as it has to travel
+    const onSame = e.g === road.g && Math.abs(road.s - along!) < far * 2.5 + 60;      // much longer by road than straight across: it was on the other side, don't race around
+    e.s0m = onSame ? along! : Math.max(0, road.s - far * e.way);      // joining a road: start as far back as it has to travel
     back = (road.s - e.s0m) * e.way < 0;
     e.g = road.g; e.from = e.to = to;
   } else {
@@ -207,10 +210,10 @@ function take(b) {
   }
   e.hold = still || back; e.t0 = now; e.dur = still ? 1500 : Math.min(Math.max(e.gap * 1.1, 1500), 16000) * (back ? 2.5 : 1);  // it had drifted too far: ease back slowly
   if (road) { e.seen = road.s; e.s1m = back && Math.abs(e.s0m - road.s) < 35 ? e.s0m : road.s;      // a little too far ahead: wait there, don't reverse up the road
-    const p = pointAt(e.g, e.s0m); e.off = [cur[0] - p[0], cur[1] - p[1]]; }
+    const p = pointAt(e.g!, e.s0m); e.off = [cur[0] - p[0], cur[1] - p[1]]; }
   e.raw = raw; e.lag = 0; turnFrom();
 }
-function mark(e, road, raw, anew) {                      // anew: first seen, or after a long silence: its direction is a guess until it has driven 40 m
+function mark(e: LiveBus, road: OnRoad | null, raw: Pt, anew: boolean) {                      // anew: first seen, or after a long silence: its direction is a guess until it has driven 40 m
   e.mark = raw; e.markS = road ? road.s : 0;
   if (anew) { e.known = false; e.start = raw; } else e.known ||= apart(e.start, raw) >= 40;
 }
@@ -219,7 +222,7 @@ function mark(e, road, raw, anew) {                      // anew: first seen, or
 // GPS jitter is a big part of the distance, so we measure from the newest report at least SPEED_SPAN s old. Buses only seen by the
 // 2-minute sweep get the average since their last report (dt says which).
 const SPEED_SPAN = 10;
-function measure(e, b, road, raw) {
+function measure(e: LiveBus, b: BusReport, road: OnRoad | null, raw: Pt) {
   const now = b.recv, h = e.hist && e.b.trip === b.trip && now - e.b.recv <= 150 ? e.hist : (e.speed = null, []);
   h.push({ t: now, g: road ? road.g : null, s: road ? road.s : 0, raw, b });
   while (h.length > 2 && now - h[1].t >= SPEED_SPAN) h.shift();      // h[0]: the newest report at least SPEED_SPAN s back, if any
@@ -235,7 +238,7 @@ function measure(e, b, road, raw) {
 // after turning round, and the TiJe API gives the same trip id both ways). From its movement since a recent report; after a long gap
 // (the 2-minute sweep) from which way it went along the road; else keep what we knew; for a bus new to this road, from its GPS
 // heading when that says so clearly (it is rough, and useless when the bus stands still, so it never overrides what we know).
-function wayOf(e, road, moved, said) {
+function wayOf(e: LiveBus | undefined, road: OnRoad | null, moved: number | null, said: number) {
   if (!road) return e?.way || 1;
   if (moved != null) return Math.cos(moved - road.dir) < -.5 ? -1 : 1;
   if (e && e.g === road.g && e.seen != null && Math.abs(road.s - e.seen) > 80) return Math.sign(road.s - e.seen);
@@ -243,7 +246,7 @@ function wayOf(e, road, moved, said) {
   if (said !== NONE) { const c = Math.cos(said - road.dir); if (c < -.6) return -1; if (c > .6) return 1; }
   return 1;
 }
-function rest(e, road, raw, said, way = 1) {             // put it there at once, no gliding
+function rest(e: LiveBus, road: OnRoad | null, raw: Pt, said: number, way = 1) {             // put it there at once, no gliding
   e.t0 = performance.now(); e.dur = 1; e.raw = raw; e.lag = 0; e.off = [0, 0]; e.h1 = said; e.seen = road?.s; e.way = way;
   e.g = road ? road.g : null; e.s0m = e.s1m = road ? road.s : 0; e.from = e.to = road ? pointAt(road.g, road.s) : raw;
 }
@@ -258,7 +261,7 @@ attribute vec4 aPath; attribute vec3 aRgb; attribute vec4 aLook; attribute vec2 
 uniform vec2 uCentre, uAnchor, uSize; uniform vec4 uTurn; uniform float uWorld, uStep, uMix, uD;
 vec2 ground() { return (mix(aPath.xy, aPath.zw, uStep) - uCentre) * uWorld; }      // where the bus is, in px from the map's centre
 float heading() { return mix(aTurn.x, aTurn.y, uStep); }
-vec3 through(vec3 g) {                                   // same sum as through() in map.js; z is the distance from the camera
+vec3 through(vec3 g) {                                   // same sum as through() in map.ts; z is the distance from the camera
   vec2 r = vec2(g.x * uTurn.y + g.y * uTurn.x, g.y * uTurn.y - g.x * uTurn.x);
   return vec3(r.x, r.y * uTurn.w - g.z * uTurn.z, uD - r.y * uTurn.z - g.z * uTurn.w);
 }
@@ -347,23 +350,25 @@ void main() {
   colour = vec4(min(c, 1.) * vA, vA);
 }`;
 
-const busCanvas = document.getElementById("buses"), halo = document.getElementById("halo");
-const asked = { alpha: true, antialias: true, premultipliedAlpha: true, powerPreference: "high-performance" };
-const gl2 = busCanvas.getContext("webgl2", asked), gl = gl2 || busCanvas.getContext("webgl", asked);
+const busCanvas = document.getElementById("buses") as HTMLCanvasElement, halo = document.getElementById("halo")!;
+const asked: WebGLContextAttributes = { alpha: true, antialias: true, premultipliedAlpha: true, powerPreference: "high-performance" };
+const gl2 = busCanvas.getContext("webgl2", asked), gl = (gl2 || busCanvas.getContext("webgl", asked)) as WebGL2RenderingContext;      // WebGL 2 calls only where gl2 is there
 const STRIDE = 14, SPAN = 300, EVERY = 250;                // ms: how much movement each upload covers, and how often to upload
-let dots, pics, solid, quad, shapes, busBuffer, busCount = 0, rounds = [], busData = new Float32Array(0), busesReady = false, modelsReady = false;
-let uploadAt = 0, uploadView = null, lookAt = 0, lastDraw = 0;
-const busLayer = { show: true, halo: null, beforeFrame: null };   // set by app.js: buses on/off, which bus has the halo, per-frame hook
+let dots: Program, pics: Program, solid: Program, quad: WebGLBuffer, shapes: WebGLBuffer, busBuffer: WebGLBuffer, busCount = 0, rounds: Group[][] = [], busData = new Float32Array(0), busesReady = false, modelsReady = false;
+let uploadAt = 0, uploadView: View | null = null, lookAt = 0, lastDraw = 0;
+const busLayer: { show: boolean; halo: string | null; beforeFrame: (() => void) | null } = { show: true, halo: null, beforeFrame: null };   // set by app.ts: buses on/off, which bus has the halo, per-frame hook
 const LOOK_MS = 320;
 
-const INSTANCE = [["aPath", 4], ["aRgb", 3], ["aLook", 4], ["aTurn", 2], ["aKind", 1]], SHAPE = 5;      // attribute slots: 0-4 describe a bus, 5-7 a corner of its shape
-function program(vs, fs) {
-  const sh = (t, s) => { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS) && !gl.isContextLost()) console.error(gl.getShaderInfoLog(o)); return o; };
-  const id = gl.createProgram(), u = {};
+type Program = { id: WebGLProgram; u: Record<string, WebGLUniformLocation> };
+type Group = { kind: number; at: number; n: number };       // buses of one model, next to each other in busData
+const INSTANCE: [name: string, size: number][] = [["aPath", 4], ["aRgb", 3], ["aLook", 4], ["aTurn", 2], ["aKind", 1]], SHAPE = 5;      // attribute slots: 0-4 describe a bus, 5-7 a corner of its shape
+function program(vs: string, fs: string): Program {
+  const sh = (t: number, s: string) => { const o = gl.createShader(t)!; gl.shaderSource(o, s); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS) && !gl.isContextLost()) console.error(gl.getShaderInfoLog(o)); return o; };
+  const id = gl.createProgram(), u: Program["u"] = {};
   gl.attachShader(id, sh(gl.VERTEX_SHADER, vs)); gl.attachShader(id, sh(gl.FRAGMENT_SHADER, fs));
   [...INSTANCE.map(x => x[0]), "aPos", "aNor", "aUv"].forEach((n, i) => gl.bindAttribLocation(id, i, n));      // same slots in every program
   gl.linkProgram(id);
-  for (let i = gl.getProgramParameter(id, gl.ACTIVE_UNIFORMS) - 1; i >= 0; i--) { const n = gl.getActiveUniform(id, i).name.replace("[0]", ""); u[n] = gl.getUniformLocation(id, n); }
+  for (let i = gl.getProgramParameter(id, gl.ACTIVE_UNIFORMS) - 1; i >= 0; i--) { const n = gl.getActiveUniform(id, i)!.name.replace("[0]", ""); u[n] = gl.getUniformLocation(id, n)!; }
   return { id, u };
 }
 function initGl() {
@@ -376,7 +381,7 @@ function initGl() {
     pics = program(VSP, FSP); solid = program(VSS, FSS);
     quad = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, quad); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-.5, -.5, .5, -.5, -.5, .5, .5, .5]), gl.STATIC_DRAW);
     shapes = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, shapes); gl.bufferData(gl.ARRAY_BUFFER, m.bin, gl.STATIC_DRAW);
-    const tex = (type, unit) => { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(type, gl.createTexture()); }, smooth = type => {
+    const tex = (type: number, unit: number) => { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(type, gl.createTexture()); }, smooth = (type: number) => {
       gl.generateMipmap(type); gl.texParameteri(type, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
       [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T].forEach(w => gl.texParameteri(type, w, gl.CLAMP_TO_EDGE));
     };
@@ -388,21 +393,21 @@ function initGl() {
     modelsReady = true; uploadBuses();
   }).catch(err => console.warn("No bus models, drawing dots instead:", err));
 }
-let models = null, loading = null;                         // models: per kind { span, len, wid, high, first, count }
+let models: ModelShape[] | null = null, loading: Promise<{ sheet: Sheet; bin: ArrayBuffer; pics: ImageBitmap[]; skins: ImageBitmap[] }> | null = null;                         // models: per kind { span, len, wid, high, first, count }
 function loadModels() {                                    // kept in memory: needed again if the graphics card resets
-  const get = (f, as) => fetch("buses/" + f, { cache: "no-cache" }).then(r => { if (!r.ok) throw new Error(f + " " + r.status); return r[as](); });
-  const picture = f => get(f, "blob").then(b => createImageBitmap(b, { premultiplyAlpha: "premultiply" }));
-  return loading ||= Promise.all([get("buses.json", "json"), get("models.bin", "arrayBuffer"), Promise.all(MODELS.map(id => picture(id + ".webp"))), Promise.all(MODELS.map(id => picture(id + "-skin.webp")))])
+  const get = (f: string, as: "json" | "blob" | "arrayBuffer") => fetch("buses/" + f, { cache: "no-cache" }).then(r => { if (!r.ok) throw new Error(f + " " + r.status); return r[as](); });
+  const picture = (f: string) => (get(f, "blob") as Promise<Blob>).then(b => createImageBitmap(b, { premultiplyAlpha: "premultiply" }));
+  return loading ||= Promise.all([get("buses.json", "json") as Promise<{ sheet: Sheet; models: Record<ModelId, ModelShape> }>, get("models.bin", "arrayBuffer") as Promise<ArrayBuffer>, Promise.all(MODELS.map(id => picture(id + ".webp"))), Promise.all(MODELS.map(id => picture(id + "-skin.webp")))])
     .then(([meta, bin, pics, skins]) => { models = MODELS.map(id => meta.models[id]); return { sheet: sheet = meta.sheet, bin, pics, skins }; });
 }
-let sheet = null;
+let sheet: Sheet | null = null;
 busCanvas.addEventListener("webglcontextlost", e => { e.preventDefault(); busesReady = modelsReady = false; });
 busCanvas.addEventListener("webglcontextrestored", () => { initGl(); sizeBuses(); uploadBuses(); });
 
 const mixNow = () => { const t = Math.min(1, (performance.now() - lookAt) / LOOK_MS); return t * (2 - t); };
 
 // Decide how every bus should look; `lookOf(e)` returns [opacity, scale]. Any change is a short cross-fade.
-function styleBuses(lookOf) {
+function styleBuses(lookOf: (e: LiveBus) => Pt) {
   const m = mixNow(); let any = false;
   fleet.forEach(e => {
     const [a, s] = lookOf(e);
@@ -412,18 +417,19 @@ function styleBuses(lookOf) {
   if (any) {
     fleet.forEach(e => {
       e.a0 += (e.a1 - e.a0) * m; e.s0 += (e.s1 - e.s0) * m;
-      [e.a1, e.s1] = e.next;
+      [e.a1, e.s1] = e.next!;
     });
     lookAt = performance.now();
   }
   uploadBuses();
 }
 
-const metresPerPx = z => 78271.5 * Math.cos(6.2 * Math.PI / 180) / 2 ** z;
-const tier = e => e.s1 < 1 ? 0 : e.s1 === 1 ? 1 : 2;       // faded buses underneath, highlighted ones on top
+const metresPerPx = (z: number) => 78271.5 * Math.cos(6.2 * Math.PI / 180) / 2 ** z;
+const tier = (e: LiveBus) => e.s1 < 1 ? 0 : e.s1 === 1 ? 1 : 2;       // faded buses underneath, highlighted ones on top
+type Item = { e: LiveBus; p: Pt; x: number; y: number; order: number; at?: number };
 function uploadBuses() {
   if (!busesReady) return;
-  const now = uploadAt = performance.now(), then = now + SPAN, v = uploadView = viewNow(), pointing = modelsReady || v.z > 12.4, list = [];
+  const now = uploadAt = performance.now(), then = now + SPAN, v = uploadView = viewNow(), pointing = modelsReady || v.z > 12.4, list: Item[] = [];
   const half = v.px.map((px, i) => Math.min(24, Math.max(8, .35 * (models ? models[i].len : 12) * px * metresPerPx(v.z))));      // where the wheels are on the bus as drawn
   fleet.forEach(e => {
     if (!e.a0 && !e.a1) return;
@@ -433,7 +439,7 @@ function uploadBuses() {
   list.sort((a, b) => a.order - b.order);
   if (busData.length < list.length * STRIDE * 2) busData = new Float32Array((list.length + 500) * STRIDE * 2);
   const d = busData; let i = 0;
-  const put = o => {
+  const put = (o: Item) => {
     if (o.at != null) { d.copyWithin(i, o.at, o.at + STRIDE); i += STRIDE; return; }
     const { e, p } = o, q = posAt(e, then), h = pointing ? headingAt(e, now, half[e.kind]) : NONE, k = h === NONE ? NONE : h + turnBy(h, headingAt(e, then, half[e.kind])); o.at = i;
     d[i] = p[0]; d[i + 1] = p[1]; d[i + 2] = q[0]; d[i + 3] = q[1]; d[i + 4] = e.rgb[0]; d[i + 5] = e.rgb[1]; d[i + 6] = e.rgb[2];
@@ -442,10 +448,10 @@ function uploadBuses() {
   };
   list.forEach(put); busCount = list.length; rounds = [];
   if (tilted && modelsReady && v.z > 14) {                 // solids: one group per model, only what is on screen or could be soon
-    const c = map.getContainer(), W = c.clientWidth, H = c.clientHeight, groups = new Map();
+    const c = map.getContainer(), W = c.clientWidth, H = c.clientHeight, groups = new Map<number, Item[]>();
     list.forEach(o => {
       const s = through(v, o.x, o.y); if (!s || Math.abs(s[0] + v.ax - W / 2) > W || Math.abs(s[1] + v.ay - H / 2) > H) return;
-      const k = (o.e.s1 < 1 ? 0 : N) + o.e.kind; groups.has(k) ? groups.get(k).push(o) : groups.set(k, [o]);
+      const k = (o.e.s1 < 1 ? 0 : N) + o.e.kind; groups.has(k) ? groups.get(k)!.push(o) : groups.set(k, [o]);
     });
     rounds = [0, N].map(r => MODELS.map((_, kind) => ({ kind, at: i, n: (groups.get(r + kind) || []).map(put).length })).filter(g => g.n));
   }
@@ -459,39 +465,39 @@ function sizeBuses() {
   busCanvas.width = Math.round(c.clientWidth * d); busCanvas.height = Math.round(c.clientHeight * d);
   gl.viewport(0, 0, busCanvas.width, busCanvas.height); lastDraw = 0;
 }
-const busRadius = z => Math.min(6.5, Math.max(1.75, 1.75 + (z - 9.3) * .72));
+const busRadius = (z: number) => Math.min(6.5, Math.max(1.75, 1.75 + (z - 9.3) * .72));
 
-// The camera right now: where the map's centre is on screen, the scale there, and the lens (tilt and turn). See map.js.
-const solidAt = z => tilted && modelsReady ? Math.min(1, Math.max(0, (z - 14.4) / .6)) : 0;       // 0 = pictures, 1 = solids
-function viewNow() {
+// The camera right now: where the map's centre is on screen, the scale there, and the lens (tilt and turn). See map.ts.
+const solidAt = (z: number) => tilted && modelsReady ? Math.min(1, Math.max(0, (z - 14.4) / .6)) : 0;       // 0 = pictures, 1 = solids
+function viewNow(): View {
   const c = map.getCenter(), a = map.project(c), z = map.getZoom(), world = 512 * 2 ** z;
   return { cx: mercX(c.lng) - ORIGIN[0], cy: mercY(c.lat) - ORIGIN[1], ax: a.x, ay: a.y, world, z, ...lens(), solid: solidAt(z),
            px: MODELS.map((_, i) => pxPerMetre(models ? models[i].len : 12, z)) };       // px per metre of bus, per model
 }
-function screenOf(e, v, now, up = 0) {
+function screenOf(e: LiveBus, v: View, now: number, up = 0): Pt {
   const p = posAt(e, now), s = through(v, (p[0] - v.cx) * v.world, (p[1] - v.cy) * v.world, up);
   return s ? [v.ax + s[0], v.ay + s[1]] : [-1e4, -1e4];
 }
-const grown = e => 1 + (e.s1 - 1) * .6;                    // as grown() in the shaders
-const lengthOf = (e, v) => modelsReady ? models[e.kind].len * v.px[e.kind] * grown(e) : busRadius(v.z) * 2;      // px on screen
+const grown = (e: LiveBus) => 1 + (e.s1 - 1) * .6;                    // as grown() in the shaders
+const lengthOf = (e: LiveBus, v: View) => modelsReady ? models![e.kind].len * v.px[e.kind] * grown(e) : busRadius(v.z) * 2;      // px on screen
 
 function drawBuses() {
   if (!busesReady) return;
-  const v = viewNow(), u0 = uploadView;
+  const v = viewNow(), u0 = uploadView!;
   if (busLayer.show && (performance.now() - uploadAt >= EVERY || rounds.length && Math.hypot(v.cx - u0.cx, v.cy - u0.cy) * v.world + Math.abs(v.z - u0.z) * 600 > 250)) uploadBuses();
   const now = performance.now(), d = Math.min(devicePixelRatio || 1, 2);
   gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
   lastDraw = now;
-  const use = ({ id, u }) => {
+  const use = ({ id, u }: Program) => {
     gl.useProgram(id);
     gl.uniform2f(u.uCentre, v.cx, v.cy); gl.uniform2f(u.uAnchor, v.ax, v.ay); gl.uniform2f(u.uSize, busCanvas.width / d, busCanvas.height / d);
     gl.uniform4f(u.uTurn, v.sb, v.cb, v.sp, v.cp); gl.uniform1f(u.uD, v.d); gl.uniform1f(u.uWorld, v.world);
     gl.uniform1f(u.uStep, Math.min(1.5, (now - uploadAt) / SPAN)); gl.uniform1f(u.uMix, mixNow());
-    if (u.uPx) { gl.uniform1fv(u.uPx, v.px); gl.uniform1fv(u.uSpan, models.map(m => m.span)); gl.uniform1fv(u.uHigh, models.map(m => m.high)); gl.uniform1f(u.uSolid, v.solid); }
+    if (u.uPx) { gl.uniform1fv(u.uPx, v.px); gl.uniform1fv(u.uSpan, models!.map(m => m.span)); gl.uniform1fv(u.uHigh, models!.map(m => m.high)); gl.uniform1f(u.uSolid, v.solid); }
     return u;
   };
-  const buses = (at, each) => { gl.bindBuffer(gl.ARRAY_BUFFER, busBuffer); let off = at * 4; INSTANCE.forEach(([, k], i) => { gl.vertexAttribPointer(i, k, gl.FLOAT, false, STRIDE * 4, off); if (gl2) gl.vertexAttribDivisor(i, each); off += k * 4; }); };
-  const shape = (...on) => [0, 1, 2].forEach(i => on.includes(i) ? gl.enableVertexAttribArray(SHAPE + i) : gl.disableVertexAttribArray(SHAPE + i));
+  const buses = (at: number, each: number) => { gl.bindBuffer(gl.ARRAY_BUFFER, busBuffer); let off = at * 4; INSTANCE.forEach(([, k], i) => { gl.vertexAttribPointer(i, k, gl.FLOAT, false, STRIDE * 4, off); if (gl2) gl.vertexAttribDivisor(i, each); off += k * 4; }); };
+  const shape = (...on: number[]) => [0, 1, 2].forEach(i => on.includes(i) ? gl.enableVertexAttribArray(SHAPE + i) : gl.disableVertexAttribArray(SHAPE + i));
   if (busLayer.show && busCount && !modelsReady) {
     const u = use(dots); buses(0, 0); if (gl2) shape();
     gl.uniform1f(u.uR, busRadius(v.z)); gl.uniform1f(u.uDpr, d); gl.uniform1f(u.uDir, Math.min(1, Math.max(0, v.z - 12.5)));
@@ -501,16 +507,16 @@ function drawBuses() {
   if (busLayer.show && busCount && modelsReady && v.solid < 1) {
     const u = use(pics); buses(0, 1); shape(0);
     gl.bindBuffer(gl.ARRAY_BUFFER, quad); gl.vertexAttribPointer(SHAPE, 2, gl.FLOAT, false, 8, 0);
-    gl.uniform1i(u.uPics, 0); gl.uniform3f(u.uSheet, sheet.cols, sheet.frames / sheet.cols, sheet.frames);
+    gl.uniform1i(u.uPics, 0); gl.uniform3f(u.uSheet, sheet!.cols, sheet!.frames / sheet!.cols, sheet!.frames);
     gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, busCount);
   }
   if (busLayer.show && modelsReady && v.solid > 0) {
     const u = use(solid); shape(0, 1, 2); gl.bindBuffer(gl.ARRAY_BUFFER, shapes);
     gl.vertexAttribPointer(SHAPE, 4, gl.SHORT, false, 16, 0); gl.vertexAttribPointer(SHAPE + 1, 3, gl.BYTE, true, 16, 8); gl.vertexAttribPointer(SHAPE + 2, 2, gl.UNSIGNED_SHORT, true, 16, 12);
-    const draw = (g, from, n) => { const m = models[g.kind]; buses(g.at, 1); gl.uniform1i(u.uSkin, 1 + g.kind); gl.uniform2f(u.uHalf, m.len / 2, m.wid / 2); gl.drawArraysInstanced(gl.TRIANGLES, m.first + from, n, g.n); };
+    const draw = (g: Group, from: number, n: number) => { const m = models![g.kind]; buses(g.at, 1); gl.uniform1i(u.uSkin, 1 + g.kind); gl.uniform2f(u.uHalf, m.len / 2, m.wid / 2); gl.drawArraysInstanced(gl.TRIANGLES, m.first + from, n, g.n); };
     rounds.forEach(round => {                              // faded ones first; in each round shadows, then the buses, nearest in front
       round.forEach(g => draw(g, 0, 6));
-      gl.clear(gl.DEPTH_BUFFER_BIT); gl.enable(gl.DEPTH_TEST); round.forEach(g => draw(g, 6, models[g.kind].count - 6)); gl.disable(gl.DEPTH_TEST);
+      gl.clear(gl.DEPTH_BUFFER_BIT); gl.enable(gl.DEPTH_TEST); round.forEach(g => draw(g, 6, models![g.kind].count - 6)); gl.disable(gl.DEPTH_TEST);
     });
   }
   const h = busLayer.show && busLayer.halo && fleet.get(busLayer.halo);
@@ -523,8 +529,8 @@ function drawBuses() {
 // redraw only as often as a bus could visibly move: a few times a second zoomed out, every frame up close. Saves battery.
 map.on("render", drawBuses);
 map.on("resize", sizeBuses);
-function busLoop(now) {
-  if (busLayer.beforeFrame) busLayer.beforeFrame();      // app.js keeps a followed bus centred here
+function busLoop(now: number) {
+  if (busLayer.beforeFrame) busLayer.beforeFrame();      // app.ts keeps a followed bus centred here
   const mpp = 78271 / 2 ** map.getZoom(), every = Math.min(250, 20 * mpp);
   if (now - lookAt < LOOK_MS + 40 || now - lastDraw >= every) drawBuses();
   requestAnimationFrame(busLoop);
@@ -532,15 +538,15 @@ function busLoop(now) {
 initGl(); sizeBuses(); requestAnimationFrame(busLoop);
 
 // The bus under the pointer: the one whose body (a line from its back to its front, as it looks on screen) is nearest.
-function busAt(pt) {
+function busAt(pt: { x: number; y: number }): string | null {
   if (!busLayer.show) return null;
-  const v = viewNow(), now = performance.now(); let best = null, bestD = 1e9;
+  const v = viewNow(), now = performance.now(); let best: string | null = null, bestD = 1e9;
   fleet.forEach((e, id) => {
     if (e.a1 < .05) return;
-    const len = lengthOf(e, v), up = modelsReady ? models[e.kind].high * v.px[e.kind] * grown(e) * .5 * v.sp : 0, [x, y] = screenOf(e, v, now, up);
+    const len = lengthOf(e, v), up = modelsReady ? models![e.kind].high * v.px[e.kind] * grown(e) * .5 * v.sp : 0, [x, y] = screenOf(e, v, now, up);
     let dx = pt.x - x, dy = pt.y - y;
     if (Math.abs(dx) > len + 12 || Math.abs(dy) > len + 12) return;
-    const wide = modelsReady ? models[e.kind].wid / models[e.kind].len : 1, h = headingAt(e, now), p = posAt(e, now);
+    const wide = modelsReady ? models![e.kind].wid / models![e.kind].len : 1, h = headingAt(e, now), p = posAt(e, now);
     if (modelsReady && h !== NONE) {
       const s = Math.max(0, len * (1 - wide) / 2) / v.world, q = through(v, (p[0] + Math.sin(h) * s - v.cx) * v.world, (p[1] - Math.cos(h) * s - v.cy) * v.world, up);
       if (q) { const fx = q[0] + v.ax - x, fy = q[1] + v.ay - y, t = Math.min(1, Math.max(-1, (dx * fx + dy * fy) / (fx * fx + fy * fy || 1))); dx -= fx * t; dy -= fy * t; }
