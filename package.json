@@ -11,7 +11,7 @@
   "devDependencies": {
     "@types/geojson": "7946.0.16",
     "hls.js": "1.7.4",
-    "maplibre-gl": "5.24.0",
+    "maplibre-gl": "5.24.2",
     "mpegts.js": "1.7.3",
     "typescript": "7.1.2"
   }
