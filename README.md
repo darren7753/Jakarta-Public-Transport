@@ -262,7 +262,7 @@ uv run live_server.py          # then open http://127.0.0.1:8765/index.html
 
 With it, buses near where you look appear within seconds and the rest of the city fills in over about a minute; the weather forecast fills in over the first few minutes. `uv run live_server.py --demo-warning` adds two example thunderstorm warnings, so you can see how a warning looks on a clear day.
 
-Optional, for faster cameras: sign in to Molecool once (`uv run --with qrcode --with pillow molecool_login.py`, then scan the QR with the Molecool app). The Bali Tower cameras then play straight from Molecool, about 1–3 s behind live, instead of through a public relay. The session is saved locally and never committed.
+Optional, for faster cameras: sign in to Molecool once (`uv run --with qrcode --with pillow molecool_login.py`, then scan the QR with the Molecool app). The Bali Tower cameras then play straight from Molecool instead of through a slower public relay. The session is saved in your user folder, never in the project. Molecool ends a session after 24 hours without use, so on a Mac the sign-in also sets up a small background job that opens one Molecool page every 4 hours; `uv run molecool_login.py --remove-check` removes it. If your computer is off for more than a day, sign in again.
 
 To rebuild the generated files:
 
@@ -281,7 +281,7 @@ The official route-map pictures are not in this repository, so the **Original** 
 Start Mac.command     double-click to run the map on a Mac
 Start Windows.bat     the same on Windows
 live_server.py        TiJe API poller (MQTT as a backup), BMKG worker, Molecool camera tokens and HTTP API (Python standard library + paho-mqtt)
-molecool_login.py     one-time Molecool QR sign-in, so camera streams play direct (saves a local session)
+molecool_login.py     Molecool QR sign-in, so camera streams play direct, and the background job that keeps it signed in (Mac)
 build_route_colours.py  transjakarta.co.id/rute → route_colours.json
 build_web_data.py     GTFS + route colours → web/data.json
 build_cctv.py         camera lists + OpenStreetMap + cctv_review.json → web/cctv.json

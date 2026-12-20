@@ -9,7 +9,7 @@ Weather from BMKG's open data: /api/weather/warnings (active warnings around Jak
 asked) and /api/weather/forecasts (every kelurahan in web/weather.json at the next few time steps, fetched in the background).
 
 Molecool/Bali Tower cameras play directly from Molecool at low latency (~1-2 s), instead of through cctvnusantara's slow proxy.
-That needs a one-time Molecool sign-in (run molecool_login.py; it saves cctv_raw/molecool_session.json). With that session a
+That needs a Molecool sign-in (run molecool_login.py; it saves the session in your user folder and keeps it alive). With that session a
 background thread fetches the per-camera stream tokens (they last ~1 h), and /api/cctv-token hands the page a ready stream url.
 No session file -> nothing happens and those cameras just use the old proxy.
 
@@ -39,6 +39,8 @@ from urllib.parse import quote, unquote
 from urllib.request import Request, urlopen
 
 import paho.mqtt.client as mqtt
+
+from molecool_login import SESSION as MOL_SESSION, save_session
 
 WEB = Path(__file__).parent / "web"
 IMG_DIR = Path(__file__).parent / "route_images"       # route map images, served at /route-images/<file>
@@ -303,99 +305,114 @@ def start_mqtt():
 # Molecool runs most of our on-route cameras. Logged in (molecool_login.py saves the session), molecool.id/live-cctv?page=N
 # lists every camera with a short-lived (~1 h) stream token. We fetch all pages on a timer and keep {stream name: token}; the
 # page asks /api/cctv-token?cam=<view id> and gets a ready mpegts url. The camera's stream name is its name with spaces as
-# hyphens (our view ids "balitower-m-<N>" carry Molecool's camera number and name, from cctv_raw/cameras.json).
+# hyphens (our view ids "balitower-m-<N>" carry Molecool's camera number; web/cctv.json has each view's stream name in "m").
 MOL_UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"
-MOL_SESSION = Path(__file__).parent / "cctv_raw" / "molecool_session.json"
 MOL_CACHE = Path(__file__).parent / "cctv_raw" / "molecool_tokens.json"
-MOL_CAMS = Path(__file__).parent / "cctv_raw" / "cameras.json"
-MOL_REFRESH = 50 * 60                                                  # seconds between refreshes (tokens last ~1 h)
-MOL_FRESH = 55 * 60                                                    # older than this, the tokens are not handed out
+MOL_REFRESH = 40 * 60                                                  # seconds between refreshes (tokens last ~1 h)
+MOL_FRESH = 55 * 60                                                    # older than this, a token is not handed out
 MOL_RETRY = 2 * 60                                                     # after a failed refresh, try again this soon
 mol_names = {}                                                         # view id "balitower-m-N" -> Molecool stream name
-mol = {"tokens": {}, "at": 0.0, "ok": False, "note": "no Molecool login (run molecool_login.py)"}
+mol = {"tokens": {}, "note": "no Molecool login (run molecool_login.py)"}      # tokens: stream name -> (token, when we got it)
 
 
 def mol_load_names():
     try:
-        cams = json.loads(MOL_CAMS.read_text(encoding="utf-8"))
-        cams = cams.get("cameras") or cams.get("data") or cams if isinstance(cams, dict) else cams
-        for c in cams:
-            cid = c.get("id", "")
-            if cid.startswith("balitower-m-") and c.get("nama"):
-                mol_names[cid] = c["nama"].replace(" ", "-")
+        for spot in json.loads((WEB / "cctv.json").read_text(encoding="utf-8"))["spots"]:
+            mol_names.update({v: m for v, m in zip(spot["v"], spot.get("m") or []) if m})
     except Exception as e:
         print("molecool: could not read camera names:", e, flush=True)
 
 
-def mol_opener():
-    sess = json.loads(MOL_SESSION.read_text(encoding="utf-8"))
-    jar = http.cookiejar.CookieJar()
-    for k, v in sess["cookies"].items():
-        jar.set_cookie(http.cookiejar.Cookie(0, k, v, None, False, "molecool.id", True, False,
-                                              "/", True, True, None, False, None, None, {}))
-    return urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
+def mol_saved_at():
+    return MOL_SESSION.stat().st_mtime_ns if MOL_SESSION.exists() else 0
 
 
 MOL_TOKEN_RE = re.compile(r'cctv\.molecool\.id/([^/"]+)/preview\.jpg\?token=([a-f0-9-]+)')
 
 
 def mol_harvest():
-    """All current {stream name: token} from Molecool. None if the saved session is not logged in (we get only a
-    small rotating teaser then, not the full paginated list). Logged in, ?page=N walks the whole list alphabetically;
-    we page until a page is empty or repeats. The login markers in the HTML are inconsistent, so we judge by the yield."""
-    op = mol_opener()
+    """All current {stream name: token} from Molecool, each also put to use at once (the whole walk takes a minute or two). None if
+    the saved session is not logged in (we get only a small rotating teaser then, not the full paginated list). Logged in, ?page=N
+    walks the whole list alphabetically; we page until a page is empty or repeats. The login markers in the HTML are inconsistent,
+    so we judge by the yield. A page that fails three times ends it with an error; the tokens we had stay in use."""
+    saved_at = mol_saved_at()
+    jar = http.cookiejar.MozillaCookieJar()
+    jar.load(str(MOL_SESSION), ignore_discard=True)
+    op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
     def page(n):
         req = Request(f"https://molecool.id/live-cctv?page={n}", headers={"User-Agent": MOL_UA})
         return op.open(req, timeout=25).read().decode("utf-8", "replace")
     toks, seen_pages = {}, set()
     for n in range(1, 160):                                            # the list is ~110 pages; cap well above it
-        try:
-            found = MOL_TOKEN_RE.findall(page(n))
-        except Exception:
-            break
+        for go in range(3):
+            try:
+                found = MOL_TOKEN_RE.findall(page(n))
+                break
+            except (OSError, http.client.HTTPException):
+                if go == 2:
+                    raise
+                time.sleep(2)
         names = frozenset(name for name, _ in found)
         if not names or names in seen_pages:                          # past the last page, or it started repeating
             break
         seen_pages.add(names)
         for name, tok in found:
             toks[name] = tok
+            mol["tokens"][name] = (tok, time.time())
         time.sleep(0.25)
-    return toks if len(toks) >= 100 else None                         # a handful means we were only shown the teaser
+    if len(toks) < 100:                                                # a handful means we were only shown the teaser
+        return None
+    # Every answer renews the cookies for 24 h: keep them. Not if the file changed meanwhile (a new sign-in, or the background job).
+    if mol_saved_at() == saved_at:
+        try:
+            save_session(jar)
+        except OSError as e:
+            print("molecool: could not save the renewed session:", e, flush=True)
+    return toks
 
 
 def mol_worker():
     if not MOL_SESSION.exists():
         print("molecool: no session file; those cameras use the cctvnusantara proxy. Run molecool_login.py to speed them up.", flush=True)
-        return
+        while not MOL_SESSION.exists():                                # a sign-in while the map runs is picked up, no restart needed
+            time.sleep(15)
     mol_load_names()
-    if MOL_CACHE.exists():                                             # a restart starts with the last tokens (still valid for a while)
-        try:
-            cached = json.loads(MOL_CACHE.read_text(encoding="utf-8"))
-            mol["tokens"], mol["at"] = cached.get("tokens", {}), cached.get("at", 0.0)
-            mol["ok"] = bool(mol["tokens"])
-        except Exception:
-            pass
+    slept = 0.0                                                        # when the computer last woke up
+    try:                                                               # a restart starts with the last tokens (still valid for a while)
+        cached = json.loads(MOL_CACHE.read_text(encoding="utf-8"))
+        mol["tokens"] = {k: tuple(t) if isinstance(t, list) else (t, cached.get("at", 0.0)) for k, t in cached["tokens"].items()}
+    except Exception:
+        pass
+    # Tokens that still have a while to go need no new walk (a quick restart)
+    left = MOL_REFRESH - (time.time() - min((t for _, t in mol["tokens"].values()), default=0)) if len(mol["tokens"]) > 100 else 0
     while True:
         wait = MOL_RETRY
         try:
-            toks = mol_harvest()
-            if toks is None:
-                with lock:
-                    mol["tokens"], mol["ok"] = {}, False
+            toks = {} if left > 60 else mol_harvest()
+            if left > 60:
+                wait, left = left, 0
+            elif toks is None:
                 mol["note"] = "Molecool session expired (or the list didn't load) - run molecool_login.py again if this repeats"
                 print("molecool:", mol["note"], flush=True)
-            elif toks:
-                wait = MOL_REFRESH
-                with lock:
-                    mol["tokens"], mol["at"], mol["ok"], mol["note"] = toks, time.time(), True, ""
+            else:
+                # counted from the first token of this walk: if the computer slept halfway, that one is old already, and it walks again at once
+                wait, mol["note"] = max(0, MOL_REFRESH - (time.time() - min(mol["tokens"][n][1] for n in toks))), ""
+                mol["tokens"] = {k: t for k, t in mol["tokens"].items() if time.time() - t[1] < MOL_FRESH}
                 try:
-                    MOL_CACHE.write_text(json.dumps({"tokens": toks, "at": int(time.time())}), encoding="utf-8")
+                    MOL_CACHE.parent.mkdir(exist_ok=True)
+                    MOL_CACHE.write_text(json.dumps({"tokens": mol["tokens"]}), encoding="utf-8")
                 except Exception:
                     pass
                 print(f"molecool: {len(toks)} camera tokens refreshed", flush=True)
         except Exception as e:
+            wait = 15 if time.time() - slept < 60 else MOL_RETRY       # the Wi-Fi is often not back yet just after waking up
             print("molecool: refresh error:", e, flush=True)
-        time.sleep(wait)
+        # By the clock on the wall: time.sleep stands still while the computer sleeps, and the tokens would be long dead after waking up
+        due = time.time() + wait
+        while (now := time.time()) < due:
+            time.sleep(5)
+            if time.time() - now > 30:
+                slept = time.time()
 
 
 def mol_stream_url(view_id):
@@ -403,10 +420,10 @@ def mol_stream_url(view_id):
     name = mol_names.get(view_id)
     if not name and view_id.startswith("balitower-m-"):
         name = view_id                                                # fall back to raw id (shouldn't happen once names load)
-    if not mol["ok"] or time.time() - mol["at"] > MOL_FRESH:          # expired: let the page fall back to the relay
+    tok, at = mol["tokens"].get(name, ("", 0.0)) if name else ("", 0.0)
+    if not tok or time.time() - at > MOL_FRESH:                        # none, or expired: the page falls back to the relay
         return None
-    tok = mol["tokens"].get(name) if name else None
-    return f"https://cctv.molecool.id/{name}/mpegts?token={tok}" if tok else None
+    return f"https://cctv.molecool.id/{name}/mpegts?token={tok}"
 
 
 # ============================== weather (BMKG open data) ==============================
