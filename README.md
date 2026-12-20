@@ -243,7 +243,11 @@ BMKG's forecast updates twice a day, so the worker only fetches a place again af
 
 ## Run it yourself
 
-You need [uv](https://docs.astral.sh/uv/) and a modern browser with WebGL 2.
+**With a double-click.** Download this repository (**Code → Download ZIP**, then extract it) and open `Start Mac.command` or `Start Windows.bat`. The first start downloads [uv](https://docs.astral.sh/uv/), Python and the one library by itself, so it needs internet and takes a minute. Then the map opens in your browser. Close the launcher's window to stop it.
+
+The first time, your system may block a downloaded launcher. On a Mac, go to **System Settings → Privacy & Security → Open Anyway**. On Windows, choose **More info → Run anyway**.
+
+**From a terminal.** You need uv and a modern browser with WebGL 2.
 
 ```bash
 git clone https://github.com/darren7753/Jakarta-Public-Transport-Dashboard.git
@@ -272,6 +276,8 @@ The official route-map pictures are not in this repository, so the **Original** 
 ## Project layout
 
 ```text
+Start Mac.command     double-click to run the map on a Mac
+Start Windows.bat     the same on Windows
 live_server.py        TiJe API poller (MQTT as a backup), BMKG worker, Molecool camera tokens and HTTP API (Python standard library + paho-mqtt)
 molecool_login.py     one-time Molecool QR sign-in, so camera streams play direct (saves a local session)
 build_route_colours.py  transjakarta.co.id/rute → route_colours.json

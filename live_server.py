@@ -15,7 +15,9 @@ No session file -> nothing happens and those cameras just use the old proxy.
 
 Usage: uv run live_server.py [port]      (default 8765, bound to 127.0.0.1 only)
        uv run live_server.py --demo-warning   (adds an example weather warning over central Jakarta, to see how one looks)
+       uv run live_server.py --open           (opens the map in the browser; what the double-click launchers run)
 """
+import http.client
 import http.cookiejar
 import json
 import math
@@ -27,6 +29,7 @@ import threading
 import time
 import urllib.error
 import urllib.request
+import webbrowser
 import xml.etree.ElementTree as ET
 from datetime import datetime
 from functools import partial
@@ -43,6 +46,7 @@ IMG_TYPES = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", "
 ARGS = [a for a in sys.argv[1:] if not a.startswith("--")]
 PORT = int(ARGS[0]) if ARGS else 8765
 DEMO_WARNING = "--demo-warning" in sys.argv                            # add an example weather warning, to see how one looks
+OPEN = "--open" in sys.argv                                            # started by a double-click launcher: open the browser, keep the window quiet
 buses = {}  # bus_body_no -> slim dict, the latest message per bus (in memory only; the page decides who is "live")
 full = {}   # bus_body_no -> every upcoming stop [stop_id, name, eta], sent only for the bus being looked at
 # Stop names: the timetable (GTFS, in web/data.json) lags behind renames, the live feed doesn't ("Grogol" became
@@ -641,8 +645,13 @@ def forecasts():
 
 
 class Handler(SimpleHTTPRequestHandler):
+    # Said here because on Windows Python takes these from the registry, where .js is often text/plain, and then the browser
+    # refuses to run the page's modules.
+    extensions_map = SimpleHTTPRequestHandler.extensions_map | {
+        ".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".json": "application/json", ".webp": "image/webp"}
+
     def log_message(self, fmt, *args):
-        if not self.path.startswith("/api/"):
+        if not OPEN and not self.path.startswith("/api/"):
             super().log_message(fmt, *args)
 
     def do_GET(self):
@@ -808,13 +817,56 @@ class Server(ThreadingHTTPServer):
         super().handle_error(request, client_address)
 
 
+def who_is_on(port):
+    """What answers on this port of this computer: "map" (this app, already running), "other" or "" (nothing)."""
+    c = http.client.HTTPConnection("127.0.0.1", port, timeout=2)
+    try:
+        c.connect()
+    except OSError:
+        return ""
+    try:
+        c.request("GET", "/index.html")
+        return "map" if b"<title>Transjakarta Live</title>" in c.getresponse().read(2000) else "other"
+    except (OSError, http.client.HTTPException):
+        return "other"
+    finally:
+        c.close()
+
+
+def make_server():
+    """The server on PORT. With --open: if the map already runs, show that one and return None; if another program has the
+    port, take the next free one."""
+    make = lambda port: Server(("127.0.0.1", port), partial(Handler, directory=str(WEB)))
+    if not OPEN:
+        return make(PORT)
+    for port in range(PORT, PORT + 10):
+        there = who_is_on(port)
+        if there == "map":
+            print("The map is already running, opening it in your browser.", flush=True)
+            webbrowser.open(f"http://127.0.0.1:{port}/index.html")
+            return None
+        if not there:
+            try:
+                return make(port)
+            except OSError:
+                pass
+    sys.exit(f"Ports {PORT} to {PORT + 9} are all in use by other programs.")
+
+
 if __name__ == "__main__":
+    srv = make_server()
+    if srv is None:
+        sys.exit()
+    url = f"http://127.0.0.1:{srv.server_port}"
     start_mqtt()
     threading.Thread(target=rest_worker, daemon=True).start()
     threading.Thread(target=forecast_worker, daemon=True).start()
     threading.Thread(target=mol_worker, daemon=True).start()
-    srv = Server(("127.0.0.1", PORT), partial(Handler, directory=str(WEB)))
-    print(f"serving {WEB} on http://127.0.0.1:{PORT}  (live feed at /api/live)" + ("  [example weather warning on]" if DEMO_WARNING else ""), flush=True)
+    if OPEN:
+        print(f"\nThe map is running at {url}/index.html\nKeep this window open while you use it. Close it to stop the map.", flush=True)
+        webbrowser.open(url + "/index.html")                            # the port already accepts connections, so the page can't come too early
+    else:
+        print(f"serving {WEB} on {url}  (live feed at /api/live)" + ("  [example weather warning on]" if DEMO_WARNING else ""), flush=True)
     try:
         srv.serve_forever()
     except KeyboardInterrupt:
