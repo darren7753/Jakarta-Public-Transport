@@ -3,7 +3,7 @@
 // reported position to the next follows the trip's road. JavaScript works out where every bus is four times a second and hands the
 // GPU the next quarter second of movement; per frame it only says what time it is and where the camera is.
 import { map, dark, tilted, lens, through, mercX, mercY } from "./map.js";
-import { ORIGIN, onRoad, pointAt } from "./road.js";
+import { ORIGIN, X, Y, nearest, onRoad, pointAt } from "./road.js";
 import { MODELS, vehicleOf, pxPerMetre } from "./vehicles.js";
 
 const LIVE_AGE = 240;            // a bus counts as "live" if we heard from it within this many seconds (buses off screen are
@@ -13,7 +13,10 @@ const LIVE_AGE = 240;            // a bus counts as "live" if we heard from it w
 //   off its road: g null, from -> to in a straight line, pointing at h1 }
 const fleet = new Map();
 let serverClock = { ts: 0, local: 0 };
-const setServerTime = ts => { serverClock = { ts, local: performance.now() }; };
+const setServerTime = ts => {                            // small differences are only how long the answer took: ease towards them, so a glide never stutters
+  const now = performance.now(), off = ts - (serverNow() || 0);
+  serverClock = { ts: serverClock.ts && Math.abs(off) < 1.5 ? ts - off * .9 : ts, local: now };
+};
 const redrawBuses = () => { lastDraw = 0; };
 const serverNow = () => serverClock.ts + (performance.now() - serverClock.local) / 1000;
 const ageOf = b => Math.max(0, serverNow() - b.recv);
@@ -26,9 +29,103 @@ function progress(e, now) {
   const q = Math.min(p - 1, 1);
   return 1 + q - q * q / 2;
 }
-const alongAt = (e, now) => e.s0m + (e.s1m - e.s0m) * progress(e, now);
+// The bus being looked at is drawn exactly BEHIND seconds ago: between the two reports around that moment, both already here. So its
+// place on the map is where it really was, at a known time, and a camera's video held to the same delay shows the same moment (cctv.js).
+// e.track: { raws: its reports of the last minute { t: the report's own time, p: map position, m: [x, y] in metres }, g: its road (null: on none we know),
+// way, reps: the same reports as { t, s: metres along that road }, pts: those with their times put right (timed), and what is left of the last correction, fading out since `at`:
+// off (metres along the road), shift (map position), turn (radians) }
+const BEHIND = 12, FADE = 2500;
+// A video that can't be as fresh as that (the relay, 10-20 s) is not waited for: the map waits for the video instead (delayMap). It gets there gently.
+let delay = { from: BEHIND, to: BEHIND, at: 0 };
+const behindAt = now => delay.from + Math.sign(delay.to - delay.from) * Math.min(Math.abs(delay.to - delay.from), Math.max(0, now - delay.at) / 5000);
+function delayMap(sec) { if (Math.abs(sec - delay.to) > .7) { const now = performance.now(); delay = { from: behindAt(now), to: sec, at: now }; } }
+let chosen = null;
+function between(pts, t) {                               // where in a list of reports time t is -> [the report before, the one after, how far from one to the other]
+  const n = pts.length; if (n < 2 || t <= pts[0].t) return [pts[0], pts[0], 0];
+  let i = n - 1; while (i > 1 && t < pts[i - 1].t) i--;
+  const a = pts[i - 1], b = pts[i], q = Math.min(t - b.t, 6);
+  return [a, b, q <= 0 ? (t - a.t) / (b.t - a.t) : 1 + (q - q * q / 12) / (b.t - a.t)];      // the next report is late: carry on, slowing to a stop
+}
+// Metres along its road at time t (server clock, seconds): a smooth line through the reports, so it brakes and pulls away like a bus, and never overshoots one
+function trackAt(e, t) {
+  const [a, b, q] = between(e.track.pts, t); if (a === b || q >= 1) return b.s + (q > 1 ? b.v * (q - 1) * (b.t - a.t) : 0);
+  const h = b.t - a.t, m = (b.s - a.s) / h, r = q * q, c = r * q;
+  return a.s * (2 * c - 3 * r + 1) + b.s * (3 * r - 2 * c) + h * (calmed(a.v, m) * (c - 2 * r + q) + calmed(b.v, m) * (c - r));
+}
+const calmed = (v, m) => v * m <= 0 ? 0 : Math.sign(m) * Math.min(Math.abs(v), 3 * Math.abs(m));
+// The GPS of a standing bus holds its place and lets go too late: the next report has it 50-80 m further within 3 s, when the cameras saw it leave
+// up to 6 s before (90 passes, 2026-12-20). So when a place could only be reached by pulling away harder than PULL, the bus left the one before
+// it earlier than that report says. reps: [{ t, s }] in order -> the same with times a bus can drive, and its speed v at each.
+const PULL = 1.1;
+function timed(reps, way) {
+  const p = reps.map(r => ({ t: r.t, s: r.s })), along = (a, b) => (b.s - a.s) * way;
+  for (let i = p.length - 2; i >= 0; i--) {
+    const a = p[i], b = p[i + 1], c = p[i + 2], far = along(a, b), dt = b.t - a.t; if (far < 8) continue;
+    let k = i; while (k > 0 && Math.abs(along(p[k - 1], a)) < 4) k--;      // it stood there since report k
+    const from = k < i ? 0 : i ? Math.max(0, along(p[i - 1], a) / (a.t - p[i - 1].t)) : far / dt;
+    const v = Math.max(from, Math.min(16, Math.max(6, c ? along(b, c) / (c.t - b.t) : Math.min(10, far / dt)))), d = (v * v - from * from) / (2 * PULL);
+    const need = far < d ? (Math.sqrt(from * from + 2 * PULL * far) - from) / PULL : (v - from) / PULL + (far - d) / v;
+    if (need < dt + .5) continue;
+    const t = Math.max(b.t - need, k < i ? p[k].t + .1 : i ? (p[i - 1].t + a.t) / 2 : a.t - 3);
+    while (k < i && p[i - 1].t >= t) { p.splice(i - 1, 1); i--; }      // the reports that still had it standing after it left
+    a.t = t;
+  }
+  const m = p.slice(1).map((b, i) => (b.s - p[i].s) / (b.t - p[i].t));
+  p.forEach((q, i) => { const l = m[i - 1], r = m[i]; q.v = l == null ? r ?? 0 : r == null ? l : l * r <= 0 || Math.min(Math.abs(l), Math.abs(r)) < .3 ? 0 : 2 * l * r / (l + r); });
+  return p;
+}
+const rawAt = (e, t, k = "p") => { const [a, b, q] = between(e.track.raws, t); return [a[k][0] + (b[k][0] - a[k][0]) * q, a[k][1] + (b[k][1] - a[k][1]) * q]; };
+const shownAt = now => serverNow() + (now - performance.now()) / 1000 - behindAt(now);      // the moment the map shows
+const left = (k, now) => { const t = Math.min(1, Math.max(0, (now - k.at) / FADE)); return 1 - t * t * (3 - 2 * t); };
+const alongAt = (e, now) => e.track?.g ? trackAt(e, shownAt(now)) + e.track.off * left(e.track, now) : e.s0m + (e.s1m - e.s0m) * progress(e, now);
+const rawOf = (t, b, raw) => ({ t, p: raw, m: [X(b.lon), Y(b.lat)] });
+function keepTrack(e, was) {                             // after a report of the chosen bus; was: how it was drawn until now { p, h, g, s }
+  const now = performance.now(), t = e.b.recv, g = e.g, way = e.way || 1, k = e.track ||= { raws: [], reps: [], pts: [], g: null, h: NONE, off: 0 }, last = k.raws[k.raws.length - 1], gap = last ? t - last.t : 0;
+  const on = g && k.g === g && k.way === way && k.reps.length && gap < 130 && Math.abs(e.seen - k.reps[k.reps.length - 1].s) < gap * 35;      // further along the same road, as far as it can have driven
+  if (gap > 20 && !on || last && apart(last.p, e.raw) > 150 + gap * 35) k.raws = [];      // a long silence, or a jump: start again
+  k.raws.push(rawOf(t, e.b, e.raw)); while (k.raws.length > 2 && t - k.raws[1].t > 60) k.raws.shift();
+  if (!g) k.reps = [];
+  else if (k.g === g && k.way === way && k.raws.length > 1 && k.reps.length) {
+    const end = k.reps[k.reps.length - 1], back = (e.seen - end.s) * way < 0 && Math.abs(e.seen - end.s) < 35;      // GPS wander of a standing bus: wait there
+    k.reps.push({ t, s: back ? end.s : e.seen }); while (k.reps.length > 2 && t - k.reps[1].t > 60) k.reps.shift();
+  } else {                                               // a road new to it (just opened, a new trip, turned round): its last reports, put on that road
+    k.reps = [{ t, s: e.seen }]; let bad = 0;
+    for (let i = k.raws.length - 2; i >= 0; i--) {
+      const r = k.raws[i], to = k.reps[0], far = 60 + (to.t - r.t) * 30, hit = nearest(g, r.m, way > 0 ? Math.max(0, to.s - far) : to.s - 35, way > 0 ? to.s + 35 : to.s + far);
+      if (hit.d > 40) { if (bad++) break; continue; }      // one report beside the road is a GPS slip, two are another road
+      bad = 0;
+      k.reps.unshift({ t: r.t, s: way > 0 ? Math.min(hit.s, to.s) : Math.max(hit.s, to.s) });
+    }
+  }
+  k.pts = timed(k.reps, way);
+  const same = g && was.g === g, T = g ? trackAt(e, shownAt(now)) : 0, d = same ? was.s - T : 0;
+  k.g = g; k.way = way; k.off = Math.abs(d) < 200 ? d : 0; k.shift = [0, 0]; k.turn = 0; k.at = now;
+  const p = posAt(e, now), far = apart(was.p, p); if (far < 200) k.shift = [was.p[0] - p[0], was.p[1] - p[1]];
+  const h = headingAt(e, now); if (was.h !== NONE && h !== NONE && far < 200) k.turn = turnBy(was.h, h);
+}
+function watchBus(id) {                                  // the bus being looked at (null: none)
+  if (chosen === id) return;
+  const now = performance.now(), old = chosen && fleet.get(chosen), e = id && fleet.get(id);
+  if (old?.track) {                                      // back to the plain glide, from where it is drawn now to its last report
+    const p = posAt(old, now), h = headingAt(old, now), s = old.g ? alongAt(old, now) : 0; old.track = null;
+    if (old.g) { old.s0m = s; const q = pointAt(old.g, s); old.off = [p[0] - q[0], p[1] - q[1]]; } else { old.from = p; old.to = old.raw; old.h1 = h; }
+    old.t0 = now; old.dur = 4000; old.hold = true; old.lag = 0;
+  }
+  chosen = id; delay = { from: BEHIND, to: BEHIND, at: 0 };
+  if (!e) return;
+  const was = { p: posAt(e, now), h: headingAt(e, now), g: e.g, s: e.g ? alongAt(e, now) : 0 }, t = e.b.recv;
+  e.track = { raws: (e.hist || []).filter(h => h.b && h.t < t && t - h.t < 20).map(h => rawOf(h.t, h.b, h.raw)), reps: [], pts: [], g: null, h: was.h, off: 0 };
+  keepTrack(e, was);
+}
+// Where the chosen bus was `behind` seconds ago, for a video that is that far behind: metres along its road, or (spotBehind) a place [x, y]. null when it isn't followed this way.
+const alongBehind = (e, behind) => e.track?.g ? trackAt(e, serverNow() - behind) : null;
+const spotBehind = (e, behind) => e.track ? rawAt(e, serverNow() - behind, "m") : null;
 const fade = (e, now) => { const t = Math.min(1, Math.max(0, (now - e.t0) / Math.min(e.dur, 2500))); return 1 - t * t * (3 - 2 * t); };
 function posAt(e, now = performance.now()) {
+  if (e.track) {
+    const k = e.track, f = left(k, now), p = k.g ? pointAt(k.g, alongAt(e, now)) : rawAt(e, shownAt(now));
+    return [p[0] + k.shift[0] * f, p[1] + k.shift[1] * f];
+  }
   if (!e.g) { const f = progress(e, now); return [e.from[0] + (e.to[0] - e.from[0]) * f, e.from[1] + (e.to[1] - e.from[1]) * f]; }
   const p = pointAt(e.g, alongAt(e, now)), k = fade(e, now);
   return [p[0] + e.off[0] * k, p[1] + e.off[1] * k];
@@ -37,14 +134,20 @@ function posAt(e, now = performance.now()) {
 // metres either way, so it swings through corners like a real bus. Elsewhere: the way it moves, or what the feed says. NONE = unknown.
 const NONE = -100, turnBy = (a, b) => Math.atan2(Math.sin(b - a), Math.cos(b - a));      // the short way round
 function headingAt(e, now = performance.now(), half = 8) {
+  const k = e.track;
   let h = e.h1;
-  if (e.g) {
-    const s = Math.min(e.g.s[e.g.n - 1] - 1, Math.max(1, alongAt(e, now)));
-    let a = pointAt(e.g, s - half), b = pointAt(e.g, s + half);
-    if (apart(a, b) < half * .35) { a = pointAt(e.g, s - 3); b = pointAt(e.g, s); }      // right where the road turns back on itself both ends meet: keep the way it came in
-    h = Math.atan2(b[0] - a[0], a[1] - b[1]) + (e.way < 0 ? Math.PI : 0);
+  if (k && !k.g) {                                       // off any road: the way it moves, turning at most a quarter turn a second. Standing, its GPS wanders: it keeps facing the way it did
+    const t = shownAt(now), far = [rawAt(e, t - 5), rawAt(e, t + 5)], near = [rawAt(e, t - 1.5), rawAt(e, t + 1.5)], sec = now / 1000, m = Math.max(0, sec - (k.ht ?? -1e9)) * Math.PI / 2;
+    if (apart(...far) > GUESS) { const to = against(bearing(...near), bearing(...far)) || apart(...near) < 3 ? bearing(...far) : bearing(...near); k.h = k.h === NONE ? to : k.h + Math.max(-m, Math.min(m, turnBy(k.h, to))); }
+    k.ht = Math.max(k.ht ?? 0, sec); h = k.h !== NONE ? k.h : h;
+  } else if (e.g) {
+    const g = k ? k.g : e.g, s = Math.min(g.s[g.n - 1] - 1, Math.max(1, alongAt(e, now)));
+    let a = pointAt(g, s - half), b = pointAt(g, s + half);
+    if (apart(a, b) < half * .35) { a = pointAt(g, s - 3); b = pointAt(g, s); }      // right where the road turns back on itself both ends meet: keep the way it came in
+    h = Math.atan2(b[0] - a[0], a[1] - b[1]) + ((k ? k.way : e.way) < 0 ? Math.PI : 0);
+    if (k) { k.h = h; k.ht = now / 1000; }
   }
-  return h === NONE ? h : h - e.lag * fade(e, now);      // lag: how far it still has to turn since the last report
+  return h === NONE ? h : h - (k ? k.turn * left(k, now) : e.lag * fade(e, now));      // lag: how far it still has to turn since the last report
 }
 const lngLatOf = e => { const p = posAt(e); return new maplibregl.MercatorCoordinate(p[0] + ORIGIN[0], p[1] + ORIGIN[1]).toLngLat(); };
 
@@ -54,6 +157,13 @@ const METRE = 1 / (40075017 * Math.cos(6.2 * Math.PI / 180)), apart = (a, b) => 
 // direction is only a first guess, not yet driven. A leg its next stop points to needs no proof.
 const TURN = 60, GUESS = 25, bearing = (a, b) => Math.atan2(b[0] - a[0], a[1] - b[1]), against = (a, b) => a !== NONE && b !== NONE && Math.cos(a - b) < -.3;
 function ingest(b) {
+  const e = b.id === chosen ? fleet.get(b.id) : null;
+  if (!e) { take(b); if (b.id === chosen) { chosen = null; watchBus(b.id); } return; }
+  const now = performance.now(), was = { p: posAt(e, now), h: headingAt(e, now), g: e.track?.g, s: e.track?.g ? alongAt(e, now) : 0 };
+  take(b);
+  if (e.b === b) keepTrack(e, was);                      // not for a report we already had: that would start the correction over
+}
+function take(b) {
   const raw = [mercX(b.lon) - ORIGIN[0], mercY(b.lat) - ORIGIN[1]], now = performance.now(), said = b.brg ? b.brg * Math.PI / 180 : NONE;
   let e = fleet.get(b.id);
   if (e && b.recv <= e.b.recv) return;                   // duplicate from the overlap window
@@ -111,7 +221,7 @@ function mark(e, road, raw, anew) {                      // anew: first seen, or
 const SPEED_SPAN = 10;
 function measure(e, b, road, raw) {
   const now = b.recv, h = e.hist && e.b.trip === b.trip && now - e.b.recv <= 150 ? e.hist : (e.speed = null, []);
-  h.push({ t: now, g: road ? road.g : null, s: road ? road.s : 0, raw });
+  h.push({ t: now, g: road ? road.g : null, s: road ? road.s : 0, raw, b });
   while (h.length > 2 && now - h[1].t >= SPEED_SPAN) h.shift();      // h[0]: the newest report at least SPEED_SPAN s back, if any
   e.hist = h;
   const a = h[0], dt = now - a.t;
@@ -441,4 +551,4 @@ function busAt(pt) {
   return best;
 }
 
-export { LIVE_AGE, alongAt, fleet, busLayer, headingAt, posAt, ageOf, isLive, lngLatOf, ingest, styleBuses, uploadBuses, redrawBuses, setServerTime, busAt, viewNow, screenOf };
+export { LIVE_AGE, BEHIND, behindAt, delayMap, watchBus, alongBehind, spotBehind, alongAt, fleet, busLayer, headingAt, posAt, ageOf, isLive, lngLatOf, ingest, styleBuses, uploadBuses, redrawBuses, setServerTime, busAt, viewNow, screenOf };

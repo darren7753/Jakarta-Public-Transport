@@ -5,6 +5,8 @@ Usage: uv run build_cctv.py            fetch the camera list again, then build
 
 The list comes from cctvnusantara.com, an aggregator of public cameras (Bali Tower / Molecool, Dishub, Bina Marga...).
 Its API is unofficial: fetch it rarely (one request per build) and keep the raw copy.
+Whether a camera really shows the road can only be seen: cctv_review.json holds what was found looking at every picture. Cameras that show
+something else are left out; a bus's camera card uses only the good ones, on the routes whose road they show ("b" in the output).
 A camera is kept when it is within MAX_M metres of a route's shape, plays as HLS video, looks at a road (not indoors), and stands on
 the street the route itself drives along (matched against OpenStreetMap streets, cached in cctv_raw/roads.json).
 Cameras a few metres apart (two or four views of one junction) become one spot.
@@ -22,6 +24,8 @@ URL = "https://cctvnusantara.com/api/cameras"
 RAW = Path("cctv_raw/cameras.json")
 DATA = Path("web/data.json")
 OUT = Path("web/cctv.json")
+REVIEW = json.loads(Path("cctv_review.json").read_text(encoding="utf-8"))
+GOOD, BAD = set(REVIEW["good"]), set(REVIEW["bad"])
 # DKI's own public CCTV page (jakcctv.jakarta.go.id) embeds these streams openly, with no token. Its Flussonic origin
 # serves low-latency HLS (~3-4 s behind) and a real preview.jpg, so our player can read them directly instead of via the
 # cctvnusantara proxy. We match a cctvnusantara "jakcctv-..." id to the exact origin stream name by its 6-digit site code.
@@ -106,6 +110,8 @@ def routes_near(lat, lon):
 
 kept, why = [], Counter()
 for c in cams:
+    if c.get("id") in REVIEW["place"]:                        # its listed position is off
+        c["lat"], c["lng"] = REVIEW["place"][c["id"]]
     lat, lon = c.get("lat"), c.get("lng")
     if not isinstance(lat, (int, float)) or not isinstance(lon, (int, float)):
         why["no position"] += 1; continue
@@ -114,6 +120,8 @@ for c in cams:
         continue
     if c.get("kategori") in INDOOR:
         why["indoor"] += 1; continue
+    if c["id"] in BAD:
+        why["shows something else (cctv_review.json)"] += 1; continue
     if c.get("tipe") != "hls":
         why["not HLS video"] += 1; continue
     if c.get("kategori") in TOLL or c.get("kota") == "tol":
@@ -242,6 +250,21 @@ for c in kept:
 kept = [c for c in kept if c["routes"]]
 why["not on the route's own road"] = before - len(kept)
 
+apart = lambda a, b: abs((a - b + 180) % 360 - 180)            # between two headings
+
+
+def headings(p, rids):
+    """The ways (degrees from north) the routes drive past a place, one for each clearly different way."""
+    px, py, out = X(p[1]), Y(p[0]), []
+    for shape in sorted({t["shape"] for r in D["routes"] if r["id"] in rids for t in r["trips"]}):
+        pts = [(X(q[1]), Y(q[0])) for q in D["shapes"].get(shape, [])]
+        for (ax, ay), (bx, by) in zip(pts, pts[1:]):
+            h = round(math.degrees(math.atan2(bx - ax, by - ay))) % 360
+            if (ax, ay) != (bx, by) and seg_dist(px, py, ax, ay, bx, by) <= LANES_M and all(apart(h, o) >= 25 for o in out):
+                out.append(h)
+    return sorted(out)
+
+
 # Spots: join cameras that stand within SPOT_M of each other
 parent = list(range(len(kept)))
 def find(i):
@@ -261,7 +284,7 @@ for i, c in enumerate(kept):
 base = lambda n: re.sub(r"\s+0*\d{1,3}$", "", re.sub(r"\s*[—–-]\s*Sudut\s*\d+$", "", n.strip())).strip()
 spots = []
 for g in groups.values():
-    g.sort(key=lambda c: c["nama"])
+    g.sort(key=lambda c: (c["id"] not in REVIEW["first"], c["id"] not in GOOD, c["nama"]))      # the best view first
     names = {base(c["nama"]) for c in g}
     spots.append({"g": g, "base": names.pop() if len(names) == 1 else None})
 taken = Counter(s["base"] for s in spots)
@@ -276,6 +299,16 @@ for s in sorted(spots, key=lambda s: (s["base"] or s["g"][0]["nama"], s["g"][0][
         "r": sorted(set().union(*(c["routes"] for c in g)), key=lambda r: (len(r), r)),
         "src": Counter(c.get("sumber") or c.get("kotaNama") or "" for c in g).most_common(1)[0][0],
     }
+    sure = set()                                              # the routes whose road a good camera here shows
+    for c in g:
+        if c["id"] in GOOD and "*" not in (no := REVIEW["not_on"].get(c["id"], [])):
+            sure |= c["routes"] - set(no)
+    entry["b"] = [r for r in entry["r"] if r in sure]
+    if any(c["id"] in REVIEW["shows"] or c["id"] in REVIEW["hides"] for c in g):      # for each view, the headings of the buses it shows
+        entry["h"] = [REVIEW["shows"].get(c["id"]) or [h for h in headings(entry["p"], entry["b"]) if all(apart(h, x) >= 60 for x in REVIEW["hides"][c["id"]])]
+                      if c["id"] in REVIEW["hides"] else REVIEW["shows"].get(c["id"], []) for c in g]
+    if any(c["id"].startswith("balitower-m-") for c in g):    # Molecool's own name of each view's stream (live_server.py looks its token up by it)
+        entry["m"] = [c["nama"].replace(" ", "-") if c["id"].startswith("balitower-m-") else None for c in g]
     direct = [direct_url(c["id"]) for c in g]                 # open origin per view, aligned with "v"; None = play via the proxy
     if any(direct):
         entry["d"] = direct
@@ -289,5 +322,7 @@ print("left out:", dict(why))
 print(f"{len(covered)} of {len(D['routes'])} routes have a camera; none on:", sorted(set(rtype) - covered))
 direct_spots = sum(1 for s in out if s.get("d"))
 direct_views = sum(1 for s in out for u in s.get("d") or [] if u)
+new = [c["id"] for c in kept if c["id"] not in GOOD and c["id"] not in REVIEW["poor"]]
+print(f"{sum(1 for s in out if s['b'])} spots good enough for a bus's camera card, on {len(set().union(*(s['b'] for s in out)))} routes; {len(new)} cameras nobody has looked at yet")
 print(f"{direct_views} views at {direct_spots} spots play directly from the open DKI origin ({DKI_ORIGIN})")
 print(f"wrote {OUT} ({OUT.stat().st_size // 1024} KB)")

@@ -1,0 +1,1764 @@
+{
+ "about": "Every camera's picture, looked at one by one (night pictures, 2026-12-19). good: clearly shows the road; poor: partly blocked, dark or blurred; bad: leaves, its own pole, another place. not_on: routes (or * for all) whose road the camera's own address doesn't confirm, or that pass above or below the street it shows (the elevated corridor 13, flyovers, tunnels). first: the view to prefer at its spot, because it has the bus lane in the picture. shows: the headings (degrees) of the buses a view shows. Overpasses have one camera per side of the road: found from real buses passing (UNJ, Bermis, Jati Padang, Pulo Mas, Pesakih) or from the BRT station being in one view only (Jembatan Baru, Indosiar, Rawa Selatan, Samsat Barat, Sumur Bor, Matraman 001). A camera on a pole sees its own side of a divided road: worked out from the route lines. A camera in no list has not been looked at. Used by build_cctv.py. On 2026-12-20, by day, 93 real passes at 81 spots were recorded and looked at, most with the bus's own number readable: shows was corrected from them (the remaining overpasses; Bendungan Hilir 008 shows the other side than thought). hides: headings a view does not show, for views where the other directions were not tested. place: where the camera really stands, when its listed position is off (checked against OpenStreetMap's footbridges and a passing bus).",
+ "good": [
+  "balitower-m-1000",
+  "balitower-m-1029",
+  "balitower-m-103",
+  "balitower-m-1034",
+  "balitower-m-1035",
+  "balitower-m-1036",
+  "balitower-m-104",
+  "balitower-m-1040",
+  "balitower-m-1041",
+  "balitower-m-1046",
+  "balitower-m-105",
+  "balitower-m-1065",
+  "balitower-m-1082",
+  "balitower-m-1089",
+  "balitower-m-109",
+  "balitower-m-110",
+  "balitower-m-1108",
+  "balitower-m-1109",
+  "balitower-m-1119",
+  "balitower-m-1165",
+  "balitower-m-1167",
+  "balitower-m-1170",
+  "balitower-m-1193",
+  "balitower-m-1195",
+  "balitower-m-1199",
+  "balitower-m-1201",
+  "balitower-m-1205",
+  "balitower-m-1213",
+  "balitower-m-1221",
+  "balitower-m-1241",
+  "balitower-m-1245",
+  "balitower-m-1246",
+  "balitower-m-1267",
+  "balitower-m-1281",
+  "balitower-m-1282",
+  "balitower-m-1298",
+  "balitower-m-1300",
+  "balitower-m-1311",
+  "balitower-m-132",
+  "balitower-m-1344",
+  "balitower-m-1345",
+  "balitower-m-1346",
+  "balitower-m-1349",
+  "balitower-m-1364",
+  "balitower-m-1375",
+  "balitower-m-1386",
+  "balitower-m-140",
+  "balitower-m-1400",
+  "balitower-m-1416",
+  "balitower-m-1423",
+  "balitower-m-1438",
+  "balitower-m-144",
+  "balitower-m-145",
+  "balitower-m-1451",
+  "balitower-m-1455",
+  "balitower-m-1466",
+  "balitower-m-1471",
+  "balitower-m-1495",
+  "balitower-m-1509",
+  "balitower-m-1528",
+  "balitower-m-1530",
+  "balitower-m-1533",
+  "balitower-m-1546",
+  "balitower-m-1547",
+  "balitower-m-1551",
+  "balitower-m-1560",
+  "balitower-m-1571",
+  "balitower-m-1578",
+  "balitower-m-1631",
+  "balitower-m-1635",
+  "balitower-m-1664",
+  "balitower-m-1668",
+  "balitower-m-169",
+  "balitower-m-171",
+  "balitower-m-1712",
+  "balitower-m-1713",
+  "balitower-m-1734",
+  "balitower-m-1750",
+  "balitower-m-1754",
+  "balitower-m-1774",
+  "balitower-m-180",
+  "balitower-m-1845",
+  "balitower-m-1849",
+  "balitower-m-1860",
+  "balitower-m-1869",
+  "balitower-m-1877",
+  "balitower-m-1881",
+  "balitower-m-1891",
+  "balitower-m-1892",
+  "balitower-m-1893",
+  "balitower-m-1908",
+  "balitower-m-1952",
+  "balitower-m-1974",
+  "balitower-m-1975",
+  "balitower-m-1984",
+  "balitower-m-2016",
+  "balitower-m-2018",
+  "balitower-m-2046",
+  "balitower-m-2066",
+  "balitower-m-2076",
+  "balitower-m-2110",
+  "balitower-m-2111",
+  "balitower-m-2179",
+  "balitower-m-2201",
+  "balitower-m-2220",
+  "balitower-m-2238",
+  "balitower-m-2239",
+  "balitower-m-2259",
+  "balitower-m-2265",
+  "balitower-m-2271",
+  "balitower-m-2293",
+  "balitower-m-2294",
+  "balitower-m-2295",
+  "balitower-m-2296",
+  "balitower-m-2297",
+  "balitower-m-2298",
+  "balitower-m-2301",
+  "balitower-m-2302",
+  "balitower-m-2307",
+  "balitower-m-2308",
+  "balitower-m-2309",
+  "balitower-m-2310",
+  "balitower-m-2312",
+  "balitower-m-2315",
+  "balitower-m-2316",
+  "balitower-m-2321",
+  "balitower-m-2322",
+  "balitower-m-2323",
+  "balitower-m-2324",
+  "balitower-m-2325",
+  "balitower-m-2326",
+  "balitower-m-2327",
+  "balitower-m-2328",
+  "balitower-m-2329",
+  "balitower-m-2330",
+  "balitower-m-2331",
+  "balitower-m-2332",
+  "balitower-m-2333",
+  "balitower-m-2334",
+  "balitower-m-2337",
+  "balitower-m-2338",
+  "balitower-m-2339",
+  "balitower-m-2340",
+  "balitower-m-2345",
+  "balitower-m-2346",
+  "balitower-m-2347",
+  "balitower-m-2348",
+  "balitower-m-2349",
+  "balitower-m-2350",
+  "balitower-m-2351",
+  "balitower-m-2352",
+  "balitower-m-2353",
+  "balitower-m-2354",
+  "balitower-m-2356",
+  "balitower-m-2357",
+  "balitower-m-2358",
+  "balitower-m-2359",
+  "balitower-m-2360",
+  "balitower-m-2361",
+  "balitower-m-2362",
+  "balitower-m-2363",
+  "balitower-m-2364",
+  "balitower-m-2365",
+  "balitower-m-2366",
+  "balitower-m-2367",
+  "balitower-m-2368",
+  "balitower-m-2369",
+  "balitower-m-2370",
+  "balitower-m-2378",
+  "balitower-m-2379",
+  "balitower-m-2380",
+  "balitower-m-2381",
+  "balitower-m-2382",
+  "balitower-m-2383",
+  "balitower-m-2384",
+  "balitower-m-2386",
+  "balitower-m-2387",
+  "balitower-m-2388",
+  "balitower-m-2389",
+  "balitower-m-2390",
+  "balitower-m-2391",
+  "balitower-m-2392",
+  "balitower-m-2393",
+  "balitower-m-2394",
+  "balitower-m-2395",
+  "balitower-m-2398",
+  "balitower-m-2399",
+  "balitower-m-2400",
+  "balitower-m-2403",
+  "balitower-m-2404",
+  "balitower-m-2405",
+  "balitower-m-2406",
+  "balitower-m-2407",
+  "balitower-m-2408",
+  "balitower-m-2409",
+  "balitower-m-2410",
+  "balitower-m-2411",
+  "balitower-m-2412",
+  "balitower-m-2413",
+  "balitower-m-2414",
+  "balitower-m-2417",
+  "balitower-m-2418",
+  "balitower-m-2419",
+  "balitower-m-2420",
+  "balitower-m-2421",
+  "balitower-m-2422",
+  "balitower-m-2423",
+  "balitower-m-2424",
+  "balitower-m-2425",
+  "balitower-m-2426",
+  "balitower-m-2427",
+  "balitower-m-2428",
+  "balitower-m-2429",
+  "balitower-m-2430",
+  "balitower-m-2432",
+  "balitower-m-2433",
+  "balitower-m-2434",
+  "balitower-m-2435",
+  "balitower-m-2436",
+  "balitower-m-2437",
+  "balitower-m-2438",
+  "balitower-m-2439",
+  "balitower-m-2440",
+  "balitower-m-2441",
+  "balitower-m-2442",
+  "balitower-m-2443",
+  "balitower-m-2444",
+  "balitower-m-2445",
+  "balitower-m-2446",
+  "balitower-m-2447",
+  "balitower-m-2448",
+  "balitower-m-2449",
+  "balitower-m-2450",
+  "balitower-m-2451",
+  "balitower-m-2453",
+  "balitower-m-2455",
+  "balitower-m-2456",
+  "balitower-m-2457",
+  "balitower-m-2458",
+  "balitower-m-2461",
+  "balitower-m-2462",
+  "balitower-m-2463",
+  "balitower-m-2464",
+  "balitower-m-2465",
+  "balitower-m-2466",
+  "balitower-m-2467",
+  "balitower-m-2468",
+  "balitower-m-2471",
+  "balitower-m-2472",
+  "balitower-m-2473",
+  "balitower-m-2474",
+  "balitower-m-2475",
+  "balitower-m-2476",
+  "balitower-m-2477",
+  "balitower-m-2478",
+  "balitower-m-2481",
+  "balitower-m-2482",
+  "balitower-m-2483",
+  "balitower-m-2484",
+  "balitower-m-2485",
+  "balitower-m-2486",
+  "balitower-m-2487",
+  "balitower-m-2490",
+  "balitower-m-2491",
+  "balitower-m-2492",
+  "balitower-m-2493",
+  "balitower-m-2494",
+  "balitower-m-2495",
+  "balitower-m-2496",
+  "balitower-m-2497",
+  "balitower-m-2498",
+  "balitower-m-2499",
+  "balitower-m-2500",
+  "balitower-m-2501",
+  "balitower-m-2502",
+  "balitower-m-2504",
+  "balitower-m-2505",
+  "balitower-m-2510",
+  "balitower-m-2516",
+  "balitower-m-2517",
+  "balitower-m-2518",
+  "balitower-m-2528",
+  "balitower-m-2529",
+  "balitower-m-2530",
+  "balitower-m-2531",
+  "balitower-m-2532",
+  "balitower-m-2533",
+  "balitower-m-2535",
+  "balitower-m-2542",
+  "balitower-m-2543",
+  "balitower-m-2548",
+  "balitower-m-2549",
+  "balitower-m-2550",
+  "balitower-m-2551",
+  "balitower-m-2552",
+  "balitower-m-2554",
+  "balitower-m-2556",
+  "balitower-m-2557",
+  "balitower-m-2558",
+  "balitower-m-2560",
+  "balitower-m-2561",
+  "balitower-m-2564",
+  "balitower-m-2565",
+  "balitower-m-258",
+  "balitower-m-2582",
+  "balitower-m-2583",
+  "balitower-m-2585",
+  "balitower-m-2586",
+  "balitower-m-2587",
+  "balitower-m-2590",
+  "balitower-m-2592",
+  "balitower-m-2593",
+  "balitower-m-2594",
+  "balitower-m-2595",
+  "balitower-m-2596",
+  "balitower-m-2597",
+  "balitower-m-2598",
+  "balitower-m-2599",
+  "balitower-m-2602",
+  "balitower-m-2603",
+  "balitower-m-2604",
+  "balitower-m-2605",
+  "balitower-m-2608",
+  "balitower-m-2609",
+  "balitower-m-261",
+  "balitower-m-2610",
+  "balitower-m-2611",
+  "balitower-m-2618",
+  "balitower-m-2696",
+  "balitower-m-2697",
+  "balitower-m-2698",
+  "balitower-m-2699",
+  "balitower-m-2788",
+  "balitower-m-2789",
+  "balitower-m-279",
+  "balitower-m-286",
+  "balitower-m-292",
+  "balitower-m-296",
+  "balitower-m-325",
+  "balitower-m-326",
+  "balitower-m-347",
+  "balitower-m-348",
+  "balitower-m-352",
+  "balitower-m-356",
+  "balitower-m-360",
+  "balitower-m-373",
+  "balitower-m-375",
+  "balitower-m-377",
+  "balitower-m-387",
+  "balitower-m-389",
+  "balitower-m-394",
+  "balitower-m-417",
+  "balitower-m-433",
+  "balitower-m-439",
+  "balitower-m-443",
+  "balitower-m-445",
+  "balitower-m-449",
+  "balitower-m-451",
+  "balitower-m-453",
+  "balitower-m-503",
+  "balitower-m-504",
+  "balitower-m-505",
+  "balitower-m-52",
+  "balitower-m-534",
+  "balitower-m-535",
+  "balitower-m-538",
+  "balitower-m-549",
+  "balitower-m-550",
+  "balitower-m-566",
+  "balitower-m-567",
+  "balitower-m-58",
+  "balitower-m-580",
+  "balitower-m-605",
+  "balitower-m-608",
+  "balitower-m-609",
+  "balitower-m-621",
+  "balitower-m-625",
+  "balitower-m-629",
+  "balitower-m-643",
+  "balitower-m-652",
+  "balitower-m-653",
+  "balitower-m-66",
+  "balitower-m-677",
+  "balitower-m-681",
+  "balitower-m-686",
+  "balitower-m-687",
+  "balitower-m-688",
+  "balitower-m-69",
+  "balitower-m-695",
+  "balitower-m-697",
+  "balitower-m-70",
+  "balitower-m-704",
+  "balitower-m-705",
+  "balitower-m-707",
+  "balitower-m-71",
+  "balitower-m-719",
+  "balitower-m-720",
+  "balitower-m-721",
+  "balitower-m-741",
+  "balitower-m-75",
+  "balitower-m-77",
+  "balitower-m-774",
+  "balitower-m-776",
+  "balitower-m-778",
+  "balitower-m-779",
+  "balitower-m-780",
+  "balitower-m-788",
+  "balitower-m-789",
+  "balitower-m-795",
+  "balitower-m-796",
+  "balitower-m-797",
+  "balitower-m-801",
+  "balitower-m-806",
+  "balitower-m-82",
+  "balitower-m-824",
+  "balitower-m-835",
+  "balitower-m-840",
+  "balitower-m-842",
+  "balitower-m-862",
+  "balitower-m-87",
+  "balitower-m-891",
+  "balitower-m-893",
+  "balitower-m-9",
+  "balitower-m-908",
+  "balitower-m-912",
+  "balitower-m-921",
+  "balitower-m-924",
+  "balitower-m-925",
+  "balitower-m-926",
+  "balitower-m-932",
+  "balitower-m-935",
+  "balitower-m-966",
+  "balitower-m-967",
+  "jakcctv-501941-jkp-satpolpp-jl-mh-thamrin-c02-cctv-02",
+  "jakcctv-502155-jkp-polda-jl-gerbang-pemuda-c02-cctv-01",
+  "jakcctv-502155-jkp-polda-jl-gerbang-pemuda-c02-cctv-02",
+  "jakcctv-502493-jkp-satpol-pp-simpang-jl-mh-thamrin-c09-cctv-01",
+  "jakcctv-502493-jkp-satpol-pp-simpang-jl-mh-thamrin-c09-cctv-02",
+  "jakcctv-502507-jkp-satpol-pp-jl-jend-gatot-subroto-c11-cctv-01",
+  "jakcctv-502507-jkp-satpol-pp-jl-jend-gatot-subroto-c11-cctv-02",
+  "jakcctv-502540-jkb-satpol-pp-simpang-jl-letjen-s-parman-c02-cctv-01",
+  "jakcctv-502540-jkb-satpol-pp-simpang-jl-letjen-s-parman-c02-cctv-02",
+  "jakcctv-503301-jkp-polda-jl-tentara-pelajar-c04-cctv-01",
+  "jakcctv-503303-jkp-polda-jl-jend-gatot-subroto-c14-cctv-01",
+  "jakcctv-503303-jkp-polda-jl-jend-gatot-subroto-c14-cctv-02",
+  "jakcctv-503343-jkp-dbm-jpo-jl-cideng-timur-c02-cctv-01",
+  "jakcctv-503343-jkp-dbm-jpo-jl-cideng-timur-c02-cctv-02"
+ ],
+ "poor": [
+  "balitower-m-1010",
+  "balitower-m-1030",
+  "balitower-m-1054",
+  "balitower-m-1062",
+  "balitower-m-1081",
+  "balitower-m-1103",
+  "balitower-m-1138",
+  "balitower-m-1159",
+  "balitower-m-1164",
+  "balitower-m-1168",
+  "balitower-m-1229",
+  "balitower-m-1230",
+  "balitower-m-1242",
+  "balitower-m-1260",
+  "balitower-m-1263",
+  "balitower-m-1265",
+  "balitower-m-1266",
+  "balitower-m-1367",
+  "balitower-m-1385",
+  "balitower-m-1402",
+  "balitower-m-1412",
+  "balitower-m-1413",
+  "balitower-m-1414",
+  "balitower-m-1418",
+  "balitower-m-1445",
+  "balitower-m-1446",
+  "balitower-m-1462",
+  "balitower-m-1478",
+  "balitower-m-1515",
+  "balitower-m-1522",
+  "balitower-m-1526",
+  "balitower-m-1553",
+  "balitower-m-158",
+  "balitower-m-1593",
+  "balitower-m-1594",
+  "balitower-m-1610",
+  "balitower-m-1615",
+  "balitower-m-1623",
+  "balitower-m-1663",
+  "balitower-m-1666",
+  "balitower-m-1667",
+  "balitower-m-167",
+  "balitower-m-1697",
+  "balitower-m-1723",
+  "balitower-m-1728",
+  "balitower-m-1772",
+  "balitower-m-179",
+  "balitower-m-1846",
+  "balitower-m-1850",
+  "balitower-m-1937",
+  "balitower-m-1938",
+  "balitower-m-2023",
+  "balitower-m-2028",
+  "balitower-m-2035",
+  "balitower-m-2048",
+  "balitower-m-2061",
+  "balitower-m-209",
+  "balitower-m-2113",
+  "balitower-m-2119",
+  "balitower-m-2143",
+  "balitower-m-2182",
+  "balitower-m-2226",
+  "balitower-m-224",
+  "balitower-m-2256",
+  "balitower-m-2299",
+  "balitower-m-2311",
+  "balitower-m-232",
+  "balitower-m-2343",
+  "balitower-m-2344",
+  "balitower-m-2355",
+  "balitower-m-238",
+  "balitower-m-2385",
+  "balitower-m-2397",
+  "balitower-m-243",
+  "balitower-m-25",
+  "balitower-m-2555",
+  "balitower-m-2588",
+  "balitower-m-2589",
+  "balitower-m-2591",
+  "balitower-m-2600",
+  "balitower-m-2601",
+  "balitower-m-2619",
+  "balitower-m-288",
+  "balitower-m-313",
+  "balitower-m-361",
+  "balitower-m-409",
+  "balitower-m-440",
+  "balitower-m-454",
+  "balitower-m-502",
+  "balitower-m-511",
+  "balitower-m-542",
+  "balitower-m-543",
+  "balitower-m-59",
+  "balitower-m-606",
+  "balitower-m-622",
+  "balitower-m-624",
+  "balitower-m-63",
+  "balitower-m-64",
+  "balitower-m-658",
+  "balitower-m-659",
+  "balitower-m-664",
+  "balitower-m-671",
+  "balitower-m-679",
+  "balitower-m-68",
+  "balitower-m-684",
+  "balitower-m-685",
+  "balitower-m-696",
+  "balitower-m-72",
+  "balitower-m-722",
+  "balitower-m-749",
+  "balitower-m-781",
+  "balitower-m-782",
+  "balitower-m-794",
+  "balitower-m-802",
+  "balitower-m-816",
+  "balitower-m-836",
+  "balitower-m-863",
+  "balitower-m-864",
+  "balitower-m-870",
+  "balitower-m-88",
+  "balitower-m-928",
+  "balitower-m-950",
+  "balitower-m-96",
+  "jakcctv-501478-jks-satpolpp-taman-literasi-c01-cctv-01",
+  "jakcctv-501844-dishub-jl-mh-thamrin-c01-cctv-01",
+  "jakcctv-501844-dishub-jl-mh-thamrin-c01-cctv-02",
+  "jakcctv-501862-jkb-dishub-jl-letjen-s-parman-c01-cctv-01",
+  "jakcctv-501862-jkb-dishub-jl-letjen-s-parman-c01-cctv-03",
+  "jakcctv-501941-jkp-satpolpp-jl-mh-thamrin-c02-cctv-01",
+  "jakcctv-503301-jkp-polda-jl-tentara-pelajar-c04-cctv-02"
+ ],
+ "bad": [
+  "balitower-m-1001",
+  "balitower-m-1019",
+  "balitower-m-1047",
+  "balitower-m-1093",
+  "balitower-m-1160",
+  "balitower-m-1194",
+  "balitower-m-1200",
+  "balitower-m-1202",
+  "balitower-m-1231",
+  "balitower-m-1232",
+  "balitower-m-1259",
+  "balitower-m-1289",
+  "balitower-m-1304",
+  "balitower-m-1312",
+  "balitower-m-1313",
+  "balitower-m-1370",
+  "balitower-m-1389",
+  "balitower-m-1390",
+  "balitower-m-1415",
+  "balitower-m-1425",
+  "balitower-m-1426",
+  "balitower-m-1427",
+  "balitower-m-1431",
+  "balitower-m-1432",
+  "balitower-m-1436",
+  "balitower-m-1456",
+  "balitower-m-1487",
+  "balitower-m-1493",
+  "balitower-m-1527",
+  "balitower-m-1529",
+  "balitower-m-1543",
+  "balitower-m-1561",
+  "balitower-m-1565",
+  "balitower-m-1605",
+  "balitower-m-1606",
+  "balitower-m-1611",
+  "balitower-m-1627",
+  "balitower-m-1654",
+  "balitower-m-1655",
+  "balitower-m-1737",
+  "balitower-m-1743",
+  "balitower-m-1778",
+  "balitower-m-1817",
+  "balitower-m-1819",
+  "balitower-m-1822",
+  "balitower-m-1853",
+  "balitower-m-1862",
+  "balitower-m-1886",
+  "balitower-m-1887",
+  "balitower-m-1894",
+  "balitower-m-2017",
+  "balitower-m-2043",
+  "balitower-m-2075",
+  "balitower-m-2077",
+  "balitower-m-2079",
+  "balitower-m-2086",
+  "balitower-m-2101",
+  "balitower-m-2118",
+  "balitower-m-2122",
+  "balitower-m-2137",
+  "balitower-m-2159",
+  "balitower-m-2160",
+  "balitower-m-2180",
+  "balitower-m-2183",
+  "balitower-m-2195",
+  "balitower-m-2245",
+  "balitower-m-2251",
+  "balitower-m-2303",
+  "balitower-m-2317",
+  "balitower-m-2318",
+  "balitower-m-2454",
+  "balitower-m-31",
+  "balitower-m-351",
+  "balitower-m-376",
+  "balitower-m-391",
+  "balitower-m-403",
+  "balitower-m-500",
+  "balitower-m-579",
+  "balitower-m-672",
+  "balitower-m-673",
+  "balitower-m-674",
+  "balitower-m-675",
+  "balitower-m-689",
+  "balitower-m-706",
+  "balitower-m-760",
+  "balitower-m-769",
+  "balitower-m-770",
+  "balitower-m-817",
+  "balitower-m-850",
+  "balitower-m-896",
+  "balitower-m-91",
+  "balitower-m-915",
+  "balitower-m-959",
+  "balitower-m-970",
+  "balitower-m-981",
+  "balitower-m-996"
+ ],
+ "not_on": {
+  "balitower-m-1213": [
+   "*"
+  ],
+  "balitower-m-1300": [
+   "*"
+  ],
+  "balitower-m-1364": [
+   "*"
+  ],
+  "balitower-m-1455": [
+   "*"
+  ],
+  "balitower-m-1530": [
+   "9H"
+  ],
+  "balitower-m-1546": [
+   "SH2"
+  ],
+  "balitower-m-1547": [
+   "SH2"
+  ],
+  "balitower-m-1560": [
+   "*"
+  ],
+  "balitower-m-1578": [
+   "*"
+  ],
+  "balitower-m-1635": [
+   "*"
+  ],
+  "balitower-m-1663": [
+   "B25"
+  ],
+  "balitower-m-1664": [
+   "B25"
+  ],
+  "balitower-m-169": [
+   "1",
+   "1P",
+   "51ST",
+   "5F",
+   "6D",
+   "6K",
+   "BW4",
+   "JAK.48A"
+  ],
+  "balitower-m-1754": [
+   "*"
+  ],
+  "balitower-m-1845": [
+   "9H"
+  ],
+  "balitower-m-1908": [
+   "11W",
+   "4C"
+  ],
+  "balitower-m-2113": [
+   "1",
+   "1P",
+   "51ST",
+   "5F",
+   "6D",
+   "6K",
+   "BW4",
+   "JAK.48A"
+  ],
+  "balitower-m-2119": [
+   "*"
+  ],
+  "balitower-m-2239": [
+   "1K",
+   "1T",
+   "6P",
+   "B13",
+   "B14",
+   "P11"
+  ],
+  "balitower-m-2265": [
+   "*"
+  ],
+  "balitower-m-2383": [
+   "*"
+  ],
+  "balitower-m-2384": [
+   "*"
+  ],
+  "balitower-m-2409": [
+   "*"
+  ],
+  "balitower-m-2410": [
+   "*"
+  ],
+  "balitower-m-2423": [
+   "*"
+  ],
+  "balitower-m-2424": [
+   "*"
+  ],
+  "balitower-m-2425": [
+   "*"
+  ],
+  "balitower-m-2426": [
+   "*"
+  ],
+  "balitower-m-2437": [
+   "*"
+  ],
+  "balitower-m-2438": [
+   "*"
+  ],
+  "balitower-m-2439": [
+   "1C",
+   "1M"
+  ],
+  "balitower-m-2440": [
+   "1C",
+   "1M"
+  ],
+  "balitower-m-2441": [
+   "JAK.44"
+  ],
+  "balitower-m-2442": [
+   "JAK.44"
+  ],
+  "balitower-m-2445": [
+   "6",
+   "6A",
+   "6B",
+   "D31"
+  ],
+  "balitower-m-2446": [
+   "6",
+   "6A",
+   "6B",
+   "D31"
+  ],
+  "balitower-m-2449": [
+   "D32"
+  ],
+  "balitower-m-2450": [
+   "D32"
+  ],
+  "balitower-m-2453": [
+   "10H",
+   "8",
+   "S11"
+  ],
+  "balitower-m-2461": [
+   "B25"
+  ],
+  "balitower-m-2462": [
+   "B25"
+  ],
+  "balitower-m-2465": [
+   "1",
+   "10H",
+   "3F",
+   "6V",
+   "9C"
+  ],
+  "balitower-m-2466": [
+   "1",
+   "10H",
+   "3F",
+   "6V",
+   "9C"
+  ],
+  "balitower-m-25": [
+   "10",
+   "7P",
+   "9N"
+  ],
+  "balitower-m-2582": [
+   "13",
+   "13B",
+   "13E",
+   "L13E"
+  ],
+  "balitower-m-2583": [
+   "13",
+   "13B",
+   "13E",
+   "L13E"
+  ],
+  "balitower-m-2604": [
+   "3D",
+   "8",
+   "JAK.107"
+  ],
+  "balitower-m-2605": [
+   "3D",
+   "8",
+   "JAK.107"
+  ],
+  "balitower-m-261": [
+   "*"
+  ],
+  "balitower-m-288": [
+   "11W",
+   "4C"
+  ],
+  "balitower-m-296": [
+   "*"
+  ],
+  "balitower-m-394": [
+   "*"
+  ],
+  "balitower-m-52": [
+   "5M"
+  ],
+  "balitower-m-58": [
+   "JAK.44",
+   "JAK.45"
+  ],
+  "balitower-m-59": [
+   "JAK.44",
+   "JAK.45"
+  ],
+  "balitower-m-66": [
+   "D32"
+  ],
+  "balitower-m-686": [
+   "11W",
+   "4C"
+  ],
+  "balitower-m-776": [
+   "JAK.44",
+   "JAK.45"
+  ],
+  "balitower-m-82": [
+   "*"
+  ],
+  "balitower-m-835": [
+   "*"
+  ],
+  "balitower-m-836": [
+   "*"
+  ],
+  "balitower-m-9": [
+   "S61",
+   "T31"
+  ],
+  "balitower-m-950": [
+   "*"
+  ],
+  "balitower-m-966": [
+   "1T",
+   "B13",
+   "S61",
+   "T31"
+  ],
+  "jakcctv-502507-jkp-satpol-pp-jl-jend-gatot-subroto-c11-cctv-01": [
+   "1K"
+  ],
+  "jakcctv-502507-jkp-satpol-pp-jl-jend-gatot-subroto-c11-cctv-02": [
+   "1K"
+  ],
+  "jakcctv-502540-jkb-satpol-pp-simpang-jl-letjen-s-parman-c02-cctv-01": [
+   "*"
+  ],
+  "jakcctv-502540-jkb-satpol-pp-simpang-jl-letjen-s-parman-c02-cctv-02": [
+   "*"
+  ],
+  "jakcctv-503303-jkp-polda-jl-jend-gatot-subroto-c14-cctv-01": [
+   "*"
+  ],
+  "jakcctv-503303-jkp-polda-jl-jend-gatot-subroto-c14-cctv-02": [
+   "*"
+  ],
+  "balitower-m-2518": [
+   "2A",
+   "3",
+   "3F",
+   "3H",
+   "8"
+  ],
+  "balitower-m-2602": [
+   "2A",
+   "3",
+   "3F"
+  ],
+  "balitower-m-2603": [
+   "2A",
+   "3",
+   "3F"
+  ],
+  "balitower-m-2398": [
+   "2A",
+   "3",
+   "3H",
+   "8",
+   "9ST"
+  ],
+  "balitower-m-2397": [
+   "2A",
+   "3",
+   "3H",
+   "8",
+   "9ST"
+  ],
+  "balitower-m-2405": [
+   "4",
+   "4D"
+  ],
+  "balitower-m-2406": [
+   "4",
+   "4D"
+  ],
+  "balitower-m-2395": [
+   "9"
+  ],
+  "balitower-m-2481": [
+   "*"
+  ],
+  "balitower-m-2482": [
+   "*"
+  ],
+  "balitower-m-2485": [
+   "*"
+  ],
+  "balitower-m-2486": [
+   "*"
+  ]
+ },
+ "first": [
+  "balitower-m-1000",
+  "balitower-m-1386",
+  "balitower-m-1952",
+  "balitower-m-2382",
+  "balitower-m-2428",
+  "balitower-m-2446",
+  "balitower-m-925"
+ ],
+ "shows": {
+  "balitower-m-1029": [
+   358
+  ],
+  "balitower-m-103": [
+   359
+  ],
+  "balitower-m-1034": [
+   231
+  ],
+  "balitower-m-104": [
+   359
+  ],
+  "balitower-m-1040": [
+   35,
+   303,
+   122
+  ],
+  "balitower-m-1041": [
+   35,
+   303,
+   122
+  ],
+  "balitower-m-105": [
+   53
+  ],
+  "balitower-m-1062": [
+   191
+  ],
+  "balitower-m-1065": [
+   359
+  ],
+  "balitower-m-1119": [
+   313
+  ],
+  "balitower-m-1167": [
+   108
+  ],
+  "balitower-m-1193": [
+   357
+  ],
+  "balitower-m-1195": [
+   1
+  ],
+  "balitower-m-1221": [],
+  "balitower-m-1230": [
+   228
+  ],
+  "balitower-m-1260": [
+   12
+  ],
+  "balitower-m-1281": [
+   346
+  ],
+  "balitower-m-1344": [],
+  "balitower-m-1345": [],
+  "balitower-m-1346": [
+   346
+  ],
+  "balitower-m-1349": [
+   228
+  ],
+  "balitower-m-1386": [
+   90,
+   175
+  ],
+  "balitower-m-1438": [
+   267
+  ],
+  "balitower-m-144": [
+   271
+  ],
+  "balitower-m-1522": [
+   313
+  ],
+  "balitower-m-1551": [
+   169
+  ],
+  "balitower-m-1553": [
+   178
+  ],
+  "balitower-m-1571": [
+   346
+  ],
+  "balitower-m-1623": [
+   271
+  ],
+  "balitower-m-171": [
+   15
+  ],
+  "balitower-m-1712": [
+   273
+  ],
+  "balitower-m-1713": [
+   273
+  ],
+  "balitower-m-1734": [
+   246
+  ],
+  "balitower-m-1793": [
+   256
+  ],
+  "balitower-m-1908": [
+   8,
+   254
+  ],
+  "balitower-m-1952": [
+   246
+  ],
+  "balitower-m-2076": [
+   315
+  ],
+  "balitower-m-2110": [
+   357
+  ],
+  "balitower-m-2143": [
+   327
+  ],
+  "balitower-m-2179": [
+   357
+  ],
+  "balitower-m-2220": [
+   87
+  ],
+  "balitower-m-2293": [
+   83,
+   186
+  ],
+  "balitower-m-2294": [
+   83,
+   186
+  ],
+  "balitower-m-2315": [
+   327
+  ],
+  "balitower-m-2316": [
+   327
+  ],
+  "balitower-m-2323": [
+   165,
+   77
+  ],
+  "balitower-m-2324": [
+   165,
+   77
+  ],
+  "balitower-m-2325": [
+   85,
+   34,
+   182
+  ],
+  "balitower-m-2326": [
+   85,
+   34,
+   182
+  ],
+  "balitower-m-2333": [
+   10,
+   287,
+   103
+  ],
+  "balitower-m-2334": [
+   10,
+   287,
+   103
+  ],
+  "balitower-m-2345": [
+   38,
+   315
+  ],
+  "balitower-m-2346": [
+   38,
+   315
+  ],
+  "balitower-m-2359": [
+   97
+  ],
+  "balitower-m-2360": [
+   97
+  ],
+  "balitower-m-2363": [
+   210
+  ],
+  "balitower-m-2364": [
+   210
+  ],
+  "balitower-m-2365": [
+   261
+  ],
+  "balitower-m-2366": [
+   261
+  ],
+  "balitower-m-2367": [
+   179
+  ],
+  "balitower-m-2368": [
+   179
+  ],
+  "balitower-m-2378": [
+   109
+  ],
+  "balitower-m-2379": [
+   267
+  ],
+  "balitower-m-2380": [
+   267
+  ],
+  "balitower-m-2381": [
+   27
+  ],
+  "balitower-m-2382": [
+   27
+  ],
+  "balitower-m-2385": [
+   346
+  ],
+  "balitower-m-2386": [
+   346
+  ],
+  "balitower-m-2389": [
+   142
+  ],
+  "balitower-m-2390": [
+   142
+  ],
+  "balitower-m-2391": [
+   191
+  ],
+  "balitower-m-2392": [
+   191
+  ],
+  "balitower-m-2397": [
+   92
+  ],
+  "balitower-m-2398": [
+   92
+  ],
+  "balitower-m-2403": [
+   89
+  ],
+  "balitower-m-2404": [
+   89
+  ],
+  "balitower-m-2405": [
+   233
+  ],
+  "balitower-m-2406": [
+   233
+  ],
+  "balitower-m-2407": [
+   266
+  ],
+  "balitower-m-2408": [
+   266
+  ],
+  "balitower-m-2411": [
+   191
+  ],
+  "balitower-m-2412": [
+   191
+  ],
+  "balitower-m-2413": [
+   344
+  ],
+  "balitower-m-2414": [
+   344
+  ],
+  "balitower-m-2417": [
+   98
+  ],
+  "balitower-m-2418": [
+   98
+  ],
+  "balitower-m-2419": [
+   243
+  ],
+  "balitower-m-2420": [
+   243
+  ],
+  "balitower-m-2431": [
+   2
+  ],
+  "balitower-m-2432": [
+   2
+  ],
+  "balitower-m-2433": [
+   29,
+   67
+  ],
+  "balitower-m-2434": [
+   29,
+   67
+  ],
+  "balitower-m-2435": [
+   235
+  ],
+  "balitower-m-2436": [
+   235
+  ],
+  "balitower-m-2439": [
+   9,
+   282
+  ],
+  "balitower-m-2440": [
+   9,
+   282
+  ],
+  "balitower-m-2443": [
+   75
+  ],
+  "balitower-m-2444": [
+   75
+  ],
+  "balitower-m-2445": [
+   24
+  ],
+  "balitower-m-2446": [
+   24
+  ],
+  "balitower-m-2447": [
+   346
+  ],
+  "balitower-m-2448": [
+   346
+  ],
+  "balitower-m-2449": [
+   357
+  ],
+  "balitower-m-2450": [
+   357
+  ],
+  "balitower-m-2475": [
+   273
+  ],
+  "balitower-m-2476": [
+   92
+  ],
+  "balitower-m-2477": [
+   133
+  ],
+  "balitower-m-2478": [
+   313
+  ],
+  "balitower-m-2491": [
+   259
+  ],
+  "balitower-m-2492": [
+   80
+  ],
+  "balitower-m-2495": [
+   238
+  ],
+  "balitower-m-2496": [
+   58
+  ],
+  "balitower-m-2497": [
+   251
+  ],
+  "balitower-m-2498": [
+   75
+  ],
+  "balitower-m-2501": [
+   94
+  ],
+  "balitower-m-2502": [
+   274
+  ],
+  "balitower-m-2504": [
+   89
+  ],
+  "balitower-m-2505": [
+   270
+  ],
+  "balitower-m-2516": [
+   293
+  ],
+  "balitower-m-2517": [
+   110
+  ],
+  "balitower-m-2530": [
+   97
+  ],
+  "balitower-m-2531": [
+   276
+  ],
+  "balitower-m-2548": [
+   136
+  ],
+  "balitower-m-2549": [],
+  "balitower-m-2564": [
+   22
+  ],
+  "balitower-m-2565": [
+   201
+  ],
+  "balitower-m-2598": [
+   80
+  ],
+  "balitower-m-2599": [
+   80
+  ],
+  "balitower-m-2602": [
+   104
+  ],
+  "balitower-m-2603": [
+   104
+  ],
+  "balitower-m-2604": [
+   270
+  ],
+  "balitower-m-2605": [
+   270
+  ],
+  "balitower-m-2618": [
+   29
+  ],
+  "balitower-m-2619": [
+   29
+  ],
+  "balitower-m-2696": [
+   299
+  ],
+  "balitower-m-2697": [
+   299
+  ],
+  "balitower-m-2698": [
+   282
+  ],
+  "balitower-m-2699": [
+   282
+  ],
+  "balitower-m-279": [
+   2
+  ],
+  "balitower-m-286": [
+   256
+  ],
+  "balitower-m-288": [
+   8,
+   254
+  ],
+  "balitower-m-292": [
+   178
+  ],
+  "balitower-m-313": [
+   108
+  ],
+  "balitower-m-387": [
+   94
+  ],
+  "balitower-m-417": [
+   267
+  ],
+  "balitower-m-433": [
+   191
+  ],
+  "balitower-m-439": [
+   53
+  ],
+  "balitower-m-440": [
+   53
+  ],
+  "balitower-m-449": [
+   15
+  ],
+  "balitower-m-451": [
+   359
+  ],
+  "balitower-m-505": [
+   1
+  ],
+  "balitower-m-507": [
+   140
+  ],
+  "balitower-m-549": [
+   10,
+   115
+  ],
+  "balitower-m-550": [
+   10,
+   115
+  ],
+  "balitower-m-566": [
+   339
+  ],
+  "balitower-m-567": [
+   339
+  ],
+  "balitower-m-58": [
+   7,
+   92
+  ],
+  "balitower-m-59": [
+   7,
+   92
+  ],
+  "balitower-m-609": [
+   177,
+   267
+  ],
+  "balitower-m-652": [
+   346
+  ],
+  "balitower-m-653": [
+   346
+  ],
+  "balitower-m-66": [
+   266,
+   358,
+   176
+  ],
+  "balitower-m-679": [
+   90,
+   175
+  ],
+  "balitower-m-685": [
+   271
+  ],
+  "balitower-m-686": [
+   8,
+   254
+  ],
+  "balitower-m-70": [
+   90,
+   175
+  ],
+  "balitower-m-707": [
+   94
+  ],
+  "balitower-m-71": [
+   207,
+   239,
+   90
+  ],
+  "balitower-m-72": [
+   207,
+   239,
+   90
+  ],
+  "balitower-m-776": [
+   7,
+   92
+  ],
+  "balitower-m-780": [
+   267
+  ],
+  "balitower-m-781": [
+   267
+  ],
+  "balitower-m-796": [
+   359
+  ],
+  "balitower-m-797": [
+   359
+  ],
+  "balitower-m-8": [
+   140
+  ],
+  "balitower-m-824": [
+   122
+  ],
+  "balitower-m-891": [
+   50,
+   163,
+   354
+  ],
+  "balitower-m-893": [
+   50,
+   163,
+   354
+  ],
+  "balitower-m-9": [
+   140
+  ],
+  "balitower-m-966": [
+   324
+  ],
+  "balitower-m-967": [
+   12
+  ],
+  "jakcctv-502155-jkp-polda-jl-gerbang-pemuda-c02-cctv-01": [
+   256
+  ],
+  "jakcctv-502155-jkp-polda-jl-gerbang-pemuda-c02-cctv-02": [
+   256
+  ],
+  "jakcctv-502507-jkp-satpol-pp-jl-jend-gatot-subroto-c11-cctv-01": [
+   146
+  ],
+  "jakcctv-502507-jkp-satpol-pp-jl-jend-gatot-subroto-c11-cctv-02": [
+   146
+  ],
+  "balitower-m-2493": [
+   318
+  ],
+  "balitower-m-2532": [
+   276
+  ],
+  "balitower-m-2533": [
+   95
+  ],
+  "balitower-m-2467": [
+   234
+  ],
+  "balitower-m-2487": [
+   244
+  ],
+  "balitower-m-2471": [
+   6
+  ],
+  "balitower-m-2472": [
+   186
+  ],
+  "balitower-m-2558": [
+   115
+  ],
+  "balitower-m-2560": [
+   181
+  ],
+  "balitower-m-2473": [
+   2
+  ],
+  "balitower-m-2499": [
+   99
+  ],
+  "balitower-m-2500": [
+   278
+  ],
+  "balitower-m-2550": [],
+  "balitower-m-2551": [
+   160
+  ],
+  "balitower-m-2554": [
+   149
+  ],
+  "balitower-m-2555": [
+   332
+  ],
+  "balitower-m-2557": [
+   115
+  ],
+  "balitower-m-2535": [
+   56
+  ],
+  "balitower-m-2542": [
+   167
+  ],
+  "balitower-m-2543": [
+   347
+  ],
+  "balitower-m-2483": [
+   73
+  ],
+  "balitower-m-2484": [
+   248
+  ],
+  "balitower-m-2490": [
+   243
+  ],
+  "balitower-m-2510": [
+   106
+  ],
+  "balitower-m-2528": [
+   252
+  ],
+  "balitower-m-2529": [
+   61
+  ],
+  "balitower-m-2552": [
+   338
+  ],
+  "balitower-m-2023": [
+   268
+  ],
+  "balitower-m-2296": [
+   157
+  ],
+  "balitower-m-1267": [
+   150
+  ],
+  "balitower-m-1266": [
+   330
+  ],
+  "balitower-m-2474": [
+   2
+  ],
+  "balitower-m-1199": [
+   358
+  ]
+ },
+ "hides": {
+  "balitower-m-806": [
+   46
+  ],
+  "balitower-m-1201": [
+   358
+  ],
+  "balitower-m-2585": [
+   274
+  ],
+  "balitower-m-695": [
+   338
+  ],
+  "balitower-m-445": [
+   41
+  ],
+  "balitower-m-629": [
+   41
+  ],
+  "balitower-m-2301": [
+   268
+  ],
+  "balitower-m-2302": [
+   268
+  ],
+  "balitower-m-352": [
+   268
+  ],
+  "balitower-m-2295": [
+   157
+  ]
+ },
+ "place": {
+  "balitower-m-2471": [
+   -6.204801,
+   106.822307
+  ],
+  "balitower-m-2472": [
+   -6.204801,
+   106.822307
+  ],
+  "balitower-m-2554": [
+   -6.212837,
+   106.861073
+  ],
+  "balitower-m-2555": [
+   -6.212837,
+   106.861073
+  ],
+  "balitower-m-2473": [
+   -6.179496,
+   106.822816
+  ],
+  "balitower-m-2474": [
+   -6.179496,
+   106.822816
+  ]
+ }
+}

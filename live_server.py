@@ -148,7 +148,8 @@ BUS_S, VIEW_NEAR_S, VIEW_S = 3, 5, 10
 TILE_KM, TILE_STEP_KM, SWEEPERS = 2, 2.8, 3
 tije = {"did": "", "token": "", "until": 0.0}
 tije_lock = threading.Lock()
-want = {"view": None, "bus": "", "asked": 0.0}                         # what the page last asked about (set by /api/live)
+BUS_WAIT, VIEW_WAIT = 6, 20                                            # seconds before such a request is given up (one hung answer would stop the bus)
+want = {"view": None, "buses": {}, "asked": 0.0}                       # what the pages last asked about (set by /api/live); buses: {id of an opened bus: when}
 sweep = {"k": 0, "first": True}                                        # the sweep's place; first: the first pass since a page opened is still running
 
 
@@ -162,14 +163,14 @@ def tije_login():
     tije["token"], tije["until"] = j["token"], float(j.get("token_valid_until") or time.time() + 3600)
 
 
-def tije_buses(lat, lon, km):
+def tije_buses(lat, lon, km, wait=60):
     with tije_lock:
         if not tije["token"] or time.time() > tije["until"] - 300:
             tije_login()
     req = Request(FEED["base"] + FEED["buses"].format(lat=f"{lat:.5f}", lon=f"{lon:.5f}", km=km),
                   headers={"Authorization": "Bearer " + tije["token"], "X-Device-ID": tije["did"], "User-Agent": TIJE_UA})
     try:
-        j = json.load(urlopen(req, timeout=60))
+        j = json.load(urlopen(req, timeout=wait))
     except urllib.error.HTTPError as e:
         if e.code == 401:
             tije["token"] = ""                                         # log in again next time
@@ -190,9 +191,9 @@ def sweep_tiles():
 rest_err = {"at": 0.0}
 
 
-def rest_ask(lat, lon, km):
+def rest_ask(lat, lon, km, wait=60):
     try:
-        for b in tije_buses(lat, lon, km):
+        for b in tije_buses(lat, lon, km, wait):
             store(b, from_rest=True)
         stats["rest_at"], stats["rest_error"] = time.time(), ""
         return True
@@ -223,22 +224,31 @@ def sweep_worker(tiles, turn):
         time.sleep(max(0.2 if ok else 5, pace - (time.time() - t0)))
 
 
-def focus_worker():
-    """The bus being looked at every BUS_S, and the area on screen (when zoomed in to 3 km centre-to-corner or less) every
-    VIEW_NEAR_S or VIEW_S. Wider than that, the sweep is all there is."""
-    last_bus = last_view = 0.0
+def bus_worker():
+    """The bus being looked at, every BUS_S (each of them, when several windows have one open). On its own thread: the area on
+    screen can take 2-10 s to answer, and the opened bus must not wait for that, or the map has to guess where it is."""
+    last = {}
     while True:
         now = time.time()
-        if now - want["asked"] <= IDLE_S:
-            b, v = buses.get(want["bus"]), want["view"]
-            if b and now - last_bus >= BUS_S:
-                rest_ask(b["lat"], b["lon"], 1)
-                last_bus = now
-            if v and v[2] <= 3:                                        # a 3 km circle covers the whole screen
-                km = max(1, math.ceil(v[2]))
-                if now - last_view >= (VIEW_NEAR_S if km <= 2 else VIEW_S):
-                    rest_ask(v[0], v[1], km)
-                    last_view = now
+        for bid, at in sorted(want["buses"].items(), key=lambda x: -x[1])[:3]:
+            b = buses.get(bid)
+            if b and now - at <= 12 and now - last.get(bid, 0) >= BUS_S:      # 12: a window in the background asks every 10 s
+                last[bid] = time.time()
+                rest_ask(b["lat"], b["lon"], 1, BUS_WAIT)
+        time.sleep(.25)
+
+
+def view_worker():
+    """The area on screen (when zoomed in to 3 km centre-to-corner or less) every VIEW_NEAR_S or VIEW_S. Wider than that, the
+    sweep is all there is."""
+    last = 0.0
+    while True:
+        now, v = time.time(), want["view"]
+        if now - want["asked"] <= IDLE_S and v and v[2] <= 3:          # a 3 km circle covers the whole screen
+            km = max(1, math.ceil(v[2]))
+            if now - last >= (VIEW_NEAR_S if km <= 2 else VIEW_S):
+                last = now
+                rest_ask(v[0], v[1], km, VIEW_WAIT)
         time.sleep(.5)
 
 
@@ -251,7 +261,8 @@ def rest_worker():
     turn = sweep
     for _ in range(SWEEPERS):
         threading.Thread(target=sweep_worker, args=(tiles, turn), daemon=True).start()
-    focus_worker()
+    threading.Thread(target=view_worker, daemon=True).start()
+    bus_worker()
 
 
 # ============================== live feed, secondary: MQTT (if the broker comes back) ==============================
@@ -676,7 +687,9 @@ class Handler(SimpleHTTPRequestHandler):
                     except ValueError:
                         view = None
             now = time.time()
-            want["asked"], want["bus"], want["view"] = now, bus_id, view
+            want["asked"], want["view"] = now, view
+            if bus_id:                                                 # a window without a bus must not take away another window's
+                want["buses"] = {k: t for k, t in want["buses"].items() if now - t < IDLE_S} | {bus_id: now}
             with lock:
                 out = [b for b in buses.values() if b.get("seen", b["recv"]) > since]
                 body = {"ts": now, "connected": stats["mqtt"] or now - stats["rest_at"] < 60, "msgs": stats["msgs"],

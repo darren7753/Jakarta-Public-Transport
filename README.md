@@ -78,9 +78,11 @@ The panel works in four levels: all services → one service → one route → o
 <img src="docs/media/camera.jpg" alt="The camera at JPO Jati Padang showing route 6 bus BMP-240368 in the bus lane, a few seconds behind live" width="900">
 </div>
 
-About 740 traffic cameras at 401 spots sit right on the roads the routes use. A camera only counts for a route when it stands on that route's own street, checked against OpenStreetMap, not just near it.
+About 640 traffic cameras at 356 spots sit right on the roads the routes use. A camera only counts for a route when it stands on that route's own street, checked against OpenStreetMap, not just near it. That still isn't enough: some of those cameras turned out to show leaves, a coil of cable or another street. So every available picture was looked at (`cctv_review.json`), and a bus's camera card only uses the spots that clearly show its road: 243 of them, on 208 routes. The card opens on the view that shows the bus's side of the road: overpasses have one camera for each direction, and a camera on a pole sees only its own side, so it is skipped for buses going the other way. Which side a view shows comes from 93 real bus passes, recorded by day and read picture by picture, and where no bus came by, from the road's shape.
 
-Most cameras come from Bali Tower via Molecool. With a Molecool account (a one-time QR sign-in, `molecool_login.py`), they play straight from Molecool's low-latency MPEG-TS, about **1–3 seconds behind real time** — the server fetches each camera's short-lived token and passes the stream through on localhost. The cameras the Jakarta government (Pemprov DKI) publishes openly play straight from the city's own server, about **5 seconds behind**. Without a Molecool login, the Bali Tower cameras fall back to a public relay (~10–20 s). To keep it light, a camera first shows one still picture with a play button; video streams only after you tap it, then keeps playing as the card moves to the next cameras until you press stop. Only one stream ever runs, and only while the card is on screen.
+**The video and the map show the same moment.** A bus's position reaches the page a few seconds late and the video almost at once, so left alone the bus would cross the picture before it got there on the map. The bus you open is therefore drawn exactly 12 seconds behind, between two positions that are already known, and the video is held back to the same 12 seconds. Waiting also repairs the GPS: a standing bus's position stays put for a few seconds after it has pulled away, and the report after that gives away when it really left. Compared with what the cameras saw, map and video are typically about 1 second apart. The next camera loads shortly before it is needed and fades in once it plays; a camera that sends nothing is skipped, and a stream that breaks off connects again by itself.
+
+Most cameras come from Bali Tower via Molecool. With a Molecool account (a one-time QR sign-in, `molecool_login.py`), they play straight from Molecool's low-latency MPEG-TS, which arrives **under a second behind real time** — the server fetches each camera's short-lived token and passes the stream through on localhost. The cameras the Jakarta government (Pemprov DKI) publishes openly play straight from the city's own server, which could be about **5 seconds behind**. Both are then held to the map's 12. Without a Molecool login, the Bali Tower cameras fall back to a public relay (~10–20 s), and the map waits for the video instead. To keep it light, a camera first shows one still picture with a play button; video streams only after you tap it, then keeps playing as the card moves to the next cameras until you press stop. One stream runs at a time, two for a moment around a switch, and only while the card is on screen.
 
 ### Nine bus models, baked from 3D
 
@@ -115,7 +117,7 @@ flowchart LR
 
     subgraph files["Static files"]
         F1[("data.json<br/>241 routes · 694 trips")]
-        F2[("cctv.json<br/>401 camera spots")]
+        F2[("cctv.json<br/>356 camera spots")]
         F3[("weather.json<br/>~600 places")]
     end
 
@@ -199,7 +201,7 @@ A few things I learned while building it:
 |---|---|---|---|
 | `build_route_colours.py` | transjakarta.co.id/rute | Reads the colour Transjakarta gives each route on its own route page. The GTFS colours are partly wrong (corridor 7 brown instead of pink, Mikrotrans dark blue instead of cyan) | `route_colours.json` |
 | `build_web_data.py` | Transjakarta GTFS, `route_colours.json` | Joins routes, trips, stops, shapes and frequencies; thins shapes to ~12 m spacing; colours each route as on Transjakarta's site (GTFS colour if it isn't there) | `web/data.json` |
-| `build_cctv.py` | Camera lists, OpenStreetMap | Keeps outdoor cameras within 30 m of a route **and** on the route's own street, groups views into spots, attaches the city's direct streams | `web/cctv.json` |
+| `build_cctv.py` | Camera lists, OpenStreetMap, `cctv_review.json` | Keeps outdoor cameras within 30 m of a route **and** on the route's own street, groups views into spots, attaches the city's direct streams | `web/cctv.json` |
 | `build_weather.py` | Region codes, BMKG | Finds every kelurahan in a kecamatan near a stop, in Jakarta and the 8 cities around it, with BMKG's position for each | `web/weather.json` |
 
 The GTFS feed is **headway-based**: every trip is "every 8 minutes, 05:00 to 22:00", not a timetable. So the live arrival times come from the feed's own ETAs, and the diagram is rebuilt from the trips themselves: every trip is cut into one-way legs, and each direction draws the leg that covers the most service.
@@ -235,7 +237,7 @@ BMKG's forecast updates twice a day, so the worker only fetches a place again af
 | Live buses at rush hour | ~3,800 |
 | Routes · trips · stops | 241 · 694 · 7,875 |
 | Bus models | 9, chosen per hull number |
-| Traffic cameras on routes | ~740 at 401 spots |
+| Traffic cameras on routes | ~640 at 356 spots |
 | Weather places | ~600 kelurahan in Jakarta and the 8 cities around it |
 | Frame rate | steady 60 fps with ~3,900 buses |
 | Front-end build step | none: plain ES modules |
@@ -282,7 +284,8 @@ live_server.py        TiJe API poller (MQTT as a backup), BMKG worker, Molecool 
 molecool_login.py     one-time Molecool QR sign-in, so camera streams play direct (saves a local session)
 build_route_colours.py  transjakarta.co.id/rute → route_colours.json
 build_web_data.py     GTFS + route colours → web/data.json
-build_cctv.py         camera lists + OpenStreetMap → web/cctv.json
+build_cctv.py         camera lists + OpenStreetMap + cctv_review.json → web/cctv.json
+cctv_review.json      what each camera really shows, found by looking at its picture
 build_weather.py      region codes + BMKG → web/weather.json
 bus_models/           three.js bus models and the script that bakes them into sprite sheets
 readme_shots.py       takes the pictures and animations in this README, always at the same places and size

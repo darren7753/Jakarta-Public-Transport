@@ -1,11 +1,11 @@
 // Transjakarta Live: what is selected, and the panels around the map. Uses map.js, buses.js and viewer.js.
 import { map, dark, tilted, inset, pose, turn, setChase, endChase, settle, setTilt, calm, ease, hex2rgb, mapColour, setTheme, buildLines, boundsOf, join, showLines, setCams, showCams, peek, cameraFor, fit, setInset } from "./map.js";
-import { LIVE_AGE, fleet, busLayer, headingAt, posAt, ageOf, isLive, lngLatOf, ingest, styleBuses, uploadBuses, redrawBuses, setServerTime, busAt, viewNow, screenOf } from "./buses.js";
+import { LIVE_AGE, BEHIND, behindAt, delayMap, watchBus, fleet, busLayer, headingAt, posAt, ageOf, isLive, lngLatOf, ingest, styleBuses, uploadBuses, redrawBuses, setServerTime, busAt, viewNow, screenOf } from "./buses.js";
 import { MODELS, VEHICLE, vehicleOf } from "./vehicles.js";
 import { ORIGIN, initRoads } from "./road.js";
 import { viewer } from "./viewer.js";
 import { stopKind, glyph, camGlyph } from "./icons.js";
-import { initCams, spotAt, camsAhead, secondsTo, far, soon, player, warm, stillOf } from "./cctv.js";
+import { initCams, spotAt, camsAhead, secondsTo, secondsAtMost, far, soon, player, warm, stillOf } from "./cctv.js";
 import { initLine, showLine, updateLine, redrawLine, lineWidth, lineInfo, onLineClick, setFull, clock, forgetNames } from "./line.js";
 import { initWeather, routeWarning, bolted, showChips, placeWx } from "./weather.js";
 
@@ -89,6 +89,7 @@ function openBus(id) {
   const e = fleet.get(id); if (!e) return;
   const r = routeById.get(e.b.route);
   go({ route: r ? r.id : null, bus: id }, { cam: () => bus === id && map.flyTo({ center: lngLatOf(e), zoom: Math.max(map.getZoom(), nearBus()), ...pose(), duration: 1200, curve: 1.25, easing: ease }) });
+  pollNow();                                             // tells the server at once, so the first fresh report comes a second sooner
 }
 function up(move = true) {
   if (camOpen != null) { camOpen = null; showView(-1); return; }
@@ -144,6 +145,8 @@ function showView(dir) {
   if (old?.key === key) { old.update(); return; }
   if (old?.scroller) old.top = old.scroller.scrollTop;
   if (old) old.leave?.();
+  if (aside && aside.id !== bus) aside = null;           // that bus was left for good
+  watchBus(bus);                                         // drawn at a fixed delay, also while a camera tapped on the map is open over it
   const v = kept.get(key) || (camOpen != null ? camView(spotAt(camOpen)) : bus ? busView(bus) : route ? routeView(routeById.get(route)) : listView());
   v.key = key;
   if (!bus && !route && camOpen == null) kept.set(key, v);
@@ -238,13 +241,16 @@ function routeView(r) {
   return v;
 }
 
+let aside = null;                                        // the opened bus's camera card while a camera tapped on the map covers it
 function busView(id) {
   const r = routeOfBus();
   const v = shell(r ? "Route " + r.short : "All services", `<h1></h1><p class="quiet" hidden></p><div class="acts"><button class="pill" type="button" data-act="follow"></button>${r ? `<button class="pill" type="button" data-act="image"></button>` : ""}</div>`,
     `<div class="ride"></div><div class="camgap" hidden></div><h2 class="camnext" hidden>Next cameras <span></span></h2><div class="group camlist" hidden></div><h2>Details</h2><div class="group info"></div>`);
   v.cam = camCard(true); v.$(".ride").append(v.cam.el);
-  v.ride = { cur: null, pinned: false, passedAt: 0 };
-  v.leave = () => { player.stop(); selCam(null); };
+  v.ride = { cur: null, pinned: false, late: 0 };
+  if (aside?.id === id) { v.ride = { ...aside.ride, late: 0 }; v.cam.watch = aside.watch; }      // back from a camera tapped on the map: go on as before
+  aside = null;
+  v.leave = () => { aside = camOpen != null ? { id, ride: v.ride, watch: v.cam.watch } : null; player.stop(); selCam(null); };
   v.update = () => {
     const e = fleet.get(id), b = e.b, age = ageOf(b), on = age <= LIVE_AGE;
     ride(v, e, on);
@@ -286,12 +292,10 @@ function camCard(pin) {
       put(q(".vfoot b"), esc(name)); put(q(".vfoot small"), esc(sub));
       const id = sp.v[view];
       if (c.watch) { player.bind(v1, v2); if (!document.hidden && !hide1) player.play(id); }
-      else {
-        if (player.cam) player.stop();
-        if (c.pic?.id !== id) {                          // this camera's picture: one download, not a stream
-          c.pic = { id, at: 0 }; img.hidden = true; img.removeAttribute("src");
-          stillOf(id).then(s => { if (c.pic?.id !== id || !s) return; img.onload = () => { if (c.pic?.id === id) { c.pic.at = s.at; img.hidden = false; c.paint(); } }; img.src = s.url; });
-        }
+      else if (player.cam) player.stop();
+      if (c.pic?.id !== id && (!c.watch || player.state === "loading")) {      // this camera's picture: one download, not a stream. Also while its first video starts
+        c.pic = { id, at: 0 }; img.hidden = true; img.removeAttribute("src");
+        stillOf(id).then(s => { if (c.pic?.id !== id || c.pic.done || !s) return; img.onload = () => { if (c.pic?.id === id && !c.pic.done) { c.pic.at = s.at; img.hidden = false; c.paint(); } }; img.src = s.url; });
       }
       c.paint();
     },
@@ -303,9 +307,10 @@ function camCard(pin) {
         q(".live").className = "live pic"; q(".live").hidden = age == null; q(".vid").classList.remove("frozen"); q(".msg").hidden = true;
         return;
       }
-      img.hidden = true; q(".live").hidden = false;
-      const st = player.cam === c.spot?.v[c.view] ? player.state : "loading", lag = player.lag();
-      put(q(".live"), st === "playing" ? `LIVE <em>· ${lag == null || lag < 4 ? "a few seconds" : Math.round(lag / 5) * 5 + " s"} behind</em>` : st === "error" ? "OFFLINE" : st === "switching" ? "Loading next camera" : "Loading");
+      const id = c.spot?.v[c.view], st = player.cam === id ? player.state : "loading", lag = player.lag();
+      if (st === "playing" && c.pic) { c.pic.at = 0; c.pic.done = true; }      // from now on its own last frame is newer
+      img.hidden = !(st === "loading" && c.pic?.id === id && c.pic.at); q(".live").hidden = false;      // a stream takes 4-8 s to start: its picture stays meanwhile
+      put(q(".live"), st === "playing" ? `LIVE <em>· ${lag == null || lag < 4 ? "a few seconds" : Math.round(lag) + " s"} behind${pin && lag != null && Math.abs(lag - behindAt(performance.now())) < 1.5 ? ", like the map" : ""}</em>` : st === "error" ? "OFFLINE" : st === "switching" ? "Loading next camera" : "Loading");
       q(".live").className = "live " + st; q(".vid").classList.toggle("frozen", st === "switching");
       q(".msg").hidden = st !== "error"; q(".msg").textContent = "This camera isn't sending video right now.";
     },
@@ -314,42 +319,64 @@ function camCard(pin) {
 }
 player.onchange = () => current?.cam?.paint();
 const GAP = 3000;                                        // metres: further than this, the card waits instead of showing a camera the bus won't reach for a while
-const HOLD = 10;                                         // seconds the card stays on a passed camera, on top of the video's own delay
+const PAST = 60;                                         // metres: the bus is out of the picture once it is this far past the camera
+const IN = 50, OUT = 25;                                 // metres before and after the camera where most buses are in the picture (93 passes looked at, 2026-12-20)
+const SOON = 45;                                         // seconds before the bus gets there that the next camera starts loading
 const samePass = (a, b) => a && b && a.spot === b.spot && Math.abs(a.d - b.d) < 400;      // by distance ahead, not place on the road: a bus can switch roads (see roadOf)
-// The camera the bus is driving towards. When the bus has passed it, the card waits until the (late) video should have shown it, then moves on.
+// The camera the bus is driving towards, counted from where the map has the bus (the video is held to that same moment, see BEHIND in buses.js).
+// Only the line under its name counts from the moment the video really shows, as a first video needs a while to get there: "passing now" is when
+// the bus is in the picture. Once it is PAST the camera, the card moves on to the next one, as soon as that one plays.
 function ride(v, e, on) {
-  const R = v.ride, list = on ? camsAhead(e) : null, now = performance.now(), box = v.$(".ride"), gap = v.$(".camgap"), head = v.$(".camnext"), rows = v.$(".camlist");
-  if (!list) {                                           // quiet, or nowhere near any road of its route: say so rather than leave a hole
+  const R = v.ride, now = performance.now(), lag = player.lag(), box = v.$(".ride"), gap = v.$(".camgap"), head = v.$(".camnext"), rows = v.$(".camlist");
+  delayMap(lag != null && player.relay ? Math.min(25, Math.max(BEHIND, lag)) : BEHIND);      // the slow relay can't keep up with the map, so the map waits for it
+  const all = on ? camsAhead(e, now, behindAt(now)) : null;
+  if (!all && on && R.cur && now - (R.lost ||= now) < 20000) {      // off its road for a moment (a detour, a GPS jump): leave the picture alone
+    if (v.cam.watch && !player.cam && !box.hidden) v.cam.show(R.cur.spot, R.view, R.cur.spot.n, "");      // play was tapped just now
+    return;
+  }
+  if (all) R.lost = 0;
+  if (!all) {                                            // quiet, or nowhere near any road of its route: say so rather than leave a hole
     box.hidden = head.hidden = rows.hidden = true; gap.hidden = !on; if (player.cam) player.stop(); selCam(null);
     put(gap, `${camGlyph(26)}<b>No camera for now</b>This bus is away from its route's roads, so it is not clear which camera it will pass.`); return;
   }
-  const lag = player.lag() ?? 30, hold = (lag + HOLD) * 1000, ahead = list.find(p => p.d > -15);
-  let cur = R.cur && list.find(p => samePass(p, R.cur));
-  if (cur && cur.d <= -15) R.passedAt ||= now;
-  if (!R.pinned) {
-    if (cur && cur.d <= -15 && now - R.passedAt > hold) cur = null;
-    else if (cur && cur.d > 0 && ahead && !samePass(ahead, cur)) cur = null;      // the bus jumped past it, or a nearer one is ahead
-    if (!cur) cur = ahead || null;
+  // The same pass as before: the nearest to where it was, as a road can pass one camera twice
+  const kept = R.cur && all.filter(p => samePass(p, R.cur)).sort((a, b) => Math.abs(a.d - R.cur.d) - Math.abs(b.d - R.cur.d))[0];
+  if (R.pinned && !kept) R.pinned = false;               // its trip changed, and the kept camera is not on the new one
+  const list = v.cam.watch ? all.filter(p => R.pinned && p === kept || !player.failed(p.spot.v[p.view])) : all;      // cameras that gave no picture just now are skipped
+  let cur = list.includes(kept) ? kept : null;
+  const then = list.find(p => p.d > Math.max(-25, cur ? cur.d : -25) && p !== cur);      // the one after it
+  if (R.pinned) player.prepare(null);
+  else {
+    const nearer = list.find(p => p.d > 0);
+    const past = cur && cur.d < -(then ? Math.min(PAST, (then.d - cur.d) / 2) : PAST), near = then && then.d < GAP, id = near && then.spot.v[then.view];
+    // once it is loading it stays, so a time that wavers around SOON doesn't drop it and start over
+    if (v.cam.watch) player.prepare(near && (past || then.d < 300 || secondsAtMost(e, then.d) < (player.has(id) ? SOON * 2 : SOON)) ? id : null);
+    if (!past) R.late = 0;
+    if (!cur) cur = then || null;
+    else if (cur.d > 0 && nearer && nearer.d < cur.d) cur = nearer;      // it jumped back, or the first one was picked from far away
+    else if (past) {                                     // moving on: the old one plays until the next is ready, 10 s at most
+      R.late ||= now;
+      if (!v.cam.watch || !near || player.ready(id) || now - R.late > (player.state === "playing" ? 10000 : 3000)) { cur = then || null; R.late = 0; }
+    }
   }
-  if (!samePass(cur, R.cur)) { R.view = 0; R.passedAt = cur && cur.d <= -15 ? now : 0; }
+  if (cur !== kept) R.eager = false;
+  if (cur !== kept || cur?.view !== R.cur?.view) R.view = cur ? cur.view : 0;      // the view that shows this side of the road
   R.cur = cur;
-  const waiting = !cur || (!R.pinned && cur.d > GAP);
+  player.due = cur ? Math.max(4, cur.d > 0 ? secondsAtMost(e, cur.d) - 4 : 0) : null;
+  const waiting = !cur || (!R.pinned && !R.eager && cur.d > GAP);
   box.hidden = waiting; gap.hidden = !waiting;
   if (waiting) {
     if (player.cam) player.stop(); selCam(null);
-    put(gap, !list.length ? `${camGlyph(26)}<b>No traffic cameras on this trip</b>` : !cur ? `${camGlyph(26)}<b>No more cameras on this trip</b>` :
+    put(gap, !cur && all.some(p => p.d > -25 && !list.includes(p)) ? `${camGlyph(26)}<b>The cameras ahead aren't sending video</b>They are tried again in a minute.` : !all.length ? `${camGlyph(26)}<b>No traffic cameras on this trip</b>` : !cur ? `${camGlyph(26)}<b>No more cameras on this trip</b>` :
       `${camGlyph(26)}<b>No camera for ${far(cur.d)}</b>Next: ${esc(cur.spot.n)}, ${soon(secondsTo(e, cur.d))}<button class="pill" type="button" data-act="camwatch">Watch now</button>`);
   } else {
-    let sub;
-    if (cur.d > 30) sub = `in ${far(cur.d)} · ${soon(secondsTo(e, cur.d))}`;
-    else if (cur.d > -15) sub = "Bus is passing now";
-    else if (now - R.passedAt < hold) { const left = (R.passedAt + lag * 1000 - now) / 1000; sub = left > 3 ? `Bus should appear in ~${Math.ceil(left / 5) * 5} s` : "Bus should be on screen now"; }
-    else sub = `Bus passed here, ${far(-cur.d)} back`;
+    const d = (lag != null && camsAhead(e, now, lag)?.find(p => p.spot === cur.spot && Math.abs(p.s - cur.s) < 1))?.d ?? cur.d;      // in the video
+    const sub = d > IN ? `in ${far(d)} · ${soon(secondsTo(e, d))}` : d > -OUT ? "Bus is passing now" : d > -PAST ? "Bus just passed" : `Bus passed here, ${far(-d)} back`;
     v.cam.show(cur.spot, Math.min(R.view, cur.spot.v.length - 1), cur.spot.n, sub);
     const pin = v.$(".pin"); pin.classList.toggle("on", R.pinned); pin.setAttribute("aria-pressed", R.pinned); pin.title = R.pinned ? "Follow the bus again" : "Keep this camera";
     selCam(cur.spot);
   }
-  const next = list.filter(p => p.d > Math.max(-15, cur ? cur.d : -15) && !samePass(p, cur));
+  const next = list.filter(p => p.d > Math.max(-25, cur ? cur.d : -25) && p !== cur);
   head.hidden = rows.hidden = !next.length;
   put(head.querySelector("span"), next.length > 3 ? `· ${next.length} on the way` : "");
   put(rows, next.slice(0, 3).map(p => `<button class="camrow" type="button" data-spot="${p.spot.i}" data-s="${p.s.toFixed(1)}">${camGlyph(18)}<span>${esc(p.spot.n)}</span><time>${far(p.d)} · ${soon(secondsTo(e, p.d))}</time></button>`).join(""));
@@ -368,16 +395,20 @@ function camView(sp) {
   return v;
 }
 function openCam(i) { if (camOpen === i) return; camOpen = i; peek(null); showView(1); }
-document.addEventListener("visibilitychange", () => player.pause(document.hidden || hide1));
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) current?.update();               // first the camera the bus is at now, so the one from before isn't loaded again
+  player.pause(document.hidden || hide1);
+  if (!document.hidden && polled) pollNow();
+});
 
 $("side").addEventListener("click", e => {
   const b = e.target.closest("button"); if (!b) return;
   const d = b.dataset;
-  if (d.view && current.cam) { const k = +d.view; current.ride ? current.ride.view = k : current.view = k; current.update(); return; }
-  if (d.spot && current.ride) { const R = current.ride, p = camsAhead(fleet.get(bus))?.find(x => x.spot.i === +d.spot && Math.abs(x.s - +d.s) < 1); if (p) { R.cur = p; R.pinned = true; R.view = 0; R.passedAt = 0; current.update(); } return; }
+  if (d.view && current.cam) { player.tapped(); const k = +d.view; current.ride ? current.ride.view = k : current.view = k; current.update(); return; }
+  if (d.spot && current.ride) { const R = current.ride, p = camsAhead(fleet.get(bus))?.find(x => x.spot.i === +d.spot && Math.abs(x.s - +d.s) < 1); if (p) { player.tapped(); R.cur = p; R.pinned = true; R.view = p.view; current.update(); } return; }
   if (d.act === "pin" && current.ride) { current.ride.pinned = !current.ride.pinned; current.update(); return; }
-  if (d.act === "camwatch" && current.ride) { current.ride.pinned = true; if (current.cam) current.cam.watch = true; current.update(); return; }
-  if (d.act === "camplay" && current.cam) { current.cam.watch = true; current.update(); return; }
+  if (d.act === "camwatch" && current.ride) { player.tapped(); current.ride.eager = true; if (current.cam) current.cam.watch = true; current.update(); return; }      // now, however far; then on to the next as usual
+  if (d.act === "camplay" && current.cam) { player.tapped(); current.cam.watch = true; current.update(); return; }
   if (d.act === "camstop" && current.cam) { current.cam.watch = false; current.cam.pic = null; player.stop(); current.update(); return; }
   if (d.service) openService(d.service);
   else if (d.route) openRoute(d.route, true);
@@ -416,7 +447,7 @@ function layout(move = true) {
   placeWx();
 }
 const save = (k, v) => { try { localStorage.setItem(k, v ? "1" : "0"); } catch (e) {} };
-function setHide1(v) { hide1 = v; save("tj.hideList", v); player.pause(v || document.hidden); pillText(); layout(); (v ? $("show1") : current.$("button")).focus({ preventScroll: true }); }
+function setHide1(v) { hide1 = v; save("tj.hideList", v); if (!v) current?.update(); player.pause(v || document.hidden); pillText(); layout(); (v ? $("show1") : current.$("button")).focus({ preventScroll: true }); }
 function setHide2(v) { hide2 = v; save("tj.hideImage", v); layout(); current.update(); }
 function pillText() {
   const r = route && routeById.get(route);
@@ -668,7 +699,10 @@ function useLiveNames(names) {
   D.routes.forEach(r => stopText.set(r.id, [...new Set(r.trips.flatMap(t => t.stops.map(s => D.stops[s]?.[0] || "")))]));
   syncMap(); redrawLine();
 }
+let pollTimer = 0, polling = false;
+const pollNow = () => { if (!polling) { clearTimeout(pollTimer); poll(); } };      // without waiting for the next turn
 async function poll() {
+  polling = true;
   try {
     // where we are looking, so the server refreshes this area often (km: from the centre to a corner of the screen)
     const c = map.getCenter(), view = `${c.lat.toFixed(4)},${c.lng.toFixed(4)},${(c.distanceTo(map.getBounds().getNorthEast()) / 1000).toFixed(1)}`;
@@ -690,7 +724,7 @@ async function poll() {
   });
   colourBuses(); styleAll(); current.update(); if (document.body.classList.contains("img")) updateLine(bus);
   if (hoverKey[0] === "b") queueHover();
-  setTimeout(poll, document.hidden ? 10000 : 1000);      // rest while the tab is in the background
+  polling = false; pollTimer = setTimeout(poll, document.hidden ? 10000 : 1000);      // rest while the tab is in the background
 }
 
 // ============================== start ==============================

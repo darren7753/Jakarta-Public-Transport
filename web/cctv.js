@@ -4,7 +4,7 @@
 // Flussonic origins play low-latency HLS directly (~5 s); everything else falls back to cctvnusantara's proxy (unofficial, ~10-20 s).
 // One stream at a time, and only while it is on screen.
 import { X, Y, tripOf, routeTrips, geo, nearest } from "./road.js";
-import { alongAt, ageOf, headingAt } from "./buses.js";
+import { alongAt, alongBehind, spotBehind, ageOf, headingAt, behindAt, BEHIND } from "./buses.js";
 
 const STREAM = id => "https://cctvnusantara.com/api/stream?id=" + encodeURIComponent(id);
 const isMol = id => typeof id === "string" && id.startsWith("balitower-m-");   // a Molecool / Bali Tower camera (play it direct)
@@ -15,7 +15,8 @@ const byRoute = new Map();
 const direct = new Map();        // camera id -> open operator origin base (DKI's Flussonic), for the ones that play without the proxy
 export function initCams(c) {
   spots = (c?.spots || []).map((s, i) => ({ ...s, i, x: X(s.p[1]), y: Y(s.p[0]) }));
-  spots.forEach(s => s.r.forEach(r => byRoute.has(r) ? byRoute.get(r).push(s) : byRoute.set(r, [s])));
+  // For a bus: only cameras someone has looked at and found to show the road it drives (s.b, see build_cctv.py). The map shows the others too.
+  spots.forEach(s => (s.b || []).forEach(r => byRoute.has(r) ? byRoute.get(r).push(s) : byRoute.set(r, [s])));
   spots.forEach(s => (s.d || []).forEach((u, k) => { if (u) direct.set(s.v[k], u); }));
   return spots;
 }
@@ -34,7 +35,8 @@ function passes(g, rid) {
       if (!L || Math.abs(sp.x - ax) > L + NEAR || Math.abs(sp.y - ay) > L + NEAR) { if (run) { out.push(run); run = null; } continue; }
       const t = Math.min(1, Math.max(0, ((sp.x - ax) * dx + (sp.y - ay) * dy) / (L * L))), d = Math.hypot(ax + t * dx - sp.x, ay + t * dy - sp.y), s = g.s[i - 1] + t * L;
       if (d > NEAR) { if (run) { out.push(run); run = null; } continue; }
-      if (!run) run = { spot: sp, s, d }; else if (d < run.d) { run.s = s; run.d = d; }
+      const dir = Math.atan2(dx, dy);                    // which way the road runs there
+      if (!run) run = { spot: sp, s, d, dir }; else if (d < run.d) { run.s = s; run.d = d; run.dir = dir; }
     }
     if (run) out.push(run);
   }
@@ -50,9 +52,11 @@ function passes(g, rid) {
 // then take the road of one of the route's other trips that the bus is on, the one running the way the bus moves. Worked out once per report.
 // "Blok M" and "Blok M Jalur 1" are the same destination; the feed's headsign is the best clue which way a trip runs
 const sameHead = (a, b) => { a = (a || "").toLowerCase(); b = (b || "").toLowerCase(); return !!a && !!b && (a.includes(b) || b.includes(a)); };
-function roadOf(e, now) {
-  if (e.g) return { g: e.g, s: alongAt(e, now), w: e.way || 1, t: tripOf(e.b.trip) };
-  if (e.alt?.recv === e.b.recv) return e.alt.road;
+function roadOf(e, now, behind) {
+  if (e.g) return { g: e.g, s: (behind != null ? alongBehind(e, behind) : null) ?? alongAt(e, now), w: e.way || 1, t: tripOf(e.b.trip) };
+  const then = spotBehind(e, behind ?? behindAt(now));      // where it was then, put on the road chosen below
+  const at = r => { if (!r || !then) return r; const hit = nearest(r.g, then, Math.max(0, r.s - 600), r.s + 60); return hit.d > 60 ? r : { ...r, s: hit.s }; };
+  if (e.alt?.recv === e.b.recv) return at(e.alt.road);
   const b = e.b, p = [X(b.lon), Y(b.lat)], h = headingAt(e);
   let best = null, top = Infinity;
   for (const t of routeTrips(b.route)) {
@@ -63,14 +67,23 @@ function roadOf(e, now) {
     if (cost < top) { top = cost; best = { g, s: hit.s, w: 1, t }; }
   }
   e.alt = { recv: b.recv, road: best };
-  return best;
+  return at(best);
 }
 
-// The cameras on this bus's road from where it is now: [{ spot, s, d: metres ahead (negative: passed) }], nearest ahead first.
-// null when the bus is not on any road of its route.
-export function camsAhead(e, now = performance.now()) {
-  const r = e && roadOf(e, now); if (!r) return null;
-  return passes(r.g, e.b.route).map(p => ({ ...p, d: (p.s - r.s) * r.w })).sort((a, b) => a.d - b.d);
+// The view of a spot that shows a bus driving this way (radians from north): most overpasses have one camera for each side of the road, and a
+// camera on a pole sees only its own side. spot.h (build_cctv.py): for each view, the headings it shows, in degrees. -1: none shows it. No spot.h: not known, so view 1.
+// When the first that does isn't sending, another that does is as good.
+function viewFor(spot, dir) {
+  if (!spot.h) return 0;
+  const on = spot.h.flatMap((hs, k) => hs.some(h => Math.cos(dir - h * Math.PI / 180) > .5) ? [k] : []);
+  return on.find(k => !player.failed(spot.v[k])) ?? on[0] ?? -1;
+}
+
+// The cameras on this bus's road from where it is now: [{ spot, view: the one that shows it, s, d: metres ahead (negative: passed) }], nearest ahead first.
+// null when the bus is not on any road of its route. behind: count from where it was that many seconds ago (what a video that late shows).
+export function camsAhead(e, now = performance.now(), behind) {
+  const r = e && roadOf(e, now, behind); if (!r) return null;
+  return passes(r.g, e.b.route).map(p => ({ ...p, view: viewFor(p.spot, p.dir + (r.w < 0 ? Math.PI : 0)), d: (p.s - r.s) * r.w })).filter(p => p.view >= 0).sort((a, b) => a.d - b.d);
 }
 
 // Seconds until the bus is `d` metres further along. From the bus's own stop times where it has them: each stop it reports
@@ -83,28 +96,31 @@ export function secondsTo(e, d, now = performance.now()) {
     if (!u || u[2] == null) continue;
     const last = pts[pts.length - 1]; let at = null;
     t.stops.forEach((id, i) => { if (id !== u[0]) return; const x = (g.stop[i] - s) * w; if (x > last[0] + 20 && (at == null || x < at)) at = x; });
-    if (at != null) pts.push([at, Math.max(last[1] + 1, u[2] * 60 - age)]);
+    if (at != null) pts.push([at, Math.max(last[1] + 1, u[2] * 60 - age + (e.track ? behindAt(now) : 0))]);
   }
   for (let k = 1; k < pts.length; k++) if (d <= pts[k][0]) { const [a, b2] = [pts[k - 1], pts[k]]; return a[1] + (b2[1] - a[1]) * (d - a[0]) / (b2[0] - a[0]); }
   const end = pts[pts.length - 1], v = end[1] > 60 && end[0] / end[1] > 1.5 && end[0] / end[1] < 15 ? end[0] / end[1] : SPEED;
   return end[1] + (d - end[0]) / v;
 }
-export const far = m => m < 1000 ? `${Math.max(50, Math.round(m / 50) * 50)} m` : `${(m / 1000).toFixed(m < 9950 ? 1 : 0)} km`;
+// The same for getting a camera ready in time: not later than at the speed it drives now
+export const secondsAtMost = (e, d) => Math.min(secondsTo(e, d), d / Math.max(3, e.speed?.kmh / 3.6 || 0));
+export const far = m => m < 1000 ? `${m < 300 ? Math.max(10, Math.round(m / 10) * 10) : Math.round(m / 50) * 50} m` : `${(m / 1000).toFixed(m < 9950 ? 1 : 0)} km`;
 export const soon = sec => sec < 45 ? "<1 min" : `~${Math.round(sec / 60)} min`;
 
 // ============================== the player ==============================
-// Two <video> slots in the card: the one on screen, and one the next camera loads into while the old picture stays. The next camera
-// is not loaded ahead any more (owner, 2026-12-17: lighter over instant): a camera with a still picture (the open DKI ones) shows it at once; otherwise the old picture
-// stays (paused, dimmed) until the new one plays. hls.js (vendor/) plays the streams; browsers that play HLS themselves do it directly.
+// Two <video> slots in the card: the one on screen, and one the next camera loads into (player.prepare, shortly before it is needed)
+// while the old one plays on; they cross-fade once the next one plays (owner, 2026-12-19: smooth). hls.js (vendor/) plays the streams; browsers that play HLS themselves do it directly.
 // Light: video downloads only while the card can be seen (tab visible, panel open, card scrolled into view). Out of sight a stream
 // stops downloading; back in sight it jumps to the live edge. One stream at a time (two only for the moment of a switch).
 // Latency, proxy streams: 8 s pieces whose newest picture is already 1-12 s old at the source. A player can't sit less than one piece
 // behind the newest without freezing every piece, so we sit exactly one behind, catch up at 1.25x after a stall: 10-20 s, this source's floor.
-// Latency, open origins (DKI's Flussonic): low-latency HLS in 1 s parts, ~3.5-5 s behind.
+// Latency, open origins (DKI's Flussonic): low-latency HLS in 1 s parts, could be ~3.5-5 s behind; held near BEHIND like Molecool's.
 const LIVE = { liveSyncDurationCount: 1, liveMaxLatencyDurationCount: 3, maxLiveSyncPlaybackRate: 1.25, maxBufferLength: 16, backBufferLength: 0, capLevelToPlayerSize: true, startFragPrefetch: true };
-const LL = { lowLatencyMode: true, liveSyncDuration: 3.5, liveMaxLatencyDuration: 12, maxLiveSyncPlaybackRate: 1.5, maxBufferLength: 8, backBufferLength: 0, capLevelToPlayerSize: true, startFragPrefetch: true };
-// Molecool MPEG-TS (mpegts.js): keep close to the live edge, catch up by nudging playback when the buffer grows.
-const MOL = { enableWorker: true, liveBufferLatencyChasing: true, liveBufferLatencyMaxLatency: 2.2, liveBufferLatencyMinRemain: 0.4, lazyLoad: false, autoCleanupSourceBuffer: true, stashInitialSize: 128 };
+const LL = { lowLatencyMode: true, liveSyncDuration: BEHIND - 1.5, liveMaxLatencyDuration: BEHIND + 6, maxLiveSyncPlaybackRate: 1,      // pace() sets the speed
+   maxBufferLength: BEHIND + 4, backBufferLength: 0, capLevelToPlayerSize: true, startFragPrefetch: true };
+// Molecool MPEG-TS (mpegts.js) could play 1 s behind, but the bus on the map is BEHIND seconds behind: the bus would cross the picture
+// before it got there on the map. So the video is held back too (`pace`), and the spare seconds in the buffer ride out network hiccups.
+const MOL = { enableWorker: true, liveBufferLatencyChasing: false, lazyLoad: false, autoCleanupSourceBuffer: true, stashInitialSize: 128 };
 const srcOf = id => {
   if (isMol(id)) return { url: null, still: null, cfg: null, mol: true };     // the url (with a token) is fetched in load()
   const b = direct.get(id);
@@ -135,17 +151,24 @@ export function stillOf(id) {
   return p;
 }
 const emit = () => onchange?.();
+// Cameras that gave no picture: id -> when. One is not asked again for RETRY (a tap does ask), and a bus's card goes to the next one meanwhile.
+const failures = new Map(), RETRY = 30000, SKIP = 90000;
 const back = () => front === A ? B : A;
-const slot = v => ({ v, hls: null, mpegts: null, molPending: false, cam: null, state: "off", tries: 0, retry: 0 });
+// early: loaded for later, hidden. idle: not downloading, because the card can't be seen. over: its stream broke off, the other slot connects again. dry: seconds without a new picture. again: connects once more
+const slot = v => ({ v, hls: null, mpegts: null, cfg: null, early: false, idle: false, over: false, dry: 0, again: null, edge: null, delay: null, cam: null, state: "off", tries: 0, retry: 0 });
 
-async function load(s, id) {
-  unload(s); s.cam = id; s.state = "loading"; const v = s.v, gen = s.gen;      // gen: this load; any unload since cancels it
+async function load(s, id, early = false) {
+  unload(s); s.cam = id; s.early = early; s.state = "loading"; const v = s.v, gen = s.gen;      // gen: this load; any unload since cancels it
   const { url, still, cfg } = srcOf(id);
   if (still) v.poster = still; else v.removeAttribute("poster");
   v.muted = true; v.playsInline = true;
-  v.onplaying = () => { if (s.cam !== id) return; s.tries = 0; s.state = "playing"; if (s !== front && want === id) show(s); emit(); };
-  v.onwaiting = () => { if (s.cam === id && s.state === "playing") { s.state = "loading"; emit(); } };
-  const fail = () => { if (s.cam !== id) return; s.state = "error"; if (s !== front && want === id) show(s); emit(); };
+  v.onplaying = () => { if (s.cam !== id) return; s.tries = s.dry = 0; s.state = "playing"; failures.delete(id); if (s !== front && want === id) show(s); emit(); };
+  v.onwaiting = v.onended = () => { if (s.cam === id && s.state === "playing") { s.state = "loading"; emit(); } };
+  const fail = s.fail = () => {
+    if (s.cam !== id || s.gen !== gen) return;
+    clearTimeout(s.retry); s.again = null; s.state = "error"; failures.set(id, Date.now());
+    if (s !== front && want === id) show(s); emit();
+  };
   if (isMol(id)) { loadMol(s, id, fail, gen); return; }
   playHls(s, id, url, cfg, fail, gen);
 }
@@ -154,13 +177,18 @@ async function playHls(s, id, url, cfg, fail, gen) {
   const v = s.v;
   try { await loadLib(); } catch (err) { fail(); return; }
   if (s.cam !== id || s.gen !== gen) return;             // stopped or replaced meanwhile
+  s.cfg = cfg; s.idle = quiet();
   if (window.Hls?.isSupported()) {
-    const h = s.hls = new Hls({ ...cfg, autoStartLoad: !quiet() });      // out of sight: attach, but download nothing until it's seen
+    const h = s.hls = new Hls({ ...cfg, autoStartLoad: !s.idle });      // out of sight: attach, but download nothing until it's seen
     h.on(Hls.Events.ERROR, (ev, d) => {
       if (!d.fatal || s.hls !== h) return;
-      if (d.type === Hls.ErrorTypes.MEDIA_ERROR) { h.recoverMediaError(); return; }
+      if (d.type === Hls.ErrorTypes.MEDIA_ERROR && ++s.tries <= 3) {      // recovering resets the video: load and play again
+        h.recoverMediaError();
+        if (quiet()) s.idle = true; else { h.startLoad(-1); v.play().catch(() => {}); }
+        return;
+      }
       if (++s.tries > 3) { fail(); return; }
-      clearTimeout(s.retry); s.retry = setTimeout(() => { if (s.hls === h && !quiet()) h.startLoad(-1); }, 4000);
+      clearTimeout(s.retry); s.retry = setTimeout(() => { if (s.hls !== h) return; if (!h.levels?.length) h.loadSource(url); quiet() ? s.idle = true : h.startLoad(-1); }, 4000);
     });
     h.loadSource(url); h.attachMedia(v);
   } else if (v.canPlayType("application/vnd.apple.mpegurl")) { v.src = url; v.onerror = fail; }
@@ -177,41 +205,108 @@ async function loadMol(s, id, fail, gen) {
   if (!url) { playHls(s, id, STREAM(id), LIVE, fail, gen); return; }
   try { await loadMpegts(); } catch (e) { fail(); return; }
   if (s.cam !== id || s.gen !== gen) return;
-  const mp = s.mpegts = window.mpegts.createPlayer({ type: "mpegts", isLive: true, url }, MOL);
-  mp.on(window.mpegts.Events.ERROR, () => {
-    if (s.mpegts !== mp) return;
-    if (++s.tries > 3) { fail(); return; }
-    clearTimeout(s.retry); s.retry = setTimeout(() => { if (s.mpegts === mp && !quiet()) { try { mp.unload(); mp.load(); } catch (e) {} } }, 4000);
-  });
-  mp.attachMediaElement(v);
-  if (quiet()) s.molPending = true;                       // out of sight: attached but not downloading until seen
-  else { mp.load(); v.play().catch(() => {}); }
+  const connect = () => {
+    const mp = s.mpegts = window.mpegts.createPlayer({ type: "mpegts", isLive: true, url }, MOL), E = window.mpegts.Events;
+    // Broken off, or ended (a live stream has no end; the server or the network let go): connect again. While this one plays out the seconds it
+    // has in hand, the new connection fills up in the other slot, also if the next camera was loading there: this one comes first. Only when the bus
+    // is about to pass (due), the seconds in hand are enough, and the next camera keeps its place.
+    const again = s.again = () => {
+      if (s.mpegts !== mp || s.retry || s.over) return;
+      if (s === front && s.state === "playing" && !quiet() && !v.error) { s.over = true; if (due == null || due > 10) load(back(), id, true); return; }
+      if (s.state === "playing") { s.state = "loading"; emit(); }
+      if (++s.tries > 3) { fail(); return; }
+      s.retry = setTimeout(() => {
+        s.retry = 0; if (s.mpegts !== mp) return;
+        if (quiet()) { s.idle = true; return; }
+        start(s);
+      }, s.tries === 1 ? 300 : 4000);
+    };
+    mp.on(E.ERROR, again); mp.on(E.LOADING_COMPLETE, again);
+    mp.attachMediaElement(v);
+  };
+  s.connect = connect; connect();
+  if (quiet()) s.idle = true;                             // out of sight: attached but not downloading until seen
+  else { s.mpegts.load(); if (!s.early) v.play().catch(() => {}); }
 }
+function start(s) {                                       // (re)start a Molecool stream that was let go
+  s.idle = false; s.dry = 0; s.edge = s.delay = null; s.v.playbackRate = 1;
+  if (s.v.readyState > 0 && !s.v.error) { try { s.mpegts.unload(); } catch (e) {} }
+  else { try { s.mpegts.destroy(); } catch (e) {} s.connect(); }      // it ended before it sent anything, or sent a broken picture: that player can't be used again
+  s.mpegts.load(); if (!s.early) s.v.play().catch(() => {});
+}
+function wake(s) {                                        // go on after a rest (halt)
+  if (s.mpegts) { start(s); return; }
+  s.idle = false;
+  if (s.hls) { s.hls.startLoad(-1); if (s.hls.liveSyncPosition) s.v.currentTime = s.hls.liveSyncPosition; }
+  s.v.play().catch(() => {});
+}
+// Keeps a video `hold` seconds behind real time, like the bus on the map. Molecool: the newest picture received is about EDGE seconds old (by the
+// clocks printed in the pictures, 2026-12-20). DKI's streams say when each picture was taken. A camera loaded early waits until it has that much in
+// hand, then plays, hidden. One that had to start at once plays slower until it is there: gently, or faster when the bus is about to pass (player.due).
+const EDGE = .3;
+let hold = BEHIND, due = null;
+function pace(s) {
+  const v = s?.v, b = v?.buffered; if (!s?.cam || s.state === "error" || s.idle) return;
+  if (s.over) { if (s === front && s.state !== "playing" && back().cam !== s.cam) { s.over = false; s.again?.(); } return; }      // played out, and nothing took over: connect again here
+  const ahead = b.length ? b.end(b.length - 1) - v.currentTime : 0;
+  // no picture for a while: a camera that never sent one is given up, one that did is connected again
+  if (s.state === "loading" && ahead < .3 && !quiet()) { s.dry += .5; if (s.dry >= (s.hls ? 25 : 15)) { s.dry = 0; s.again && v.readyState > 1 ? s.again() : s.fail(); return; } } else s.dry = 0;
+  if (!b.length) return;
+  if (s.mpegts) {
+    const now = performance.now() / 1000, end = b.end(b.length - 1) - now;
+    s.edge = s.edge == null ? end : Math.max(end, s.edge - .01);      // pieces arrive in bursts: the best recent one counts
+    if (v.currentTime < b.start(0) || v.currentTime > b.end(b.length - 1) + 1) v.currentTime = b.start(0) + .05;      // a new connection counts from 0 again
+    s.delay = EDGE + now + s.edge - v.currentTime;
+  } else if (s.hls?.playingDate && s.cfg === LL) s.delay = (Date.now() - s.hls.playingDate.getTime()) / 1000;
+  else return;
+  const over = s.delay - hold;
+  if (s.early && s.mpegts) { if (over > -.3 || s.cam === want && front.over && front.state !== "playing") { s.early = false; v.play().catch(() => {}); } return; }
+  if (over > 5 && ahead > 5) { v.currentTime = Math.min(v.currentTime + over, b.end(b.length - 1) - .5); return; }      // far too late (a long stall): jump
+  const slow = over < 0 ? Math.min(.45, Math.max(.2, due ? -over / due : 0)) : 0;
+  v.playbackRate = Math.abs(over) < .15 ? 1 : 1 + Math.min(.15, Math.max(-slow, over * .25));
+}
+setInterval(() => { pace(A); pace(B); }, 500);
 function unload(s) {
   if (!s) return;
   s.gen = (s.gen || 0) + 1;
-  clearTimeout(s.retry);
+  clearTimeout(s.retry); s.retry = 0; s.again = s.connect = s.cfg = null; s.dry = 0;
   if (s.hls) { s.hls.destroy(); s.hls = null; }
   if (s.mpegts) { try { s.mpegts.destroy(); } catch (e) {} s.mpegts = null; }
-  s.molPending = false;
-  const v = s.v; v.onplaying = v.onwaiting = v.onerror = null;
+  s.idle = s.early = s.over = false; s.edge = s.delay = null; s.v.playbackRate = 1;
+  const v = s.v; v.onplaying = v.onwaiting = v.onended = v.onerror = null;
   v.removeAttribute("poster");
   if (s.cam) { v.removeAttribute("src"); v.load(); }
   s.cam = null; s.state = "off"; s.tries = 0;
 }
 function show(s) {                                       // bring a slot to the front; the old picture fades out, then stops loading
-  const old = front; front = s;
+  const old = front, gen = old.gen; front = s;
   s.v.classList.add("on"); old.v.classList.remove("on");
-  setTimeout(() => { if (old !== front && old.cam !== want) unload(old); }, 400);
+  setTimeout(() => { if (old !== front && old.gen === gen) unload(old); }, 400);      // not if it loads the next camera by now
 }
-function apply() {                                       // out of sight: stop downloading; back: jump to the live edge and play
-  const p = quiet(); if (p === was) return; was = p;
+// Out of sight: stop downloading, after GRACE (a glance at another tab or at the details below costs nothing). Back: go on, or start again at the live edge.
+const GRACE = 10000;
+let rest = 0;
+function halt() {
+  if (!quiet()) return;
   for (const s of [A, B]) {
-    if (!s?.cam) continue;
-    if (p) { s.hls?.stopLoad(); if (s.mpegts) { try { s.mpegts.unload(); } catch (e) {} s.molPending = true; } s.v.pause(); continue; }
-    if (s.hls) { s.hls.startLoad(-1); if (s.hls.liveSyncPosition) s.v.currentTime = s.hls.liveSyncPosition; }
-    if (s.mpegts && s.molPending) { s.molPending = false; try { s.mpegts.load(); } catch (e) {} }
-    if (s === front || s.cam === want) s.v.play().catch(() => {});
+    if (!s?.cam || s.idle) continue;
+    s.idle = true; s.over = false; s.hls?.stopLoad();
+    if (s.mpegts) { try { s.mpegts.unload(); } catch (e) {} }
+    s.v.pause();
+  }
+}
+function apply() {
+  const p = quiet(); if (p === was) return; was = p;
+  clearTimeout(rest);
+  if (p) { rest = setTimeout(halt, GRACE); return; }
+  for (const s of [A, B]) {
+    if (!s?.cam || s.state === "error") continue;
+    if (s.idle) {
+      if (s.cam === want || s.early) wake(s);
+      else if (s !== front) unload(s);                   // the next camera: prepare() loads it again
+      continue;                                          // on screen, but the bus left it meanwhile: its last picture stays until the new one plays
+    }
+    if ((!s.early || s.hls) && !s.v.ended) s.v.play().catch(() => {});
   }
 }
 
@@ -226,29 +321,55 @@ export const player = {
   },
   // seconds the picture is behind real time, from the clock time the stream gives each piece (null until it is known)
   lag() {
-    if (front?.cam === want && front.mpegts) return front.state === "playing" ? 2 : null;   // mpegts chases the live edge, ~1-2 s
-    const v = front?.v, t = front?.cam === want && (front.hls?.playingDate || (v.getStartDate && !isNaN(v.getStartDate()) ? new Date(v.getStartDate().getTime() + v.currentTime * 1000) : null));
-    return t ? Math.max(0, (Date.now() - t.getTime()) / 1000) : null;
+    if (quiet() || !front || front.cam !== want || front.state !== "playing") return null;
+    if (front.mpegts) return front.delay;
+    const v = front.v, t = front.hls?.playingDate || (v.getStartDate && !isNaN(v.getStartDate()) ? new Date(v.getStartDate().getTime() + v.currentTime * 1000) : null);
+    const sec = t ? Math.max(0, (Date.now() - t.getTime()) / 1000) : null;
+    return sec > 60 ? null : sec;
   },
+  get relay() { return !!front && front.cam === want && front.cfg === LIVE; },      // can't be held to a delay
+  set hold(sec) { hold = sec; },                         // seconds behind real time the video should be
+  set due(sec) { due = sec; },                           // seconds until the bus is in the picture (null: not known)
+  failed(id) {                                           // gave no picture just now; or before, and another camera is on: no reason to leave that one for it
+    const at = failures.get(id); return at != null && (Date.now() - at < SKIP || !!front?.cam && front.cam !== id && front.state !== "error");
+  },
+  tapped() { failures.clear(); },                        // someone asks for a camera: try it, whatever happened before
   bind(v1, v2) {                                         // the card's two video elements
     if (A?.v === v1) return;
     this.stop(); A = slot(v1); B = slot(v2); front = A; v1.classList.add("on"); v2.classList.remove("on");
-    seen?.disconnect(); off = false; was = quiet();
-    const obs = seen = new IntersectionObserver(([en]) => { if (seen !== obs) return; off = !en.isIntersecting; apply(); });
+    seen?.disconnect(); clearTimeout(rest); off = false; was = quiet();      // the timer was for the card before this one
+    const obs = seen = new IntersectionObserver(all => { if (seen !== obs) return; off = !all[all.length - 1].isIntersecting; apply(); });
     obs.observe(v1.parentElement);
   },
   play(id) {                                             // show this camera
     if (!front) return;
-    if (want === id && front.cam === id && front.state !== "error") return;
-    want = id;
-    if (front.cam === id) { load(front, id); emit(); return; }              // it had failed: try again
-    const s = back(), still = srcOf(id).still;
-    if (s.cam === id) { if (s.state === "playing" || still) show(s); else front.v.pause(); emit(); return; }      // loaded in advance
+    if (want === id && front.cam === id && (front.state !== "error" || Date.now() - (failures.get(id) ?? 0) < RETRY)) return;
+    want = id; const s = back();
+    if (front.cam === id) {
+      if (front.state === "error") load(front, id);      // it had failed: try again
+      else if (front.over) { if (s.cam !== id) load(s, id, true); }      // its stream broke off: connect again
+      else { unload(s); if (front.idle && !quiet()) wake(front); }      // still on: only drop what was loading
+      emit(); return;
+    }
+    const still = srcOf(id).still;
+    if (s.cam === id && s.state !== "error") {           // loaded early
+      s.early = false; if (s.state === "playing" || still) show(s);
+      if (!quiet()) s.idle ? wake(s) : s.v.play().catch(() => {});
+      emit(); return;
+    }
     if (!front.cam || front.state === "error" || front.state === "off") load(front, id);
     else if (still) { load(s, id); show(s); }            // its still picture shows at once while the video starts
-    else { front.v.pause(); load(s, id); }                // keep the old picture while the new one comes
+    else load(s, id);                                     // the old one plays on until the new one does
     emit();
   },
-  stop() { unload(A); unload(B); want = null; emit(); },
+  prepare(id) {                                          // load the next camera early, hidden (null: none)
+    if (!front?.cam || front.cam !== want || id === want || id && quiet()) return;
+    const s = back();
+    if (s.cam === id || !s.cam && !id || front.over && s.cam === want) return;      // the last: that slot is busy bringing this camera back
+    if (id) load(s, id, true); else unload(s);
+  },
+  has(id) { return !!front && back().cam === id; },      // it is being loaded early
+  ready(id) { const s = back(); return !!front && (front.cam === id || s.cam === id && s.state === "playing"); },
+  stop() { unload(A); unload(B); want = due = null; emit(); },
   pause(p) { held = p; apply(); },                       // the tab or the panel is hidden (or back)
 };
