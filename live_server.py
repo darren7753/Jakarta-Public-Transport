@@ -587,10 +587,20 @@ def forecast_worker():
                 print(f"bmkg forecast: run {made}, fetching {len(stale)} places (~{round(len(stale) * FC_GAP / 60)} min)", flush=True)
             for i, c in enumerate(stale):
                 time.sleep(FC_GAP)
-                try:
-                    fetch_forecast(c)
-                except Exception as e:
-                    print("bmkg forecast:", c, e, flush=True)
+                pause = 60
+                while True:
+                    try:
+                        fetch_forecast(c)
+                    except urllib.error.HTTPError as e:
+                        if e.code == 429:                              # over BMKG's limit, e.g. a second copy of this server runs: wait, then go on from the same place
+                            print(f"bmkg forecast: BMKG asks us to slow down, waiting {pause // 60} min ({len(stale) - i} places left)", flush=True)
+                            time.sleep(pause)
+                            pause = min(pause * 2, 600)
+                            continue
+                        print("bmkg forecast:", c, e, flush=True)
+                    except Exception as e:
+                        print("bmkg forecast:", c, e, flush=True)
+                    break
                 if i % 50 == 49:
                     save_forecasts()
             save_forecasts()
