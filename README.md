@@ -368,7 +368,7 @@ web/                  what the server sends to the browser
 | Data | Source | Type |
 |---|---|---|
 | Live bus positions | Transjakarta TiJe app API | Unofficial |
-| Routes, stops, schedule | [Transjakarta GTFS](https://gtfs.transjakarta.co.id) | Official |
+| Routes, stops, schedule | [Transjakarta GTFS](https://gtfs.transjakarta.co.id), © 2026 PT Transportasi Jakarta ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)) | Official |
 | Route colours | [Transjakarta route page](https://transjakarta.co.id/rute) | Official |
 | Bus types per hull number | [Wikipedia: Armada Transjakarta](https://id.wikipedia.org/wiki/Armada_Transjakarta), checked against [en.wikipedia](https://en.wikipedia.org/wiki/Transjakarta), [Wikimedia Commons](https://commons.wikimedia.org/wiki/Category:Transjakarta) photos and Damri's delivery counts | Open |
 | Traffic cameras, DKI | [Pemprov DKI Jakarta](https://jakcctv.jakarta.go.id/publik) | Official |
@@ -390,3 +390,5 @@ This is a personal, non-commercial learning project. It is **not affiliated with
 ## License
 
 The code is released under the [MIT License](LICENSE). It covers the code in this repository only. The data it shows (the live bus feed, the GTFS schedule, camera streams, BMKG weather, map tiles, region codes and icons) belongs to its owners and keeps its own terms; see [Data sources](#data-sources).
+
+The schedule is "GTFS Static Transjakarta" © 2026 PT Transportasi Jakarta, licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) as stated on [Transjakarta's PPID page](https://ppid.transjakarta.co.id/informasi/berkala). The files in `gtfs_raw/extracted/` are unchanged; the map uses an adapted version of them, made by `build_web_data.py`.
