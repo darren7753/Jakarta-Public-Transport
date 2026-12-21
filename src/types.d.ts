@@ -29,6 +29,18 @@ export interface Schedule {
 }
 export type RouteImages = Record<string, { file: string; label: string }[]>;      // web/route_images.json
 
+// ============================== the trip planner's files (build_trip.py) ==============================
+export interface PlanData {                               // web/plan.json; stops go by their place in `stops`
+  stops: string[]; station: (string | 0)[];               // station: the station a platform belongs to
+  at: ([edge: number, off: number, gap: number] | null)[];      // where it meets a path of web/walk.bin
+  links: number[][];                                      // [stop, metres, stop, metres, ...]: other stops to change to on foot
+  times: Record<string, number[]>;                        // trip id -> seconds from its first stop
+  dear: Record<string, number>;                           // route id -> its fare in rupiah, for the few that cost more than the usual 3,500
+}
+export interface PlacesJson { kinds: string[]; n: string[]; k: number[]; p: number[] }      // web/places.json; p: lat, lon, lat, lon... in 1e-5 degrees
+// /api/arrivals?stops=...: the buses on their way to those stops
+export interface ArrivalsAnswer { ts: number; filling: boolean; routes: string[]; at: Record<string, [bus: string, trip: string, t: number, k: number, newer?: string[]][]> }
+
 // ============================== /api/live ==============================
 export type Upcoming = [id: string, name: string, eta: number | null];      // eta: whole minutes; null at the stop it is standing at
 // One bus report. Everything that is passed on from Transjakarta's feed as it is can be missing.

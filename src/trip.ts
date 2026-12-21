@@ -1,0 +1,323 @@
+// Plan a trip: from A to B by Transjakarta and on foot. The two boxes, the ways to go (left panel), the steps of the chosen one
+// (right panel; on a phone, a level deeper in the same one) and the names on the map. plan.ts does the sums; app.ts opens and closes it.
+import { map, inset, mapColour, showTrip } from "./map.js";
+import { fleet, isLive, screenOf, viewNow } from "./buses.js";
+import { ORIGIN, geo, pointAt } from "./road.js";
+import { ask, fareOf, initPlan, placeStops, retime, rideStops, search, stationOf, stopId, stopsNear, stopsOf, walkLine } from "./plan.js";
+import { metres, readWalk } from "./walk.js";
+import type { Arrivals, Asked, Option, RideLeg, WalkLeg } from "./plan.js";
+import type { Spot } from "./walk.js";
+import type { ArrivalsAnswer, Box, PlacesJson, Pt, Route, Schedule } from "./types.js";
+
+export interface Place { name: string; at: Spot }
+type End = "from" | "to";
+interface Host {                                         // what app.ts lends us
+  esc: (s: unknown) => string; badge: (r: Route) => string; put: (el: Element | null, html: string) => void; svg: (d: string, s?: number) => string;
+  icon: { back: string; close: string; search: string; chev: string };
+  changed: (what: "picked" | "options" | "times") => void;      // redraw; "picked": another way was chosen, so frame it too
+  warning: (r: Route) => string;                         // a weather warning on this route, as text
+}
+interface Entry { name: string; low: string; kind: string; at: Spot; rank: number }
+
+let D: Schedule, H: Host, asked: Asked | null = null, live: Arrivals = { ts: 0, full: false, at: new Map(), on: new Set() };
+let ready: Promise<void> | null = null, loaded = false, failed = "", entries: Entry[] = [], areas: { name: string; at: Spot }[] = [];
+export const trip: { from: Place | null; to: Place | null; options: Option[]; key: string | null; busy: boolean; note: string; editing: End | null } =
+  { from: null, to: null, options: [], key: null, busy: false, note: "", editing: null };
+export const initTrip = (data: Schedule, host: Host) => { D = data; H = host; };
+export const chosen = () => trip.options.find(o => o.key === trip.key) || null;
+const ridesOf = (o: Option) => o.legs.filter((l): l is RideLeg => l.kind === "ride");
+// The routes of the chosen way; true: of its first bus, the one you look out for now
+export const tripRoutes = () => { const o = chosen(), m = new Map<string, boolean>(); if (o) ridesOf(o).forEach((l, i) => [l.route, ...l.also].forEach(r => m.has(r.id) || m.set(r.id, !i))); return m; };
+// The bus you would be waiting for first, once it is known
+export const tripBus = () => { const o = chosen(), l = o && ridesOf(o)[0]; return l && l.live && fleet.has(l.bus!) ? l.bus : null; };
+
+// ============================== the files it needs, fetched the first time ==============================
+const KIND: Record<string, string> = { station: "Station", mall: "Mall or shops", area: "Area", hospital: "Hospital or clinic", campus: "Campus", sight: "Place to visit", stadium: "Sports", hotel: "Hotel",
+  office: "Office", market: "Market", school: "School", worship: "Place of worship", park: "Park", home: "Housing", street: "Street", other: "Place", brt: "BRT station", stop: "Bus stop" };
+export function loadTrip() {
+  if (!ready) failed = "";
+  return ready ||= (async () => {
+    const get = async (f: string) => { const r = await fetch(f); if (!r.ok) throw new Error(f); return r; };
+    const [plan, walk, places, wx] = await Promise.all([get("plan.json").then(r => r.json()), get("walk.bin").then(r => r.arrayBuffer()), get("places.json").then(r => r.json()) as Promise<PlacesJson>, get("weather.json").then(r => r.json()).catch(() => ({ places: [] }))]);
+    initPlan(D, plan); placeStops(D); readWalk(walk);
+    areas = wx.places.map((p: [string, string, number, number]) => ({ name: p[1], at: [p[2], p[3]] }));
+    const seen = new Map<string, Entry[]>();
+    Object.entries(D.stops).forEach(([id, [name, lat, lon]]) => {      // the platforms of one station, or the stops of one name close together, are one place
+      const low = plain(name), l = seen.get(low) || seen.set(low, []).get(low)!, brt = /^[GH]/.test(id);
+      if (l.some(e => metres(e.at, [lat, lon]) < 300 && (e.kind === "brt") === brt)) return;
+      const e = { name, low, kind: brt ? "brt" : "stop", at: [lat, lon] as Spot, rank: brt ? 0 : 9.5 }; l.push(e); entries.push(e);
+    });
+    places.n.forEach((name, i) => entries.push({ name, low: plain(name), kind: places.kinds[places.k[i]], at: [places.p[2 * i] / 1e5, places.p[2 * i + 1] / 1e5], rank: places.k[i] + 1 }));
+    loaded = true;
+  })().catch(e => { ready = null; failed = "The trip planner's files could not be loaded."; console.error(e); H.changed("options"); });
+}
+
+// ============================== finding a place by name ==============================
+const SHORT: Record<string, string> = { jl: "jalan", jln: "jalan", st: "stasiun", rs: "rumah sakit", rsu: "rumah sakit umum", gd: "gedung", univ: "universitas", kb: "kebon", ps: "pasar", psr: "pasar", sta: "stasiun" };
+const plain = (s: string) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim().split(" ").map(w => SHORT[w] || w).join(" ");
+const areaOf = (p: Spot) => { let best = "", d = 4000; for (const a of areas) { const m = metres(p, a.at); if (m < d) { d = m; best = a.name; } } return best; };
+function find(text: string): Entry[] {
+  const q = plain(text); if (q.length < 2) return [];
+  const words = q.split(" "), res: [number, Entry][] = [];
+  for (const e of entries) {
+    if (!e.low.includes(words[0])) continue;
+    const pad = " " + e.low; if (!words.every(w => pad.includes(" " + w))) continue;      // every word typed starts a word of the name
+    res.push([(e.low === q ? 0 : e.low.startsWith(q) ? 4 : pad.includes(" " + q) ? 7 : 12) + e.rank * .8 + e.low.length * .06, e]);
+  }
+  res.sort((a, b) => a[0] - b[0]);
+  const out: Entry[] = []; for (const [, e] of res) { if (out.some(x => x.low === e.low && metres(x.at, e.at) < 400)) continue; out.push(e); if (out.length === 8) break; }
+  return out;
+}
+// What to call a point clicked on the map
+function nameAt(p: Spot) {
+  let near: Entry | null = null, d = 500;
+  for (const e of entries) { if (e.kind === "area" || Math.abs(e.at[0] - p[0]) > .005) continue; const m = metres(e.at, p) + (e.kind === "street" ? 60 : 0); if (m < d) { d = m; near = e; } }
+  return near ? (d < 60 ? "" : "Near ") + near.name : areaOf(p) || "Point on the map";
+}
+
+let recent: Place[] = []; try { recent = JSON.parse(localStorage.getItem("tj.places") || "[]").filter((p: Place) => p?.name && p.at?.length === 2); } catch (e) {}
+export function setEnd(which: End, p: Place | null) {
+  trip[which] = p; asked = null;
+  if (p && p.name !== MINE) { recent = [p, ...recent.filter(x => x.name !== p.name)].slice(0, 5); try { localStorage.setItem("tj.places", JSON.stringify(recent)); } catch (e) {} }
+  trip.options = []; trip.key = null; trip.note = "";
+  trip.editing = !trip.from ? "from" : !trip.to ? "to" : null;
+  H.changed("options"); draw(); compute();
+}
+export const wantsPoint = (): End | null => trip.editing || (!trip.from ? "from" : !trip.to ? "to" : null);
+export async function pickPoint(p: Spot, name?: string) {      // a click on the map
+  const which = wantsPoint(); if (!which) return;
+  await loadTrip(); setEnd(which, { name: name || nameAt(p), at: p });
+}
+const MINE = "My location";
+function locate(which: End) {
+  if (!navigator.geolocation) { trip.note = "This browser can't tell your location."; H.changed("options"); return; }
+  trip.note = "Finding you…"; H.changed("options");
+  navigator.geolocation.getCurrentPosition(g => setEnd(which, { name: MINE, at: [g.coords.latitude, g.coords.longitude] }),
+    () => { trip.note = "Your location isn't available. Allow it in the browser, or type a place."; H.changed("options"); }, { enableHighAccuracy: true, timeout: 12000, maximumAge: 30000 });
+}
+
+// ============================== working it out, and keeping it up to date ==============================
+let run = 0, timer = 0, searchedAt = 0, open = false;
+const now = () => Date.now() / 1000;
+async function arrivals(ids: string[]) {
+  try {
+    const j: ArrivalsAnswer = await fetch("/api/arrivals?stops=" + ids.map(encodeURIComponent).join(",")).then(r => { if (!r.ok) throw new Error(String(r.status)); return r.json(); });
+    live = { ts: j.ts, full: !j.filling, on: new Set(j.routes), at: new Map(Object.entries(j.at).map(([s, l]) => [s, l.map(([bus, t, at, k, newer]) => ({ bus, trip: t, t: at, k, newer }))])) };
+  } catch (e) { live = { ts: now(), full: false, at: new Map(), on: new Set() }; }
+}
+export const tripFilling = () => !live.full;
+async function compute(quiet = false) {
+  const { from, to } = trip, mine = ++run; clearTimeout(timer); if (!from || !to || !open) return;
+  if (metres(from.at, to.at) < 40) { trip.options = []; trip.note = "You are already there."; H.changed("options"); return; }
+  if (!quiet) { trip.busy = true; H.changed("options"); }
+  await loadTrip(); if (mine !== run) return;
+  if (!loaded) { trip.busy = false; H.changed("options"); return; }
+  await new Promise(r => setTimeout(r));                 // let the page paint "Looking…" first
+  const q = asked ||= ask(from.at, to.at);
+  if (!q.a || !q.b || !stopsNear(q.a).length || !stopsNear(q.b).length) {
+    trip.options = q.a && q.b ? search(q, now(), live) : [];
+    if (!trip.options.length) trip.note = `No Transjakarta stop within 2 km of ${!q.a || !stopsNear(q.a).length ? from.name : to.name}.`;
+  } else {
+    // Which buses are coming? First for the stops near the start, then also for the places to change that the search came up with.
+    const near = stopsNear(q.a).sort((a, b) => a[1] - b[1]).slice(0, 250).map(x => stopId(x[0]));
+    await arrivals(near); if (mine !== run) return;
+    let found = search(q, now(), live);
+    await arrivals([...new Set([...stopsOf(found), ...near])]); if (mine !== run) return;
+    found = search(q, now(), live);
+    const mineNow = quiet && chosen();                   // the way you are reading stays, also when a faster one pushed it out
+    if (mineNow && !found.some(o => o.key === mineNow.key)) { const o = retime(mineNow, now(), live); if (isFinite(o.end)) found = [...found, o].sort((x, y) => x.end - y.end); }
+    trip.options = found;
+    trip.note = found.length ? "" : "No way to go by bus right now. Few routes run at this hour.";
+  }
+  const was = trip.key; if (!chosen()) trip.key = trip.options[0]?.key ?? null;
+  trip.busy = false; searchedAt = now();
+  H.changed(quiet && was === trip.key ? "options" : "picked"); if (!quiet || was !== trip.key) draw(); else marks();
+  timer = setTimeout(tick, 4000);
+}
+async function tick() {                                  // new times every few seconds; a whole new search every half minute
+  if (!open || !trip.options.length) return;
+  if (document.hidden) { timer = setTimeout(tick, 4000); return; }
+  if (now() - searchedAt > 30) { compute(true); return; }
+  const mine = run, ids = stopsOf(trip.options); if (ids.length) await arrivals(ids);
+  if (mine !== run || !open) return;
+  const next = trip.options.map(o => retime(o, now(), live)).filter(o => isFinite(o.end)), before = chosen(), after = next.find(o => o.key === trip.key);
+  trip.options = next; H.changed("times");
+  if (before && after && ridesOf(before).some((l, i) => l.trip !== ridesOf(after)[i]?.trip)) draw();
+  timer = setTimeout(tick, 4000);
+}
+export function setOpen(v: boolean) {                    // the planner is on screen (also behind a bus opened from it)
+  if (v === open) return; open = v; clearTimeout(timer);
+  if (v) { loadTrip(); if (trip.from && trip.to) compute(!!trip.options.length); } else run++;
+}
+export function choose(key: string) { if (trip.key !== key) { trip.key = key; draw(); } H.changed("picked"); }
+
+// ============================== how times are written ==============================
+const hhmm = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }), clock = (t: number) => hhmm.format(new Date(t * 1000));
+const mins = (s: number) => Math.max(1, Math.round(s / 60)), total = (s: number) => { const m = mins(s); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ""}`; };
+const far = (m: number) => m < 1000 ? `${Math.max(10, Math.round(m / 10) * 10)} m` : `${(m / 1000).toFixed(1)} km`;
+const LIVE = '<span class="lv">Live</span>', EST = '<span class="es">Estimated</span>';
+const nameOf = (s: number) => D.stops[stopId(s)]?.[0] || stopId(s);
+const walkIcon = (s = 18) => H.svg('<circle cx="11" cy="3.6" r="1.5" fill="currentColor" stroke="none"/><path d="M8.2 17.500l1.600-4.600M12.800 17.500l-.900-3.700-2.200-2.300.800-4.200-2.900 1.500-.600 2.600M10.500 7.300l1.500 2.500 2.500.800"/>', s);
+const count = (k: number, w: string) => `${k} ${w}${k === 1 ? "" : "s"}`;
+
+// ============================== the left panel ==============================
+export const tripHead = () => `<h1></h1>`;
+export const tripBody = () => `<div class="ab">${(["from", "to"] as End[]).map(w => `<label class="f"><i class="pt ${w === "from" ? "a" : "b"}"></i><span><small>${w === "from" ? "From" : "To"}</small>
+  <input type="search" data-end="${w}" autocomplete="off" spellcheck="false" placeholder="Place, stop, or click the map" aria-label="${w === "from" ? "From" : "To"}" role="combobox" aria-expanded="false" aria-controls="tripsug"></span></label>`).join("")}
+  <button class="round swap" type="button" data-act="swap" aria-label="Swap from and to" title="Swap from and to">${H.svg('<path d="M6.500 4v12M3.500 13l3 3 3-3M13.500 16V4M10.500 7l3-3 3 3"/>', 18)}</button></div><div class="sug" id="tripsug" role="listbox"></div><div class="ways"></div>`;
+
+export function wireTrip(el: HTMLElement) {
+  const inputs = [...el.querySelectorAll<HTMLInputElement>("input[data-end]")], sug = el.querySelector<HTMLElement>(".sug")!; let list: Place[] = [], sel = -1;
+  const paint = (i: HTMLInputElement) => {
+    const which = i.dataset.end as End, text = i.value.trim(), typed = text && text !== trip[which]?.name;
+    const rows: { icon: string; name: string; sub: string; p: Place }[] = [];
+    if (typed) find(text).forEach(e => { const a = areaOf(e.at); rows.push({ icon: "", name: e.name, sub: KIND[e.kind] + (a && plain(a) !== e.low ? " · " + a : ""), p: { name: e.name, at: e.at } }); });
+    else recent.filter(p => p.name !== trip[which === "from" ? "to" : "from"]?.name).forEach(p => rows.push({ icon: "", name: p.name, sub: "Recent", p }));
+    list = rows.map(r => r.p); sel = typed && rows.length ? 0 : -1;
+    H.put(sug, (typed ? "" : `<button class="row mine" type="button" data-mine="${which}"><span class="main"><b>${MINE}</b><small>Stays in your browser</small></span></button>`) +
+      rows.map((r, k) => `<button class="row" type="button" role="option" data-k="${k}"><span class="main"><b>${H.esc(r.name)}</b><small>${H.esc(r.sub)}</small></span></button>`).join("") +
+      (typed && !rows.length ? `<div class="empty">${!loaded ? "Loading the places…" : text.length < 2 ? "Keep typing." : `Nothing called “${H.esc(text)}”. Try another name, or click the place on the map.`}</div>` : ""));
+    mark();
+    if (typed && !loaded) loadTrip().then(() => document.activeElement === i && paint(i));
+  };
+  const mark = () => sug.querySelectorAll<HTMLElement>("[data-k]").forEach((b, k) => { b.classList.toggle("on", k === sel); b.setAttribute("aria-selected", String(k === sel)); });
+  const shut = () => { el.classList.remove("typing"); inputs.forEach(i => { i.value = trip[i.dataset.end as End]?.name || ""; i.setAttribute("aria-expanded", "false"); }); H.put(sug, ""); };
+  let field: HTMLInputElement | null = null;
+  const take = (p: Place) => { const which = field!.dataset.end as End, i = field!; field = null; i.blur(); setEnd(which, p); shut(); const next = !trip.to ? inputs[1] : !trip.from ? inputs[0] : null; next?.focus({ preventScroll: true }); };
+  inputs.forEach(i => {
+    i.onfocus = () => { field = i; trip.editing = i.dataset.end as End; el.classList.add("typing"); i.setAttribute("aria-expanded", "true"); i.select(); paint(i); };
+    i.oninput = () => { paint(i); if (!i.value && trip[i.dataset.end as End]) { setEnd(i.dataset.end as End, null); trip.editing = i.dataset.end as End; } };
+    i.onblur = () => setTimeout(() => { if (inputs.includes(document.activeElement as HTMLInputElement) || sug.contains(document.activeElement)) return; field = null; shut(); setTimeout(() => { if (!field && trip.from && trip.to) trip.editing = null; }, 900); }, 150);      // a slow click on the map still counts for this box
+    i.onkeydown = e => {
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") { e.preventDefault(); if (list.length) { sel = (sel + (e.key === "ArrowDown" ? 1 : -1) + list.length) % list.length; mark(); sug.querySelector(".on")?.scrollIntoView({ block: "nearest" }); } }
+      else if (e.key === "Enter" && list[sel]) { e.preventDefault(); take(list[sel]); }
+      else if (e.key === "Escape") { e.stopPropagation(); e.preventDefault(); i.blur(); }
+    };
+  });
+  sug.onpointerdown = e => e.preventDefault();           // keep the cursor in the box until the click is done
+  sug.onclick = e => { const b = (e.target as Element).closest<HTMLElement>("button"); if (!b) return; if (b.dataset.mine) { const w = b.dataset.mine as End; field?.blur(); locate(w); } else take(list[+b.dataset.k!]); };
+  el.addEventListener("click", e => {
+    const t = e.target as Element, w = t.closest<HTMLElement>("[data-way]");
+    if (w) choose(w.dataset.way!);
+    if (t.closest('[data-act="swap"]')) { const { from, to } = trip; trip.from = to; trip.to = from; asked = null; trip.options = []; trip.key = null; trip.note = ""; trip.editing = !trip.from ? "from" : !trip.to ? "to" : null; shut(); H.changed("options"); draw(); compute(); }
+  });
+  return () => { if (!field) shut(); };                  // the names in the boxes follow what was picked on the map
+}
+
+function bar(o: Option, scale: number) {                 // longer = more minutes: gray walking, striped waiting, the route's colour for its bus
+  const part = (cls: string, s: number, txt: string, css = "") => s < 20 ? "" : `<i class="${cls}" style="width:${(s / scale * 100).toFixed(2)}%;${css}">${txt}</i>`;
+  return `<span class="tbar">` + o.legs.map(l => l.kind === "walk" ? part("w", l.secs, l.secs / scale > .1 ? walkIcon(16) + mins(l.secs) : "")
+    : part("q", l.start - l.ready, "") + part("r", l.end - l.start, (l.end - l.start) / scale > .02 * l.route.short.length + .03 ? H.esc(l.route.short) : "", `background:${l.route.color};color:${l.route.text}`)).join("") + "</span>";
+}
+const firstWait = (o: Option) => { const l = ridesOf(o)[0]; if (!l) return `<small class="nwt">${far(o.m)} on foot</small>`; const m = Math.round((l.start - now()) / 60);
+  return `<small class="nwt">${H.esc(l.route.short)} ${l.live ? `arrives ${m < 1 ? "<b>now</b>" : `in ${m > 12 ? "about " : ""}<b>${m} min</b>`} ${LIVE}` : `in about ${Math.max(1, m)} min ${EST}`}</small>`; };
+export function paintTrip(el: HTMLElement) {
+  const os = trip.options, both = trip.from && trip.to, ways = os.filter(o => o.key !== "walk").length;
+  H.put(el.querySelector("h1"), `<b>Plan a trip.</b> ${!both ? "Where to?" : trip.busy ? "Looking…" : os.length ? `${count(os.length, "way")} to go.` : "No way found."}`);
+  const scale = Math.max(...os.map(o => o.end - o.start), 1), held = (document.activeElement as HTMLElement | null)?.closest?.<HTMLElement>("[data-way]")?.dataset.way;
+  H.put(el.querySelector(".ways"), failed ? `<div class="group empty">${H.esc(failed)}</div>` : (trip.note ? `<div class="group empty">${H.esc(trip.note)}</div>` : "") + (os.length
+    ? `<h2>Leaving now</h2><div class="group">${os.map(o => `<button class="opt${o.key === trip.key ? " on" : ""}" type="button" data-way="${H.esc(o.key)}" aria-pressed="${o.key === trip.key}"><span class="t"><b>${total(o.end - o.start)}</b><small>${clock(o.start)} – ${clock(o.end)}</small></span>${bar(o, scale)}${firstWait(o)}</button>`).join("")}</div>
+      <div class="key"><span><i class="w"></i>Walk</span>${ways ? `<span><i class="q"></i>Wait</span><span><i class="r"></i>Bus, in its route's colour</span>` : ""}</div>
+      <p class="note">${tripFilling() && ways ? "Still finding buses across the city, so more waits may turn live soon.<br>" : ""}Live waits come from buses on the road. Estimated ones come from the timetable, and so can be off by some minutes.</p>`
+    : !both ? `<p class="note">Type a place or a stop, or click it on the map. Your trip is worked out on this computer.</p>` : ""));
+  if (held && !document.activeElement?.closest("[data-way]")) [...el.querySelectorAll<HTMLElement>("[data-way]")].find(b => b.dataset.way === held)?.focus({ preventScroll: true });      // the keyboard stays where it was
+}
+
+// ============================== the steps ==============================
+const row = (cls: string, time: string, node: string, body: string, c = "") => `<li class="${cls}"${c ? ` style="--c:${c}"` : ""}><time>${time}</time><i class="n ${node}"></i><div>${body}</div></li>`;
+export const stepsHead = (o: Option) => `<b>${total(o.end - o.start)}.</b> Arrive at ${clock(o.end)}.`;
+export function stepsHtml(o: Option): string {
+  const L = o.legs, out: string[] = [], rides = ridesOf(o);
+  L.forEach((l, i) => {
+    const prev = L[i - 1], next = L[i + 1];
+    if (l.kind === "walk") {
+      if (l.from < 0) out.push(row("w", clock(l.start), "a", `<b>${H.esc(trip.from!.name)}</b>`));
+      const inside = l.from >= 0 && l.to >= 0 && stationOf(l.from) === stationOf(l.to);
+      out.push(row("w gap", "", "", `<p>${walkIcon()}${inside ? "Change platform" : "Walk"} ${mins(l.secs)} min ${inside ? "" : `<small>${far(l.m)}</small>`}</p>`));
+      if (l.to < 0) out.push(row("", clock(l.end), "b", `<b>${H.esc(trip.to!.name)}</b>`));
+      return;
+    }
+    const w = l.start - l.ready, c = l.route.color, same = prev?.kind === "ride";
+    if (!same) out.push(row("wt", clock(l.ready), "s", `<b>${H.esc(nameOf(l.from))}</b>`));
+    const bus = l.bus && fleet.get(l.bus);
+    out.push(row("wt gap", "", "", `<div class="wait"><b>Wait ${l.live ? "" : "about "}${w < 45 ? "under 1" : Math.round(w / 60)} min</b> ${l.live ? LIVE : EST}<small>${l.live ? (bus ? `<button type="button" class="see" data-bus="${H.esc(l.bus)}">Bus ${H.esc(l.bus)}</button> is on its way` : `Bus ${H.esc(l.bus)} is on its way`)
+      : `From the timetable: every ${Math.max(1, Math.round(l.every / 60))} min`}</small></div>`));
+    out.push(row("rd", clock(l.start), "s", `<p><button type="button" class="see" data-route="${H.esc(l.route.id)}" title="See this route">${H.badge(l.route)}</button><span>to ${H.esc(l.trip.head)}</span></p>${l.also.length ? `<small>or ${l.also.slice(0, 5).map(r => H.esc(r.short)).join(", ")}, whichever comes first</small>` : ""}${fareOf(l.route) ? `<small>Its own fare: Rp ${fareOf(l.route).toLocaleString("id-ID")}</small>` : ""}`, c));
+    const st = rideStops(l), k = st.length - 1;
+    out.push(row("rd gap", "", "", `<details data-leg="${i}"><summary>${total(l.end - l.start)} · ${count(k, "stop")} ${H.icon.chev}</summary><ol>${st.slice(1, -1).map(s => `<li>${H.esc(D.stops[s]?.[0] || s)}</li>`).join("")}</ol></details>`, c));
+    out.push(row(next?.kind === "walk" ? "w" : "wt", clock(l.end), "s", `<b>${H.esc(nameOf(l.to))}</b><small>Get off here${next?.kind === "ride" ? " and wait for the next bus" : ""}</small>`));
+  });
+  const warn = [...new Set(rides.map(l => H.warning(l.route)).filter(Boolean))];
+  return warn.map(x => `<div class="warn">${x}</div>`).join("") + `<div class="tot"><span><b>${mins(o.walk)}</b>min walk</span>${rides.length ? `<span><b>${Math.round(o.wait / 60)}</b>min wait</span><span><b>${mins(o.ride)}</b>min on the bus</span>` : `<span><b>${far(o.m)}</b>on foot</span>`}</div><div class="group box"><ol class="steps">${out.join("")}</ol></div>`;
+}
+let memo = "";
+export function paintSteps(el: Element) {                // keeps an opened list of stops open while the times change
+  const o = chosen(); if (!o) return; const html = stepsHtml(o); if (html === memo && el.childElementCount) return;
+  const openLegs = [...el.querySelectorAll<HTMLElement>("details[open]")].map(d => d.dataset.leg); memo = html;
+  el.innerHTML = html; openLegs.forEach(i => el.querySelector(`details[data-leg="${i}"]`)?.setAttribute("open", ""));
+}
+
+// ============================== on the map ==============================
+let points: Pt[] = [];
+const around = (ps: Pt[]) => ps.reduce<Box>((b, p) => [Math.min(b[0], p[0]), Math.min(b[1], p[1]), Math.max(b[2], p[0]), Math.max(b[3], p[1])], [180, 90, -180, -90]);
+export function tripBox(): Box | null {                  // the whole trip, and your bus too unless that means zooming out a lot
+  if (!points.length) return null;
+  const b = around(points), id = tripBus(), e = id && fleet.get(id); if (!e) return b;
+  const w = around([...points, [e.b.lon, e.b.lat]]), size = (x: Box) => Math.max(x[2] - x[0], x[3] - x[1]); return size(w) < size(b) * 2 + .01 ? w : b;
+}
+const lonLat = (p: Spot): Pt => [p[1], p[0]];
+function rideLine(l: RideLeg): Pt[] {
+  const g = geo(l.trip), s0 = g.stop[l.i], s1 = g.stop[l.j]; if (g.n < 2 || !(s1 > s0)) return rideStops(l).filter(s => D.stops[s]).map(s => [D.stops[s][2], D.stops[s][1]]);
+  const out = (p: Pt): Pt => { const q = new maplibregl.MercatorCoordinate(p[0] + ORIGIN[0], p[1] + ORIGIN[1]).toLngLat(); return [q.lng, q.lat]; }, res = [out(pointAt(g, s0))];
+  for (let i = 0; i < g.n; i++) if (g.s[i] > s0 && g.s[i] < s1) res.push(out([g.mx[i], g.my[i]]));
+  res.push(out(pointAt(g, s1))); return res;
+}
+let shownKey = "";
+export function draw(on = open) {
+  const o = on ? chosen() : null, walks: Pt[][] = [], rides: { line: Pt[]; cl: string; cd: string }[] = [], dots: Pt[] = [], ends: { p: Pt; b: boolean }[] = [];
+  if (on && trip.from) ends.push({ p: lonLat(trip.from.at), b: false }); if (on && trip.to) ends.push({ p: lonLat(trip.to.at), b: true });
+  if (o && asked) o.legs.forEach(l => {
+    if (l.kind === "walk") walks.push(walkLine(asked!, l as WalkLeg).map(lonLat));
+    else { rides.push({ line: rideLine(l), cl: mapColour(l.route.color, false), cd: mapColour(l.route.color, true) }); rideStops(l).forEach(s => { const q = D.stops[s]; if (q) dots.push([q[2], q[1]]); }); }
+  });
+  points = [...ends.map(e => e.p), ...walks.flat(), ...rides.flatMap(r => r.line)];
+  showTrip({ walks, rides, dots, ends }); shownKey = on ? "on" : ""; marks();
+}
+// The names: A, B, and where you get on and off. Each goes to the side of its point where it covers nothing else.
+const box = document.getElementById("tripmarks")!, busTag = document.getElementById("tripbus")!;
+let tags: { p: Pt; el: HTMLElement; gapPx: number }[] = [];
+function marks() {
+  const want: { p: Pt; name: string; cls: string }[] = [];
+  if (shownKey) {
+    if (trip.from) want.push({ p: lonLat(trip.from.at), name: trip.from.name, cls: "end" }); if (trip.to) want.push({ p: lonLat(trip.to.at), name: trip.to.name, cls: "end" });
+    const o = chosen(), had = new Set<string>();
+    if (o) ridesOf(o).forEach(l => [l.from, l.to].forEach(s => { const q = D.stops[stopId(s)], n = q?.[0]; if (n && !had.has(n)) { had.add(n); want.push({ p: [q[2], q[1]], name: n, cls: "" }); } }));
+  }
+  H.put(box, want.map(w => `<span class="${w.cls}">${H.esc(w.name)}</span>`).join(""));
+  tags = want.map((w, i) => ({ p: w.p, el: box.children[i] as HTMLElement, gapPx: w.cls ? 15 : 12 })); place();
+}
+let sides: number[] = [];
+function place(settle = true) {
+  if (!tags.length) return;
+  const at = tags.map(t => map.project(t.p)), taken: number[][] = at.map(p => [p.x - 8, p.y - 8, p.x + 8, p.y + 8]);
+  tags.forEach((t, i) => {
+    const w = t.el.offsetWidth, h = t.el.offsetHeight, { x, y } = at[i], g = t.gapPx, spots = [[x + g, y - h / 2], [x - g - w, y - h / 2], [x - w / 2, y + g], [x - w / 2, y - g - h]];
+    if (settle) {
+      const cost = (q: number[]) => { const r = [q[0] - 3, q[1] - 3, q[0] + w + 3, q[1] + h + 3]; let c = 0; taken.forEach((b, k) => { if (k !== i && r[0] < b[2] && r[2] > b[0] && r[1] < b[3] && r[3] > b[1]) c += k < at.length ? 1 : 3; });
+        return c + (r[0] < inset.left + 4 || r[2] > innerWidth - inset.right - 64 ? 2 : 0) + (r[1] < 4 || r[3] > innerHeight - inset.bottom - 4 ? 2 : 0); };
+      let best = 0, low = Infinity; spots.forEach((q, k) => { const c = cost(q) + k * .1; if (c < low) { low = c; best = k; } }); sides[i] = best;
+      t.el.classList.toggle("off", low >= 2 && !t.el.classList.contains("end"));      // no free side: a name less is better than one under another or under a button
+      if (low < 2 || t.el.classList.contains("end")) { const q = spots[best]; taken.push([q[0], q[1], q[0] + w, q[1] + h]); }
+    }
+    const q = spots[sides[i]] || spots[0]; t.el.style.transform = `translate3d(${Math.round(q[0])}px,${Math.round(q[1])}px,0)`;
+  });
+}
+map.on("move", () => place(false)); map.on("moveend", () => place());
+addEventListener("resize", () => place());
+// Your bus carries its route and minutes. Called every frame, as the bus glides.
+export function tagBus(show: boolean) {
+  const id = show ? tripBus() : null, e = id ? fleet.get(id) : null; busTag.hidden = !e || !isLive(e.b); if (busTag.hidden) return;
+  const l = ridesOf(chosen()!)[0], m = Math.round((l.start - now()) / 60), [bx, y] = screenOf(e!, viewNow(), performance.now()), edge = innerWidth - inset.right, x = bx < edge ? Math.min(bx, edge - 108) : bx;      // beside the map buttons, not under them
+  H.put(busTag, `<b>${H.esc(l.route.short)}</b> · ${m < 1 ? "now" : m + " min"}`); busTag.dataset.bus = id!;
+  busTag.style.transform = `translate3d(${x.toFixed(1)}px,${y.toFixed(1)}px,0) translate(-50%,-34px)`;
+}

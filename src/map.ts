@@ -95,6 +95,7 @@ function fullStyle(): StyleSpecification {
       peek: { type: "geojson", data: EMPTY }, sel: { type: "geojson", data: EMPTY }, trip: { type: "geojson", data: EMPTY },
       stops: { type: "geojson", data: EMPTY }, cams: { type: "geojson", data: EMPTY }, camsel: { type: "geojson", data: EMPTY },
       wx: { type: "geojson", data: EMPTY },
+      tripwalk: { type: "geojson", data: EMPTY }, tripride: { type: "geojson", data: EMPTY }, tripdots: { type: "geojson", data: EMPTY },
     },
     layers: [
       ...b.below,
@@ -109,11 +110,18 @@ function fullStyle(): StyleSpecification {
       line("sel", "sel", { "line-color": lineColour(), "line-width": lineW(1.6, 1) }),
       line("peek-case", "peek", { "line-color": c.casing, "line-width": lineW(1.4, 4) }),
       line("peek", "peek", { "line-color": lineColour(), "line-width": lineW(1.4, 1) }),
+      // The planned trip (trip.ts): dots for walking, the bus rides in their routes' colours
+      { id: "trip-walk", type: "line", source: "tripwalk", layout: round, paint: { "line-color": c.strong, "line-width": byZoom(10, 3.4, 16, 6), "line-dasharray": [.01, 1.9] } },
+      line("trip-case", "tripride", { "line-color": c.casing, "line-width": lineW(1.9, 5) }),
+      line("trip-ride", "tripride", { "line-color": lineColour(), "line-width": lineW(1.9, 1.4) }),
       // 3D view only. Drawn over the route lines but slightly see-through, so a line behind a tower still shows.
       { id: "towers", type: "fill-extrusion", source: T, "source-layer": "building", minzoom: 14, filter: ["!=", ["get", "hide_3d"], true], layout: { visibility: tilted ? "visible" : "none" },
         paint: { "fill-extrusion-color": c.tower, "fill-extrusion-opacity": tilted ? TOWER : 0, "fill-extrusion-base": ["interpolate", ["linear"], ["zoom"], 14, 0, 15, ["coalesce", ["get", "render_min_height"], 0]],
           "fill-extrusion-height": ["interpolate", ["linear"], ["zoom"], 14, 0, 15, ["coalesce", ["get", "render_height"], 5]] } },
       ...b.above,
+      { id: "trip-stops", type: "circle", source: "tripdots", filter: ["==", ["get", "k"], "stop"], paint: { "circle-radius": byZoom(10, 1.6, 14, 4.4), "circle-color": c.casing, "circle-stroke-width": byZoom(10, 1.2, 14, 2.4), "circle-stroke-color": c.strong } },
+      { id: "trip-ends", type: "circle", source: "tripdots", filter: ["!=", ["get", "k"], "stop"], paint: { "circle-radius": ["match", ["get", "k"], "to", 8, 6.5], "circle-color": ["match", ["get", "k"], "to", dark ? "#0a84ff" : "#007aff", c.casing],
+        "circle-stroke-width": ["match", ["get", "k"], "to", 3, 4.5], "circle-stroke-color": ["match", ["get", "k"], "to", c.casing, c.strong] } },
       // Traffic cameras (cctv.ts): under the stop signs, so a stop always wins where they meet. All of them from zoom 13; the focused route's from 11.5.
       { id: "cam-icons", type: "symbol", source: "cams", minzoom: 13,
         layout: { "icon-image": camImage(false), "icon-size": ["interpolate", ["linear"], ["zoom"], 11.5, .36, 14, .56, 17, .86], "icon-allow-overlap": true, "icon-ignore-placement": true } },
@@ -178,14 +186,14 @@ function buildLines(D: Schedule) {
 // What the map should show. Each piece is skipped when it has not changed.
 const shown: Record<string, unknown> = {};
 const changed = (k: string, v: unknown) => shown[k] !== v && ((shown[k] = v), true);
-function showLines({ visible, all, selected, trip, stops }: { visible: Set<string>; all: boolean; selected: string | null; trip: string | null | undefined; stops: { key: string; list: () => [string, ...Stop, StopKind][] } }) {
+function showLines({ visible, all, selected, dim = false, trip, stops }: { visible: Set<string>; all: boolean; selected: string | null; dim?: boolean; trip: string | null | undefined; stops: { key: string; list: () => [string, ...Stop, StopKind][] } }) {
   styleReady.then(() => {
     const key = all ? "*" : [...visible].join();
     if (changed("vis", key)) map.setFilter("routes", all ? null : ["in", ["get", "rid"], ["literal", [...visible]]]);
     if (changed("sel", selected)) {
       map.getSource<GeoJSONSource>("sel")!.setData(fc(selected ? linesOf.get(selected) || [] : []));
-      map.setPaintProperty("routes", "line-opacity", selected ? .035 : .62);
     }
+    if (changed("dim", !!selected || dim)) map.setPaintProperty("routes", "line-opacity", selected || dim ? .035 : .62);
     const tf = trip && tripLine.get(trip);
     if (changed("trip", tf)) map.getSource<GeoJSONSource>("trip")!.setData(fc(tf ? [tf] : []));
     if (changed("stops", stops.key)) map.getSource<GeoJSONSource>("stops")!.setData(fc(stops.list().map(([id, name, lat, lon, kind]) =>
@@ -201,6 +209,14 @@ function showCams({ on, route, sel }: { on: boolean; route: string | null; sel: 
     if (changed("camOn", on)) map.setLayoutProperty("cam-icons", "visibility", on ? "visible" : "none");
     if (changed("camRoute", route)) { map.setFilter("cam-icons", route ? ["in", "," + route + ",", ["get", "r"]] : null); map.setLayerZoomRange("cam-icons", route ? 11.5 : 13, 24); }
     if (changed("camSel", sel)) map.getSource<GeoJSONSource>("camsel")!.setData(fc(sel ? [{ type: "Feature", properties: { i: sel.i }, geometry: { type: "Point", coordinates: [sel.p[1], sel.p[0]] } }] : []));
+  });
+}
+function showTrip({ walks, rides, dots, ends }: { walks: Pt[][]; rides: { line: Pt[]; cl: string; cd: string }[]; dots: Pt[]; ends: { p: Pt; b: boolean }[] }) {
+  const set = (id: string, f: GeoJSON.Feature[]) => map.getSource<GeoJSONSource>(id)!.setData(fc(f)), point = (p: Pt, k: string): GeoJSON.Feature => ({ type: "Feature", properties: { k }, geometry: { type: "Point", coordinates: p } });
+  styleReady.then(() => {
+    set("tripwalk", walks.map(w => ({ type: "Feature", properties: {}, geometry: { type: "LineString", coordinates: w } })));
+    set("tripride", rides.map(r => ({ type: "Feature", properties: { cl: r.cl, cd: r.cd }, geometry: { type: "LineString", coordinates: r.line } })));
+    set("tripdots", [...dots.map(p => point(p, "stop")), ...ends.map(e => point(e.p, e.b ? "to" : "from"))]);
   });
 }
 function setWarnings(features: AreaFeature[]) { styleReady.then(() => map.getSource<GeoJSONSource>("wx")!.setData(fc(features))); }
@@ -284,4 +300,4 @@ function setInset(next: Inset, move = true) {
   if (!same && move) map.easeTo({ ...pose(), duration: 500, easing: ease });
 }
 
-export { map, dark, tilted, inset, pose, turn, setChase, endChase, settle, setTilt, lens, through, calm, ease, mercX, mercY, hex2rgb, mapColour, setTheme, buildLines, boundsOf, join, showLines, setCams, showCams, setWarnings, peek, cameraFor, fit, setInset };
+export { map, dark, tilted, inset, pose, turn, setChase, endChase, settle, setTilt, lens, through, calm, ease, mercX, mercY, hex2rgb, mapColour, setTheme, buildLines, boundsOf, join, showLines, setCams, showCams, showTrip, setWarnings, peek, cameraFor, fit, setInset };

@@ -15,6 +15,8 @@
   <div id="map"></div>
   <div id="halo"><i></i></div>
   <canvas id="buses"></canvas>
+  <div id="tripmarks" aria-hidden="true"></div>
+  <button id="tripbus" type="button" title="Your bus: click to open it" hidden></button>
   <div id="wxchips" aria-label="Weather forecast"></div>
   <div id="tip" role="status"></div>
   <a id="osm" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a>
@@ -28,6 +30,7 @@
     <button id="hide2" class="round" type="button" aria-label="Hide the route map" title="Hide the route map"></button></div>
   <ul id="legend" aria-label="What the symbols mean"></ul>
   <div id="line"></div>
+  <div id="steps" aria-label="The steps of your trip"></div>
   <div id="imgbox"><img id="routeimg" alt="" draggable="false"></div>
   <div id="imgbar">
     <span id="imgtabs" class="seg" hidden></span>
@@ -40,6 +43,7 @@
 
 <div id="wxbar" class="panel" role="status" hidden></div>
 <div id="wxtime" class="panel seg" role="group" aria-label="Weather forecast time" hidden></div>
+<div id="stoppop" role="dialog" aria-label="Bus stop" hidden></div>
 <div id="wxpop" role="dialog" aria-label="Weather for this area" hidden></div>
 
 <div id="followbar" class="panel" role="group" aria-label="While following the bus"><div class="seg"><button type="button" data-v="turn" title="The map turns so the bus always heads up">Turn with bus</button><button type="button" data-v="fixed" title="The map does not turn; the bus stays in the centre">Fixed map</button></div></div>
@@ -66,6 +70,7 @@
     <li><span class="k">Region codes</span><b>cahyadsn/wilayah</b><span class="n"><em class="os">Open source</em>Copy of 6 Dec 2026</span><a href="https://github.com/cahyadsn/wilayah" target="_blank" rel="noopener">github.com/cahyadsn/wilayah</a></li>
     <li><span class="k">Map</span><b>OpenFreeMap · © OpenMapTiles · © OpenStreetMap contributors</b><span class="n"><em class="os">Open source</em>Live</span><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">openstreetmap.org/copyright</a></li>
     <li><span class="k">Software</span><b>MapLibre GL JS · hls.js</b><span class="n"><em class="os">Open source</em>Version 5.24.2 · 1.7.4</span><a href="https://maplibre.org/" target="_blank" rel="noopener">maplibre.org</a></li>
+    <li><span class="k">Footpaths and places</span><b>OpenStreetMap, via Geofabrik</b><span class="n"><em class="os">Open source</em>Copy of 21 Dec 2026</span><a href="https://download.geofabrik.de/asia/indonesia/java.html" target="_blank" rel="noopener">download.geofabrik.de</a></li>
     <li><span class="k">Icons</span><b>Material Design Icons · Temaki</b><span class="n"><em class="os">Open source</em>Copy of 3 Dec 2026</span><a href="https://pictogrammers.com/library/mdi/" target="_blank" rel="noopener">pictogrammers.com</a></li>
   </ul>
 </section>

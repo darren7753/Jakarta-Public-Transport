@@ -5,6 +5,7 @@ everywhere else, nothing while no page is open). The MQTT broker the map used be
 subscriber still runs in case it returns. The addresses of both are not in the code: they are read from live_feed.json,
 a local file that is never committed. Without it everything else works, but no live buses show. The latest report per bus is kept in memory only. The page
 polls /api/live, which also carries the stop names the buses report where they differ from the timetable (renamed stops).
+For the trip planner, /api/arrivals?stops=... says which buses are on their way to those stops and when they get there.
 Weather from BMKG's open data: /api/weather/warnings (active warnings around Jakarta, with their areas, fetched when
 asked) and /api/weather/forecasts (every kelurahan in web/weather.json at the next few time steps, fetched in the background).
 
@@ -53,7 +54,10 @@ buses = {}  # bus_body_no -> slim dict, the latest message per bus (in memory on
 full = {}   # bus_body_no -> every upcoming stop [stop_id, name, eta], sent only for the bus being looked at
 # Stop names: the timetable (GTFS, in web/data.json) lags behind renames, the live feed doesn't ("Grogol" became
 # "Grogol Grab" in Dec 2026). Every stop id the buses report with a different name goes to the page, which uses it.
-TIMETABLE_NAMES = {k: v[0] for k, v in json.loads((WEB / "data.json").read_text(encoding="utf-8"))["stops"].items()}
+_timetable = json.loads((WEB / "data.json").read_text(encoding="utf-8"))
+TIMETABLE_NAMES = {k: v[0] for k, v in _timetable["stops"].items()}
+TIMETABLE_TRIPS = {t["id"] for r in _timetable["routes"] for t in r["trips"]}
+del _timetable
 renamed = {}  # stop_id -> live name, only where it differs from the timetable
 lock = threading.Lock()
 stats = {"mqtt": False, "rest_at": 0.0, "rest_error": "", "msgs": 0, "last_msg": 0.0, "since": time.time()}
@@ -113,6 +117,30 @@ def store(p, from_rest=False):
         full[bid] = allups
         stats["msgs"] += 1
         stats["last_msg"] = now
+
+
+FRESH_S = 240                                                          # a bus quiet for longer isn't live any more (the page's LIVE_AGE)
+
+
+def arrivals(stops):
+    """For the trip planner: which buses are on their way to these stops, and when they get there (epoch seconds, from
+    the feed's own minutes, the same as Transjakarta's app). A bus still standing at its first stop is left out: its times count
+    from now, but nobody knows when it leaves. A bus on a trip newer than our timetable (most of route 1, Dec 2026) also gets its
+    route and the stops after this one, so the page can still tell whether it goes your way."""
+    now, at, routes = time.time(), {s: [] for s in stops}, set()
+    with lock:
+        live = [(b, full.get(k) or []) for k, b in buses.items() if now - b["recv"] <= FRESH_S]
+    for b, ups in live:
+        if not ups or not b["trip"]:
+            continue
+        routes.add(b["route"])
+        if not b["prev"] and (ups[0][2] or 0) == 0:                    # hasn't left yet
+            continue
+        for k, (sid, _, eta) in enumerate(ups):
+            if sid in at:
+                at[sid].append([b["id"], b["trip"], int(b["recv"] + (eta or 0) * 60), k]
+                               + ([] if b["trip"] in TIMETABLE_TRIPS else [[b["route"], *(u[0] for u in ups[k + 1:])]]))
+    return {"ts": now, "filling": sweep["first"], "routes": sorted(r for r in routes if r), "at": at}
 
 
 # ============================== live feed, primary: the TiJe app's REST API ==============================
@@ -721,6 +749,11 @@ class Handler(SimpleHTTPRequestHandler):
             self.send_header("Content-Length", str(len(data)))
             self.end_headers()
             self.wfile.write(data)
+            return
+        if path == "/api/arrivals":                                    # ?stops=<id>,<id>,...
+            ids = unquote(query.partition("stops=")[2].partition("&")[0]).split(",")
+            want["asked"] = time.time()
+            self.send_json(arrivals([s for s in ids if s][:400]))
             return
         if path == "/api/cctv-token":
             # Does this Molecool camera have a token right now? If so the page plays it through /api/cctv-stream (below),
