@@ -64,6 +64,22 @@ The panel works in four levels: all services → one service → one route → o
 <img src="docs/media/drill.gif" alt="Clicking from the network view to a service, a route and one bus, whose live camera then shows it passing" width="900">
 </div>
 
+### Plan a trip
+
+<div align="center">
+<img src="docs/media/trip.jpg" alt="A planned trip: the ways to go as time bars on the left, the walk and the bus rides on the map, and the steps with their times on the right" width="900">
+</div>
+
+Pick a start and a destination by typing a place, clicking the map or clicking a stop. The panel shows which bus to take, how far you walk, how long you wait and when you arrive, for up to four ways to go. The longer the bar, the longer the trip.
+
+- **The first wait is live.** It is the real bus on its way to your stop, labelled on the map with its minutes, and it counts down. If you can no longer catch that bus, the trip moves to the next one. When no bus on the road can tell, the wait is half the time between buses in the timetable, and it says **Estimated**.
+- **The walk is a real walk.** It follows OpenStreetMap's paths, streets and footbridges (23,700 km of them near the stops), not a straight line.
+- **The ride times are measured.** The timetable has every bus at about 12 km/h, even on a toll road. I recorded the whole city (3,900 buses) for 35 minutes and compared: in the city a bus takes about two thirds of the timetable's time, and on long stretches only a third.
+- **The live times are Transjakarta's own.** The planner, the route diagram and the bus panel all show the same arrival times, straight from the feed. They tend to be optimistic: in the same recording, a bus that was "10 minutes" away took about 14.
+- **It runs in your browser.** The search is my own version of [RAPTOR](https://www.microsoft.com/en-us/research/publication/round-based-public-transit-routing/), which looks for everywhere you can get with one bus, then two, then three. It takes about 30 ms. I checked it against a slow method that tries everything, on 1,200 random trips: 99.6% came out the same. On top of that it avoids getting off a bus only to catch the same route again, which changes about 1 trip in 65.
+
+It covers Transjakarta and walking only. MRT, LRT and KRL will join when they are on the map.
+
 ### Follow a bus
 
 **Follow** keeps the camera on one bus. In **Turn with bus** mode the map turns so the bus always heads up, like navigation in Google Maps. **Fixed map** keeps north up. Below, route 2 bus DMR-727, an articulated one, passes the JPO Bermis camera: live on the card, and as its 3D model on the map.
@@ -103,7 +119,7 @@ flowchart LR
         GT["Transjakarta GTFS<br/>routes, stops, trips, shapes"]
         RC["transjakarta.co.id/rute<br/>route colours"]
         CC["Camera lists<br/>cctvnusantara + Pemprov DKI"]
-        OSM["OpenStreetMap<br/>street names (Overpass)"]
+        OSM["OpenStreetMap<br/>street names, footpaths, places"]
         BM["BMKG open data<br/>forecasts + warnings"]
         WL["Region codes<br/>kelurahan, kecamatan"]
     end
@@ -113,18 +129,20 @@ flowchart LR
         B1["build_web_data.py"]
         B2["build_cctv.py"]
         B3["build_weather.py"]
+        B4["build_trip.py"]
     end
 
     subgraph files["Static files"]
         F1[("data.json<br/>241 routes · 694 trips")]
         F2[("cctv.json<br/>356 camera spots")]
         F3[("weather.json<br/>~600 places")]
+        F4[("walk.bin, plan.json, places.json<br/>paths, walks between stops,<br/>~77,000 names")]
     end
 
     subgraph server["live_server.py"]
         SUB["REST poller threads<br/>selected bus every 3 s,<br/>screen area every 5-10 s,<br/>whole city every ~2 min"]
         FW["Forecast worker thread<br/>BMKG, rate-limited"]
-        API["HTTP API<br/>/api/live<br/>/api/weather/*"]
+        API["HTTP API<br/>/api/live<br/>/api/arrivals<br/>/api/weather/*"]
     end
 
     subgraph browser["Browser, plain ES modules"]
@@ -142,6 +160,8 @@ flowchart LR
     F1 --> APP
     F2 --> APP
     F3 --> APP
+    OSM --> B4 --> F4 --> APP
+    GT --> B4
     API -- "poll every 1 s<br/>only what changed" --> APP
     CC -. "live video (HLS)" .-> APP
 
@@ -150,8 +170,8 @@ flowchart LR
     classDef data fill:#e6f0ff,stroke:#0060af,color:#222
     classDef live fill:#e3f6e8,stroke:#2e9d4f,color:#222
     class MQ,GT,CC,OSM,BM,WL src
-    class B1,B2,B3 job
-    class F1,F2,F3 data
+    class B0,B1,B2,B3,B4 job
+    class F1,F2,F3,F4 data
     class SUB,FW,API,APP live
 ```
 
@@ -195,7 +215,7 @@ A few things I learned while building it:
 - **Live means live.** The feed has no "in service" flag, so a bus that has been quiet for over 4 minutes is hidden rather than shown at a stale position. (4, not 2, because buses off screen are only refreshed by the ~2 minute sweep.)
 - **Smooth at scale.** JavaScript computes all positions in about 1 ms, four times a second. The shaders only interpolate. That keeps a steady 60 fps on an M2 MacBook with ~3,900 buses, and buses stay on the lines while you zoom (checked to within 0.01 px of the map's own projection).
 
-### Batch: schedule, cameras and weather places
+### Batch: schedule, cameras, weather places and footpaths
 
 | Script | Input | What it does | Output |
 |---|---|---|---|
@@ -203,6 +223,7 @@ A few things I learned while building it:
 | `build_web_data.py` | Transjakarta GTFS, `route_colours.json` | Joins routes, trips, stops, shapes and frequencies; thins shapes to ~12 m spacing; colours each route as on Transjakarta's site (GTFS colour if it isn't there) | `web/data.json` |
 | `build_cctv.py` | Camera lists, OpenStreetMap, `cctv_review.json` | Keeps outdoor cameras within 30 m of a route **and** on the route's own street, groups views into spots, attaches the city's direct streams | `web/cctv.json` |
 | `build_weather.py` | Region codes, BMKG | Finds every kelurahan in a kecamatan near a stop, in Jakarta and the 8 cities around it, with BMKG's position for each | `web/weather.json` |
+| `build_trip.py` | OpenStreetMap (all of Java, from Geofabrik), GTFS | Turns every walkable street and path near a stop into a small graph (3 MB), finds where each stop meets it and which stops are close enough to change between, and lists ~77,000 names to search for | `web/walk.bin`, `web/plan.json`, `web/places.json` |
 
 The GTFS feed is **headway-based**: every trip is "every 8 minutes, 05:00 to 22:00", not a timetable. So the live arrival times come from the feed's own ETAs, and the diagram is rebuilt from the trips themselves: every trip is cut into one-way legs, and each direction draws the leg that covers the most service.
 
@@ -238,6 +259,7 @@ BMKG's forecast updates twice a day, so the worker only fetches a place again af
 | Routes · trips · stops | 241 · 694 · 7,875 |
 | Bus models | 9, chosen per hull number |
 | Traffic cameras on routes | ~640 at 356 spots |
+| Walkable paths for trip planning | 23,700 km |
 | Weather places | ~600 kelurahan in Jakarta and the 8 cities around it |
 | Frame rate | steady 60 fps with ~3,900 buses |
 | Front end | TypeScript (strict), compiled to plain ES modules; no bundler |
@@ -271,6 +293,10 @@ uv run build_route_colours.py  # refresh the route colours from transjakarta.co.
 uv run build_web_data.py       # after putting a fresh GTFS feed in gtfs_raw/extracted/
 uv run build_cctv.py           # refresh the camera list
 uv run build_weather.py        # refresh the weather places (rarely needed)
+
+# refresh the footpaths and places for the trip planner (also after a new GTFS); downloads ~900 MB
+mkdir -p osm_raw && curl -L -o osm_raw/java.osm.pbf https://download.geofabrik.de/asia/indonesia/java-latest.osm.pbf
+uv run --with osmium build_trip.py
 ```
 
 To change the page's code (you need [Node.js](https://nodejs.org); running the map doesn't):
@@ -296,6 +322,7 @@ build_web_data.py     GTFS + route colours → web/data.json
 build_cctv.py         camera lists + OpenStreetMap + cctv_review.json → web/cctv.json
 cctv_review.json      what each camera really shows, found by looking at its picture
 build_weather.py      region codes + BMKG → web/weather.json
+build_trip.py         OpenStreetMap + GTFS → web/walk.bin, web/plan.json, web/places.json
 bus_models/           three.js bus models and the script that bakes them into sprite sheets
 readme_shots.py       takes the pictures and animations in this README, always at the same places and size
 src/                  the page's code in TypeScript
@@ -307,6 +334,9 @@ src/                  the page's code in TypeScript
   line.ts             the live route diagram
   cctv.ts             camera spots along the road, the video players (mpegts.js for Molecool, hls.js for the rest)
   weather.ts          warnings, forecast chips, time bar
+  trip.ts             plan a trip: the boxes, the ways to go, the steps
+  plan.ts             finds the ways to go and works out their times
+  walk.ts             the shortest way on foot
   vehicles.ts         hull number → bus model
 web/                  what the server sends to the browser
   index.html          page structure
@@ -323,6 +353,7 @@ web/                  what the server sends to the browser
 - [x] Follow a bus, in two camera modes
 - [x] Live traffic cameras along the route
 - [x] BMKG weather warnings and forecasts
+- [x] Plan a trip from A to B, with live waiting times
 - [ ] **MRT Jakarta**, **LRT Jakarta**, **LRT Jabodebek** and **KRL Commuter Line** on the same map
 - [ ] Store the stream (raw bus reports → Parquet / DuckDB or Postgres) instead of keeping it only in memory
 - [ ] Model it with dbt: GTFS as dimensions, bus positions as a fact table
@@ -342,6 +373,7 @@ web/                  what the server sends to the browser
 | Traffic cameras, Bali Tower | [Molecool](https://molecool.id/live-cctv) (with an account) | Operator |
 | Traffic cameras, others | [cctvnusantara.com](https://cctvnusantara.com) | Unofficial |
 | Weather forecasts and warnings | [BMKG](https://data.bmkg.go.id) | Official |
+| Footpaths and places for the trip planner | [OpenStreetMap](https://www.openstreetmap.org/copyright), via [Geofabrik](https://download.geofabrik.de/asia/indonesia/java.html) | Open |
 | Region codes | [cahyadsn/wilayah](https://github.com/cahyadsn/wilayah) (MIT) | Open |
 | Basemap | [OpenFreeMap](https://openfreemap.org), © [OpenMapTiles](https://openmaptiles.org), © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) | Open |
 | Map library, video players | [MapLibre GL JS](https://maplibre.org) (BSD), [hls.js](https://github.com/video-dev/hls.js) (Apache 2.0), [mpegts.js](https://github.com/xqq/mpegts.js) (MIT) | Open |

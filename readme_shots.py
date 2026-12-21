@@ -4,7 +4,7 @@
     uv run --no-project --with playwright --with pillow readme_shots.py glide                 (one or more names, or: all)
     ... --out DIR   save somewhere else than docs/media, to look at first
 
-city, dark, route, 3d   pictures          glide   animation; only a stretch where no bus jumps
+city, dark, route, 3d, trip   pictures          glide   animation; only a stretch where no bus jumps
 hero                    picture; the server must run with --demo-warning when there is no real warning
 follow, bus, camera     a real bus passing a clear camera (waits for one; daytime only)
 drill                   animation: click from the network to a bus as it passes a clear camera (waits for one; daytime only)
@@ -34,6 +34,7 @@ PLACES = {                                                  # center: [lon, lat]
     "glide": {"center": [106.8212, -6.2030], "zoom": 15.6, "pitch": 58, "bearing": -25},      # Sudirman, Dukuh Atas to Bundaran HI
 }
 ROUTE = "1"
+TRIP = [["Lippo Mall Kemang", [-6.2609, 106.8125]], ["Senayan City", [-6.2272, 106.7973]]]      # shot once its first bus is a live one
 # Cameras that see the bus lane with nothing in front: the spot's name, the view (0 = View 1), the routes and destination
 # that use that lane, and where to look while waiting for a bus (the server only refreshes the area on screen often)
 BERMIS = {"spot": "JPO Bermis", "view": 0, "routes": ["2"], "to": "Monumen|Monas", "at": [106.9035, -6.1830]}
@@ -49,7 +50,7 @@ args = sys.argv[1:]
 OUT = ROOT / "docs" / "media"
 if "--out" in args:
     i = args.index("--out"); OUT = Path(args[i + 1]); del args[i:i + 2]; OUT.mkdir(parents=True, exist_ok=True)
-NAMES = ["city", "dark", "route", "3d", "glide", "follow", "bus", "camera", "drill"]
+NAMES = ["city", "dark", "route", "trip", "3d", "glide", "follow", "bus", "camera", "drill"]
 todo = NAMES if args == ["all"] else args
 if not todo or set(todo) - set(NAMES) - {"hero"}:
     sys.exit(__doc__)
@@ -121,7 +122,7 @@ with sync_playwright() as p:
         f = str(TMP / f"{tag}_{n:05d}.jpg"); page.screenshot(path=f, type="jpeg", quality=92); return f
 
     def home():                                                         # back up to the network view, however deep we are
-        while page.evaluate("()=>{const s=tj.state;return !!(s.bus||s.route||s.service||s.camOpen!=null)}"):
+        while page.evaluate("()=>{const s=tj.state;return !!(s.bus||s.route||s.service||s.tripOn||s.camOpen!=null)}"):
             page.keyboard.press("Escape"); page.wait_for_timeout(500)
 
     def theme(v):
@@ -135,6 +136,18 @@ with sync_playwright() as p:
         theme("dark"); go("dark"); shot("dark"); theme("light")
     if "route" in todo:
         page.evaluate("r=>tj.openRoute(r,true)", ROUTE); settle(2500); page.evaluate("document.querySelector('#line').scrollTop=0"); settle(); shot("route")
+        home(); settle()
+    if "trip" in todo:
+        page.evaluate("([a,b])=>{tj.openTrip('from',{name:a[0],at:a[1]});tj.setEnd('to',{name:b[0],at:b[1]})}", TRIP)
+        page.wait_for_function("()=>tj.trip.options.length>1&&!tj.trip.busy&&!document.getElementById('tripbus').hidden", timeout=240000)
+        settle(2500)
+        for _ in range(60):                                             # until your bus is in the picture, clear of the panels
+            page.click("#c-route"); settle(800)
+            if page.evaluate("""()=>{const b=document.getElementById('tripbus');if(b.hidden)return false;const r=b.getBoundingClientRect(),i=tj.state.inset;
+                    return r.left>i.left+8&&r.right<innerWidth-i.right-56&&r.top>120&&r.bottom<innerHeight-60}"""):
+                break
+            page.wait_for_timeout(8000)
+        shot("trip")
         home(); settle()
     if {"3d", "glide"} & set(todo):
         page.click("#c-3d"); settle()
