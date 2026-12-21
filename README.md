@@ -70,12 +70,13 @@ The panel works in four levels: all services → one service → one route → o
 <img src="docs/media/trip.jpg" alt="A planned trip: the ways to go as time bars on the left, the walk and the bus rides on the map, and the steps with their times on the right" width="900">
 </div>
 
-Pick a start and a destination by typing a place, clicking the map or clicking a stop. The panel shows which bus to take, how far you walk, how long you wait and when you arrive, for up to four ways to go. The longer the bar, the longer the trip.
+Pick a start and a destination by typing a place or an address, pasting a Google Maps link or coordinates, clicking the map or clicking a stop. The panel shows which bus to take, how far you walk, how long you wait and when you arrive, for up to four ways to go. The longer the bar, the longer the trip. Point at a piece of the bar and its step lights up, and the other way round.
 
 - **The first wait is live.** It is the real bus on its way to your stop, labelled on the map with its minutes, and it counts down. If you can no longer catch that bus, the trip moves to the next one. When no bus on the road can tell, the wait is half the time between buses in the timetable, and it says **Estimated**.
 - **The walk is a real walk.** It follows OpenStreetMap's paths, streets and footbridges (23,700 km of them near the stops), not a straight line.
 - **The ride times are measured.** The timetable has every bus at about 12 km/h, even on a toll road. I recorded the whole city (3,900 buses) for 35 minutes and compared: in the city a bus takes about two thirds of the timetable's time, and on long stretches only a third.
 - **The live times are Transjakarta's own.** The planner, the route diagram and the bus panel all show the same arrival times, straight from the feed. They tend to be optimistic: in the same recording, a bus that was "10 minutes" away took about 14.
+- **You don't have to type it exactly.** "Grand Indoensia" finds Grand Indonesia, and a full address with its floor, RT/RW and postcode finds the building or the street. The names come from OpenStreetMap, which has no house numbers here, so an address on a street becomes the middle of that street. For the exact spot, paste a Google Maps link: a shared short link is opened once to see where it leads, and that link is the only thing sent to Google.
 - **It runs in your browser.** The search is my own version of [RAPTOR](https://www.microsoft.com/en-us/research/publication/round-based-public-transit-routing/), which looks for everywhere you can get with one bus, then two, then three. It takes about 30 ms. I checked it against a slow method that tries everything, on 1,200 random trips: 99.6% came out the same. On top of that it avoids getting off a bus only to catch the same route again, which changes about 1 trip in 65.
 
 It covers Transjakarta and walking only. MRT, LRT and KRL will join when they are on the map.
@@ -142,7 +143,7 @@ flowchart LR
     subgraph server["live_server.py"]
         SUB["REST poller threads<br/>selected bus every 3 s,<br/>screen area every 5-10 s,<br/>whole city every ~2 min"]
         FW["Forecast worker thread<br/>BMKG, rate-limited"]
-        API["HTTP API<br/>/api/live<br/>/api/arrivals<br/>/api/weather/*"]
+        API["HTTP API<br/>/api/live<br/>/api/arrivals<br/>/api/maplink<br/>/api/weather/*"]
     end
 
     subgraph browser["Browser, plain ES modules"]
@@ -335,6 +336,7 @@ src/                  the page's code in TypeScript
   cctv.ts             camera spots along the road, the video players (mpegts.js for Molecool, hls.js for the rest)
   weather.ts          warnings, forecast chips, time bar
   trip.ts             plan a trip: the boxes, the ways to go, the steps
+  find.ts             finding a place by name, address or Google Maps link
   plan.ts             finds the ways to go and works out their times
   walk.ts             the shortest way on foot
   vehicles.ts         hull number → bus model
