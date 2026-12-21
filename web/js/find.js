@@ -1,0 +1,208 @@
+// Finding a place from what is typed or pasted: by its name, by a full address, or from a Google Maps link or coordinates.
+// Nothing here touches the page, so it can be tested on its own.
+import { metres } from "./walk.js";
+// Written the same way on both sides: small letters, no signs, "M.H." as "mh", short forms in full
+const SHORT = { jl: "jalan", jln: "jalan", st: "stasiun", sta: "stasiun", rs: "rumah sakit", rsu: "rumah sakit umum", gd: "gedung", ged: "gedung", univ: "universitas", kb: "kebon", ps: "pasar", psr: "pasar",
+    jend: "jenderal", letjen: "letnan jenderal", mayjen: "mayor jenderal", brigjen: "brigadir jenderal", gg: "gang", kp: "kampung", tj: "tanjung", tjg: "tanjung", kby: "kebayoran", prpt: "prapatan", mal: "mall",
+    monas: "monumen nasional", gbk: "gelora bung karno", kokas: "kota kasablanka", tmii: "taman mini indonesia indah" };
+export const plain = (s) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\b([a-z])\.\s?(?=[a-z](?:\.|\s|$))/g, "$1").replace(/[^a-z0-9]+/g, " ").trim().split(" ").map(w => Object.hasOwn(SHORT, w) ? SHORT[w] : w).join(" ")
+    .replace(/\bm(?:[ou]hamm?ad)? husni thamrin/, "mh thamrin").replace(/\bhajjah r rasuna/, "hr rasuna");
+const top = (res) => {
+    res.sort((a, b) => a[0] - b[0]);
+    const out = [];
+    for (const [, e] of res) {
+        if (out.some(x => x.low === e.low && metres(x.at, e.at) < 400))
+            continue;
+        out.push(e);
+        if (out.length === 8)
+            break;
+    }
+    return out;
+};
+// Every word typed starts a word of the name; "kemang" is rather Kemang than Kemanggisan
+export function find(entries, text) {
+    const q = plain(text);
+    if (q.length < 2)
+        return [];
+    const words = q.split(" "), res = [];
+    for (const e of entries) {
+        if (!e.low.includes(words[0]))
+            continue;
+        const pad = " " + e.low;
+        if (!words.every(w => pad.includes(" " + w)))
+            continue;
+        res.push([(e.low === q ? 0 : e.low.startsWith(q) ? 4 : pad.includes(" " + q) ? 7 : 12) + ((pad + " ").includes(" " + words.at(-1) + " ") ? 0 : 5) + e.rank * .8 + e.low.length * .06, e]);
+    }
+    return top(res);
+}
+let index = null, indexed = null;
+function indexOf(entries) {
+    if (index && indexed === entries)
+        return index;
+    const words = new Map();
+    entries.forEach((e, i) => new Set(e.low.split(" ")).forEach(w => { const l = words.get(w); if (l)
+        l.push(i);
+    else
+        words.set(w, [i]); }));
+    index = { words, own: new Float64Array(entries.length), tight: entries.map(e => e.low.replaceAll(" ", "")), seen: new Map() };
+    indexed = entries;
+    words.forEach((l, w) => { const r = weight(index, w); l.forEach(i => index.own[i] += r); });
+    return index;
+}
+const TITLE = new Set("jenderal letnan mayor brigadir kolonel marsekal laksamana haji h kh dr prof ir raya rumah sakit".split(" ")); // often left out: "Jalan Gatot Subroto"
+const weight = (x, w) => rare(x.words.get(w).length) * (TITLE.has(w) ? .2 : 1);
+const rare = (n) => Math.log(1e5 / n);
+// How many letters are wrong, missing, extra or swapped; more than `max` counts as max + 1
+export function slips(a, b, max) {
+    if (Math.abs(a.length - b.length) > max)
+        return max + 1;
+    let p2 = [], p = Array.from({ length: b.length + 1 }, (_, j) => j);
+    for (let i = 1; i <= a.length; i++) {
+        const c = [i];
+        let low = i;
+        for (let j = 1; j <= b.length; j++) {
+            let v = Math.min(p[j] + 1, c[j - 1] + 1, p[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+            if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1])
+                v = Math.min(v, p2[j - 2] + 1);
+            c.push(v);
+            if (v < low)
+                low = v;
+        }
+        if (low > max)
+            return max + 1;
+        p2 = p;
+        p = c;
+    }
+    return p[b.length];
+}
+// The words of all names that this one could mean, with how sure that is. One seen only once or twice may be a typo itself (a school "Indoensia" is in the data).
+function meant(x, w) {
+    const old = x.seen.get(w);
+    if (old)
+        return old;
+    const out = [], have = x.words.has(w), known = (x.words.get(w)?.length || 0) > 2, max = /\d/.test(w) || w.length < 3 ? 0 : w.length < 8 ? 1 : 2;
+    if (have)
+        out.push([known ? 1 : .8, w]);
+    for (const v of x.words.keys()) {
+        if (v === w)
+            continue;
+        if (w.length > 2 && v.startsWith(w))
+            out.push([known ? .6 : .9, v]);
+        else if (max && v.length > 3 && (w.length > 3 || v[0] === w[0])) {
+            const n = slips(w, v, max);
+            if (n <= max)
+                out.push([(n === 1 ? .75 : .6) * (known ? .5 : 1), v]);
+        }
+    }
+    if (x.seen.size > 300)
+        x.seen.clear();
+    x.seen.set(w, out);
+    return out;
+}
+const TOWN = new Set("jakarta selatan utara barat timur pusat kota dki daerah khusus ibukota indonesia kec kecamatan kel kelurahan kab kabupaten provinsi jawa banten bogor depok tangerang bekasi".split(" "));
+const CITY = { jakarta: [-6.2, 106.83], depok: [-6.39, 106.82], bogor: [-6.595, 106.8], tangerang: [-6.18, 106.63], bekasi: [-6.24, 107] };
+const DOOR = /\b(?:no|nomor|nomer|km|kav|kavling|rt|rw|lantai|lt|level|floor|unit|lot)\b(?: ?[a-z]?\d+[a-z]?\b)+|\b\d+(?:st|nd|rd|th) floor\b|\b\d{5}\b/g; // "No. 12", "RT 5/RW 3", "Lantai 3", a postcode
+export function loose(entries, areas, text) {
+    const parts = text.split(/[,;\n]+/).map(s => plain(s).replace(DOOR, " ").replace(/\s+/g, " ").trim()).filter(Boolean).slice(0, 8);
+    if (!parts.some(p => p.replaceAll(" ", "").length > 3))
+        return [];
+    const x = indexOf(entries), town = new Map(areas.map(a => [plain(a.name), a.at])), hints = [], names = [];
+    parts.forEach((p, i) => {
+        const words = p.split(" "), at = i && town.get(words.filter(w => w !== "kel" && w !== "kelurahan").join(" "));
+        if (at)
+            hints.push(at);
+        else if (!i || names.length < 3 && words.some(w => !TOWN.has(w) && !/^\d/.test(w)) && !/^(kec|kecamatan|kota|kabupaten|kab)\b/.test(p))
+            names.push(words);
+    });
+    const score = new Map(), door = /\d/.test(parts[0]) || plain(text.split(/[,;\n]/)[0]) !== parts[0]; // door: with a house number, so the street itself is meant
+    names.forEach((words, n) => {
+        const worth = new Map(), cover = new Map(), hits = new Map();
+        let all = 0, need = 0; // worth: how much was recognised, and how surely; cover: how much of the name that is
+        for (const w of new Set(words)) {
+            const small = TOWN.has(w) || /^\d/.test(w), best = new Map();
+            let most = 0;
+            const same = x.words.get(w)?.length || 0, cap = same > 2 ? rare(same) : 99; // a word that exists is worth no more when it stands for a rarer one
+            for (const [s, v] of meant(x, w)) {
+                const l = x.words.get(v), r = Math.min(rare(l.length), cap) * s;
+                if (r > most)
+                    most = r;
+                for (const i of l)
+                    if (r > (best.get(i)?.[0] || 0))
+                        best.set(i, [r, v, s]);
+            }
+            all += (small ? .15 : 1) * (most || 8);
+            if (!small)
+                need++;
+            best.forEach(([r, v, s], i) => { worth.set(i, (worth.get(i) || 0) + r * (small ? .1 : 1)); cover.set(i, (cover.get(i) || 0) + weight(x, v)); if (!small && s >= .75)
+                hits.set(i, (hits.get(i) || 0) + 1); });
+        }
+        worth.forEach((r, i) => {
+            let own = Math.min(1, cover.get(i) / x.own[i]);
+            if (need && hits.get(i) === need)
+                own = Math.max(own, .75); // all that was typed is in the name
+            if (r < 4 || own < .5)
+                return; // too little of the name was typed
+            const half = !n && names.length > 1 && own < .9 && hits.get(i) !== need ? .6 : 1; // of an address, only half of the building's name: the street is safer
+            const v = half * 10 * Math.min(1, r / 9) * own * own * Math.sqrt(Math.min(1, r / all)) * [1, .6, .45][n]; // the building comes before its street
+            if (v > (score.get(i) || 0))
+                score.set(i, v);
+        });
+    });
+    const run = names.length === 1 && names[0].length === 1 ? names[0][0] : ""; // "blokm", "lippomall": words written together
+    if (run.length > 4)
+        x.tight.forEach((t, i) => { if (t.startsWith(run))
+            score.set(i, Math.max(score.get(i) || 0, 12 * run.length / t.length + 6)); });
+    const city = plain(text).split(" ").reverse().find(w => Object.hasOwn(CITY, w)) || "jakarta", res = [];
+    let best = 0; // of streets with the same name, the one nearest to the middle of the city that is meant
+    score.forEach((v, i) => {
+        const e = entries[i], d = hints.length ? Math.min(...hints.map(h => metres(h, e.at))) : 0;
+        if (door && e.kind === "street")
+            v *= 1.25;
+        v *= 1 - Math.min(.3, metres(CITY[city], e.at) / 1e5);
+        v *= d < 2500 ? 1 : d < 6000 ? .7 : .3;
+        if (v > best)
+            best = v;
+        res.push([-(v - e.rank * .12), e]);
+    });
+    return top(res.filter(r => -r[0] + r[1].rank * .12 > best * .65));
+}
+const ok = (lat, lon) => isFinite(lat) && isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180 && (lat || lon) ? [lat, lon] : undefined;
+const PAIR = /^\s*\(?\s*(-?\d{1,2}\.\d+)\s*°?\s*[,;\s]\s*(-?\d{1,3}\.\d+)\s*°?\s*\)?\s*$/;
+const DMS = /(\d{1,3})\s*°\s*(\d{1,2})\s*['′’]\s*(\d{1,2}(?:\.\d+)?)\s*(?:"|″|”|'')\s*([NSEW])/gi;
+const pair = (s) => { const m = s && PAIR.exec(s.replace(/^loc:/, "")); return m ? ok(+m[1], +m[2]) : undefined; };
+// null: not a link or coordinates, so a name. {}: a link we can get nothing from.
+export function pasted(text) {
+    const c = pair(text);
+    if (c)
+        return { at: c };
+    const d = [...text.matchAll(DMS)];
+    if (d.length === 2) {
+        const v = (m) => (+m[1] + +m[2] / 60 + +m[3] / 3600) * (/[SW]/i.test(m[4]) ? -1 : 1), ns = d.find(m => /[NS]/i.test(m[4])), ew = d.find(m => /[EW]/i.test(m[4]));
+        if (ns && ew)
+            return { at: ok(v(ns), v(ew)) };
+    }
+    const link = /(?:https?:\/\/)?(?:(?:www\.|maps\.)?google\.[a-z.]{2,6}|maps\.app\.goo\.gl|goo\.gl)\/\S*/i.exec(text)?.[0] || /https?:\/\/\S+/i.exec(text)?.[0];
+    if (!link)
+        return null;
+    let u;
+    try {
+        u = new URL(/^http/i.test(link) ? link : "https://" + link);
+    }
+    catch (e) {
+        return {};
+    }
+    if (/(^|\.)goo\.gl$/i.test(u.hostname))
+        return { ask: u.href };
+    if (!/(^|\.)google\.[a-z.]{2,6}$/i.test(u.hostname))
+        return {};
+    let path = u.pathname;
+    try {
+        path = decodeURIComponent(path);
+    }
+    catch (e) { }
+    const q = u.searchParams, asked = q.get("destination") || q.get("daddr") || q.get("query") || q.get("q"), last = (r) => [...path.matchAll(r)].pop();
+    const title = /\/place\/([^/@]+)/.exec(path)?.[1].replaceAll("+", " ").trim(), name = title && !PAIR.test(title) && !/°/.test(title) ? title : asked && !pair(asked) ? asked : undefined;
+    const pin = last(/!3d(-?[\d.]+)!4d(-?[\d.]+)/g), way = last(/!1d(-?[\d.]+)!2d(-?[\d.]+)/g), eye = /@(-?[\d.]+),(-?[\d.]+)/.exec(path);
+    const at = pin && ok(+pin[1], +pin[2]) || way && ok(+way[2], +way[1]) || pair(asked) || pair(title || null) || pair(q.get("ll")) || !name && eye && ok(+eye[1], +eye[2]) || undefined;
+    return { at, name };
+}

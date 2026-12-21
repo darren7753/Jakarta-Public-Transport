@@ -8,7 +8,7 @@ import { stopKind, glyph, camGlyph } from "./icons.js";
 import { initCams, spotAt, camsAhead, secondsTo, secondsAtMost, far, soon, player, warm, stillOf } from "./cctv.js";
 import { initLine, showLine, updateLine, redrawLine, lineWidth, lineInfo, onLineClick, setFull, clock, forgetNames } from "./line.js";
 import { initWeather, routeWarning, bolted, showChips, placeWx } from "./weather.js";
-import { initTrip, trip, chosen, tripBus, tripRoutes, tripHead, tripBody, wireTrip, paintTrip, paintSteps, stepsHead, tripBox, draw as drawTrip, setOpen as setTripOpen, setEnd, wantsPoint, pickPoint, tagBus } from "./trip.js";
+import { clearTrip, initTrip, trip, chosen, tripBus, tripRoutes, tripHead, tripBody, wireTrip, paintTrip, paintSteps, stepsHead, tripBox, draw as drawTrip, setOpen as setTripOpen, setEnd, wantsPoint, pickPoint, tagBus } from "./trip.js";
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const svg = (d, s = 20) => `<svg width="${s}" height="${s}" viewBox="0 0 20 20" aria-hidden="true">${d}</svg>`;
@@ -111,6 +111,8 @@ function openBus(id) {
     pollNow(); // tells the server at once, so the first fresh report comes a second sooner
 }
 function openTrip(which, p) {
+    if (!tripOn)
+        clearTrip(); // from the menu it starts empty; back from a bus or route it is as you left it
     tripOn = true;
     stepsOn = false;
     setTripOpen(true);

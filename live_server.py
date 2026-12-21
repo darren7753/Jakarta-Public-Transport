@@ -6,6 +6,7 @@ subscriber still runs in case it returns. The addresses of both are not in the c
 a local file that is never committed. Without it everything else works, but no live buses show. The latest report per bus is kept in memory only. The page
 polls /api/live, which also carries the stop names the buses report where they differ from the timetable (renamed stops).
 For the trip planner, /api/arrivals?stops=... says which buses are on their way to those stops and when they get there.
+/api/maplink?u=... opens a shared (short) Google Maps link, to read the place from it.
 Weather from BMKG's open data: /api/weather/warnings (active warnings around Jakarta, with their areas, fetched when
 asked) and /api/weather/forecasts (every kelurahan in web/weather.json at the next few time steps, fetched in the background).
 
@@ -700,6 +701,22 @@ def forecasts():
     return body
 
 
+def map_link(url):
+    """Where a shared Google Maps link leads: the long address, which has the place in it. "" if it isn't such a link or leads
+    nowhere. Only Google's two short-link hosts are ever asked, and the long address itself is not opened."""
+    for _ in range(4):
+        m = re.fullmatch(r"https?://(maps\.app\.goo\.gl|goo\.gl)(/[\w/-]+)(?:\?[^\s#]*)?", url)
+        if not m or (m[1] == "goo.gl" and not m[2].startswith("/maps/")):
+            return url if re.match(r"https://(www\.|maps\.)?google\.[a-z.]{2,6}/", url) else ""
+        c = http.client.HTTPSConnection(m[1], timeout=8)
+        try:
+            c.request("GET", m[2], headers={"User-Agent": "curl/8"})
+            url = c.getresponse().getheader("Location") or ""
+        finally:
+            c.close()
+    return ""
+
+
 class Handler(SimpleHTTPRequestHandler):
     # Said here because on Windows Python takes these from the registry, where .js is often text/plain, and then the browser
     # refuses to run the page's modules.
@@ -754,6 +771,13 @@ class Handler(SimpleHTTPRequestHandler):
             ids = unquote(query.partition("stops=")[2].partition("&")[0]).split(",")
             want["asked"] = time.time()
             self.send_json(arrivals([s for s in ids if s][:400]))
+            return
+        if path == "/api/maplink":                                     # ?u=<a short Google Maps link>
+            try:
+                self.send_json({"to": map_link(unquote(query.partition("u=")[2].partition("&")[0]))})
+            except (OSError, http.client.HTTPException) as e:
+                print("map link:", repr(e), flush=True)
+                self.send_error(502)
             return
         if path == "/api/cctv-token":
             # Does this Molecool camera have a token right now? If so the page plays it through /api/cctv-stream (below),

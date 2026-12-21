@@ -8,7 +8,7 @@ import { stopKind, glyph, camGlyph } from "./icons.js";
 import { initCams, spotAt, camsAhead, secondsTo, secondsAtMost, far, soon, player, warm, stillOf } from "./cctv.js";
 import { initLine, showLine, updateLine, redrawLine, lineWidth, lineInfo, onLineClick, setFull, clock, forgetNames } from "./line.js";
 import { initWeather, routeWarning, bolted, showChips, placeWx } from "./weather.js";
-import { initTrip, trip, chosen, tripBus, tripRoutes, tripHead, tripBody, wireTrip, paintTrip, paintSteps, stepsHead, tripBox, draw as drawTrip, setOpen as setTripOpen, setEnd, wantsPoint, pickPoint, tagBus } from "./trip.js";
+import { clearTrip, initTrip, trip, chosen, tripBus, tripRoutes, tripHead, tripBody, wireTrip, paintTrip, paintSteps, stepsHead, tripBox, draw as drawTrip, setOpen as setTripOpen, setEnd, wantsPoint, pickPoint, tagBus } from "./trip.js";
 import type { LngLat, PaddingOptions } from "maplibre-gl";
 import type { Box, CamAhead, CamSpot, LiveAnswer, LiveBus, ModelId, Pt, Rgb, Route, RouteImages, Schedule, StopKind, Trip } from "./types.js";
 
@@ -113,6 +113,7 @@ function openBus(id: string) {
   pollNow();                                             // tells the server at once, so the first fresh report comes a second sooner
 }
 function openTrip(which?: "from" | "to", p?: { name: string; at: [number, number] }) {
+  if (!tripOn) clearTrip();                              // from the menu it starts empty; back from a bus or route it is as you left it
   tripOn = true; stepsOn = false; setTripOpen(true); go({}); if (which) setEnd(which, p!);
   if (!trip.from || !trip.to) setTimeout(() => current?.key === "trip" && !sheet.matches && current.$(`input[data-end="${wantsPoint()}"]`)?.focus({ preventScroll: true }), calm.matches ? 0 : 440);      // once the panel has slid in
 }

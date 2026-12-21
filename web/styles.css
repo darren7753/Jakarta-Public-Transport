@@ -376,17 +376,18 @@ body.img #side2 { opacity: 1; visibility: visible; transform: none; transition: 
 .ab .f { display: flex; align-items: center; gap: 13px; height: 56px; padding: 0 58px 0 17px; cursor: text; } .ab .f + .f { border-top: 1px solid var(--line); }
 .ab .f > span { flex: 1; min-width: 0; } .ab small { display: block; font-size: 11.5px; line-height: 14px; color: var(--ink2); }
 .ab input { display: block; width: 100%; height: 22px; padding: 0; border: 0; outline: 0; background: none; font-size: 15px; font-weight: 600; letter-spacing: -.018em; text-overflow: ellipsis; -webkit-appearance: none; appearance: none; }
-.ab input::placeholder { color: var(--ink2); opacity: 1; font-weight: 400; } .ab input::-webkit-search-cancel-button { cursor: pointer; }
+.ab input::placeholder { color: var(--ink2); opacity: 1; font-weight: 400; } .ab input::-webkit-search-cancel-button { cursor: pointer; margin-left: 8px; }
 .ab .f:focus-within { box-shadow: inset 0 0 0 2px var(--accent); border-radius: 16px 16px 4px 4px; } .ab .f + .f:focus-within { border-radius: 4px 4px 16px 16px; }
-.ab .swap { position: absolute; right: 13px; top: 40px; }
+.ab .swap { position: absolute; z-index: 1; right: 13px; top: 40px; background: linear-gradient(var(--fill), var(--fill)), var(--card); box-shadow: 0 0 0 3px var(--card); }      /* solid, so the blue frame of a box doesn't run through it */
 .pt { width: 13px; height: 13px; flex: none; border-radius: 50%; border: 4px solid var(--ink); background: var(--card); } .pt.b { background: var(--accent); border: 0; box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 25%, transparent); }
 .sug { background: var(--card); border-radius: 16px; overflow: hidden; } .sug:empty { display: none; } .view.typing .ways { display: none; }
-.sug .row { min-height: 50px; padding: 7px 16px; } .sug .row.on { background: var(--press); } .sug .main b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .sug .mine b { color: var(--link); }
+.sug .clear { justify-content: center; min-height: 42px; font-size: 14px; color: var(--link); } .sug .hint { padding: 11px 16px 5px; font-size: 13px; color: var(--ink2); } .sug .row { min-height: 50px; padding: 7px 16px; } .sug .row.on { background: var(--press); } .sug .main b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .sug .mine b { color: var(--link); }
 .opt { position: relative; display: block; width: 100%; padding: 12px 16px 13px; text-align: left; transition: background .18s; } .opt + .opt { border-top: 1px solid var(--line); } .opt:hover { background: var(--press); }
 .opt.on { background: color-mix(in srgb, var(--accent) 9%, transparent); } .opt.on::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 4px; background: var(--accent); } .opt:focus-visible { outline-offset: -3px; border-radius: 14px; }
 .opt .t { display: flex; align-items: baseline; justify-content: space-between; } .opt .t b { font-size: 20px; line-height: 1.25; font-weight: 600; letter-spacing: -.025em; }
 .opt small { font-size: 12.5px; color: var(--ink2); font-variant-numeric: tabular-nums; } .opt .nwt b { color: var(--ink); font-weight: 600; }
 .tbar { display: flex; gap: 2px; height: 26px; margin: 8px 0; font-size: 12px; font-weight: 600; } .tbar i { display: flex; align-items: center; justify-content: center; min-width: 3px; border-radius: 7px; font-style: normal; white-space: nowrap; overflow: hidden; }
+.tbar i, .steps > li { transition: opacity .16s; } .tbar.lit i:not(.hot) { opacity: .22; } .steps.lit > li:not(.hot) { opacity: .28; }
 .tbar .w, .key .w { background: color-mix(in srgb, var(--ink) 11%, transparent); color: var(--ink2); }
 .tbar .q, .key .q { background: repeating-linear-gradient(45deg, var(--quiet) 0 2px, transparent 2px 5px); opacity: .7; }
 .key { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 12px 4px 0; font-size: 12px; color: var(--ink2); } .key span { display: flex; align-items: center; gap: 6px; } .key i { width: 18px; height: 12px; border-radius: 4px; } .key .r { background: #d22630; }
@@ -402,11 +403,13 @@ body.img #side2 { opacity: 1; visibility: visible; transform: none; transition: 
 .steps b { font-size: 15px; line-height: 22px; font-weight: 600; letter-spacing: -.018em; } .steps small { display: block; font-size: 12.5px; line-height: 1.35; color: var(--ink2); }
 .steps p { display: flex; align-items: center; gap: 7px; margin: 0; line-height: 22px; } .steps p > span { min-width: 0; overflow-wrap: anywhere; } .steps p small { display: inline; }
 /* the line beside the steps: dotted on foot, thin while you wait, the route's colour on the bus */
-.steps li:not(:last-child)::before { content: ""; position: absolute; left: 67px; top: 11px; bottom: -11px; } .steps .w::before { width: 0; margin-left: -2.500px; border-left: 5px dotted var(--quiet); } .steps .wt::before { width: 2px; margin-left: -1px; background: var(--line); }
+.steps li:not(:last-child)::before { content: ""; position: absolute; left: 67px; top: 11px; bottom: -11px; } .steps li.w:not(:last-child)::before { top: 23px; bottom: 1px; width: 0; margin-left: -2.500px; border-left: 5px dotted var(--quiet); } .steps .wt::before { width: 2px; margin-left: -1px; background: var(--line); }
+/* it ends at the next circle's edge, not under it: a faded circle would let it through */
+.steps li:not(.w):has(+ li:not(.gap))::before { bottom: -3.5px; }
 .steps .rd::before { width: 6px; margin-left: -3px; background: var(--c); }
 .steps .n { position: relative; z-index: 1; } .steps .n.a, .steps .n.b, .steps .n.s { width: 16px; height: 16px; margin: 3px; border-radius: 50%; background: var(--card); } .steps .n.s { border: 3px solid var(--ink); } .steps .n.a { border: 5px solid var(--ink); }
 .steps .n.b { background: var(--accent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 25%, transparent); }
-.steps .gap { padding: 5px 0 13px; } .steps .gap p, .steps summary { color: var(--ink2); }
+.steps .gap { padding: 5px 0 13px; } .steps .wk { padding: 10px 0 13px; } .steps .wk, .steps summary { color: var(--ink2); }
 .steps .wait { padding: 7px 11px 8px; border-radius: 11px; background: var(--fill); } .steps .wait b { font-size: 14px; margin-right: 3px; }
 .see { padding: 0; } .wait .see { color: var(--link); font-size: inherit; } .see:hover .badge { filter: brightness(1.08); }
 .steps summary { display: inline-flex; align-items: center; gap: 5px; line-height: 22px; cursor: pointer; list-style: none; border-radius: 6px; } .steps summary::-webkit-details-marker { display: none; } .steps summary svg { transition: transform .3s var(--spring); } .steps details[open] svg { transform: rotate(90deg); }

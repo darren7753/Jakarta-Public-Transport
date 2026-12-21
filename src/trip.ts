@@ -4,8 +4,10 @@ import { map, inset, mapColour, showTrip } from "./map.js";
 import { fleet, isLive, screenOf, viewNow } from "./buses.js";
 import { ORIGIN, geo, pointAt } from "./road.js";
 import { ask, fareOf, initPlan, placeStops, retime, rideStops, search, stationOf, stopId, stopsNear, stopsOf, walkLine } from "./plan.js";
+import { find, loose, pasted, plain } from "./find.js";
 import { metres, readWalk } from "./walk.js";
 import type { Arrivals, Asked, Option, RideLeg, WalkLeg } from "./plan.js";
+import type { Entry } from "./find.js";
 import type { Spot } from "./walk.js";
 import type { ArrivalsAnswer, Box, PlacesJson, Pt, Route, Schedule } from "./types.js";
 
@@ -17,7 +19,6 @@ interface Host {                                         // what app.ts lends us
   changed: (what: "picked" | "options" | "times") => void;      // redraw; "picked": another way was chosen, so frame it too
   warning: (r: Route) => string;                         // a weather warning on this route, as text
 }
-interface Entry { name: string; low: string; kind: string; at: Spot; rank: number }
 
 let D: Schedule, H: Host, asked: Asked | null = null, live: Arrivals = { ts: 0, full: false, at: new Map(), on: new Set() };
 let ready: Promise<void> | null = null, loaded = false, failed = "", entries: Entry[] = [], areas: { name: string; at: Spot }[] = [];
@@ -53,20 +54,12 @@ export function loadTrip() {
 }
 
 // ============================== finding a place by name ==============================
-const SHORT: Record<string, string> = { jl: "jalan", jln: "jalan", st: "stasiun", rs: "rumah sakit", rsu: "rumah sakit umum", gd: "gedung", univ: "universitas", kb: "kebon", ps: "pasar", psr: "pasar", sta: "stasiun" };
-const plain = (s: string) => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim().split(" ").map(w => SHORT[w] || w).join(" ");
 const areaOf = (p: Spot) => { let best = "", d = 4000; for (const a of areas) { const m = metres(p, a.at); if (m < d) { d = m; best = a.name; } } return best; };
-function find(text: string): Entry[] {
-  const q = plain(text); if (q.length < 2) return [];
-  const words = q.split(" "), res: [number, Entry][] = [];
-  for (const e of entries) {
-    if (!e.low.includes(words[0])) continue;
-    const pad = " " + e.low; if (!words.every(w => pad.includes(" " + w))) continue;      // every word typed starts a word of the name
-    res.push([(e.low === q ? 0 : e.low.startsWith(q) ? 4 : pad.includes(" " + q) ? 7 : 12) + e.rank * .8 + e.low.length * .06, e]);
-  }
-  res.sort((a, b) => a[0] - b[0]);
-  const out: Entry[] = []; for (const [, e] of res) { if (out.some(x => x.low === e.low && metres(x.at, e.at) < 400)) continue; out.push(e); if (out.length === 8) break; }
-  return out;
+// A shared Google Maps link is short and says nothing itself: the server asks Google where it goes, once per link
+const links = new Map<string, string>();
+async function follow(link: string) {
+  if (!links.has(link)) { const j = await fetch("/api/maplink?u=" + encodeURIComponent(link)).then(r => { if (r.status === 404) return { old: true }; if (!r.ok) throw new Error(String(r.status)); return r.json(); }); if (j.old) throw new Error("old"); links.set(link, j.to || ""); }
+  return links.get(link)!;
 }
 // What to call a point clicked on the map
 function nameAt(p: Spot) {
@@ -83,6 +76,7 @@ export function setEnd(which: End, p: Place | null) {
   trip.editing = !trip.from ? "from" : !trip.to ? "to" : null;
   H.changed("options"); draw(); compute();
 }
+export function clearTrip() { trip.from = trip.to = null; trip.options = []; trip.key = null; trip.note = ""; trip.editing = null; trip.busy = false; asked = null; run++; }
 export const wantsPoint = (): End | null => trip.editing || (!trip.from ? "from" : !trip.to ? "to" : null);
 export async function pickPoint(p: Spot, name?: string) {      // a click on the map
   const which = wantsPoint(); if (!which) return;
@@ -163,20 +157,33 @@ const count = (k: number, w: string) => `${k} ${w}${k === 1 ? "" : "s"}`;
 // ============================== the left panel ==============================
 export const tripHead = () => `<h1></h1>`;
 export const tripBody = () => `<div class="ab">${(["from", "to"] as End[]).map(w => `<label class="f"><i class="pt ${w === "from" ? "a" : "b"}"></i><span><small>${w === "from" ? "From" : "To"}</small>
-  <input type="search" data-end="${w}" autocomplete="off" spellcheck="false" placeholder="Place, stop, or click the map" aria-label="${w === "from" ? "From" : "To"}" role="combobox" aria-expanded="false" aria-controls="tripsug"></span></label>`).join("")}
+  <input type="search" data-end="${w}" autocomplete="off" spellcheck="false" placeholder="Place, address or map link" aria-label="${w === "from" ? "From" : "To"}" role="combobox" aria-expanded="false" aria-controls="tripsug"></span></label>`).join("")}
   <button class="round swap" type="button" data-act="swap" aria-label="Swap from and to" title="Swap from and to">${H.svg('<path d="M6.500 4v12M3.500 13l3 3 3-3M13.500 16V4M10.500 7l3-3 3 3"/>', 18)}</button></div><div class="sug" id="tripsug" role="listbox"></div><div class="ways"></div>`;
 
 export function wireTrip(el: HTMLElement) {
   const inputs = [...el.querySelectorAll<HTMLInputElement>("input[data-end]")], sug = el.querySelector<HTMLElement>(".sug")!; let list: Place[] = [], sel = -1;
   const paint = (i: HTMLInputElement) => {
     const which = i.dataset.end as End, text = i.value.trim(), typed = text && text !== trip[which]?.name;
-    const rows: { icon: string; name: string; sub: string; p: Place }[] = [];
-    if (typed) find(text).forEach(e => { const a = areaOf(e.at); rows.push({ icon: "", name: e.name, sub: KIND[e.kind] + (a && plain(a) !== e.low ? " · " + a : ""), p: { name: e.name, at: e.at } }); });
-    else recent.filter(p => p.name !== trip[which === "from" ? "to" : "from"]?.name).forEach(p => rows.push({ icon: "", name: p.name, sub: "Recent", p }));
+    const rows: { name: string; sub: string; p: Place }[] = [], put = (e: Entry) => { const a = areaOf(e.at); rows.push({ name: e.name, sub: KIND[e.kind] + (a && plain(a) !== e.low ? " · " + a : ""), p: { name: e.name, at: e.at } }); };
+    let say = "", hint = "", bad = false, x = typed ? pasted(text) : null; const link = !!x && /[a-z]\.[a-z]/i.test(text);
+    if (x?.ask) {                                        // a short link: ask, then look again
+      const to = links.get(x.ask);
+      if (to != null) x = to ? pasted(to) : {}; else { say = "Opening the link…"; follow(x.ask).catch(e => { say = e.message === "old" ? "Links need the newest version. Close the map's Terminal window, start it again and reload this page." : "The link couldn't be opened. Check your internet, then paste it again."; bad = true; }).then(() => { if (field !== i || i.value.trim() !== text) return; if (bad) { H.put(sug, `<div class="empty">${say}</div>`); } else paint(i); }); }
+    }
+    if (say || typed && !loaded) {}
+    else if (x) {
+      if (x.at) { const a = areaOf(x.at), name = x.name || nameAt(x.at); rows.push({ name, sub: (link ? "From your link" : "From your coordinates") + (a && a !== name ? " · " + a : ""), p: { name, at: x.at } }); }
+      else if (x.name && (loose(entries, areas, x.name).forEach(put), rows.length)) hint = "This link only has a name. The closest places we know:";
+      else say = "This link doesn't say where the place is. In Google Maps, right-click the spot (on a phone, hold it), copy the coordinates and paste them here.";
+    } else if (typed) {
+      find(entries, text).forEach(put);
+      if (!rows.length) { const l = loose(entries, areas, text); l.forEach(put); if (l.length) hint = l[0].kind === "street" && /\d/.test(text) ? "No house numbers here, so this is the middle of the street:" : "No exact match. The closest:"; }
+    } else recent.filter(p => p.name !== trip[which === "from" ? "to" : "from"]?.name).forEach(p => rows.push({ name: p.name, sub: "Recent", p }));
     list = rows.map(r => r.p); sel = typed && rows.length ? 0 : -1;
-    H.put(sug, (typed ? "" : `<button class="row mine" type="button" data-mine="${which}"><span class="main"><b>${MINE}</b><small>Stays in your browser</small></span></button>`) +
+    H.put(sug, (typed ? "" : `<button class="row mine" type="button" data-mine="${which}"><span class="main"><b>${MINE}</b><small>Stays in your browser</small></span></button>`) + (hint ? `<div class="hint">${hint}</div>` : "") +
       rows.map((r, k) => `<button class="row" type="button" role="option" data-k="${k}"><span class="main"><b>${H.esc(r.name)}</b><small>${H.esc(r.sub)}</small></span></button>`).join("") +
-      (typed && !rows.length ? `<div class="empty">${!loaded ? "Loading the places…" : text.length < 2 ? "Keep typing." : `Nothing called “${H.esc(text)}”. Try another name, or click the place on the map.`}</div>` : ""));
+      (!typed && rows.length ? `<button class="row clear" type="button" data-clear="1">Clear recent places</button>` : "") +
+      (typed && !rows.length ? `<div class="empty">${say || (!loaded ? "Loading the places…" : text.length < 2 ? "Keep typing." : `Nothing called “${H.esc(text)}”. Try another name, click it on the map, or paste its Google Maps link or coordinates here.`)}</div>` : ""));
     mark();
     if (typed && !loaded) loadTrip().then(() => document.activeElement === i && paint(i));
   };
@@ -195,7 +202,7 @@ export function wireTrip(el: HTMLElement) {
     };
   });
   sug.onpointerdown = e => e.preventDefault();           // keep the cursor in the box until the click is done
-  sug.onclick = e => { const b = (e.target as Element).closest<HTMLElement>("button"); if (!b) return; if (b.dataset.mine) { const w = b.dataset.mine as End; field?.blur(); locate(w); } else take(list[+b.dataset.k!]); };
+  sug.onclick = e => { const b = (e.target as Element).closest<HTMLElement>("button"); if (!b) return; if (b.dataset.clear) { recent = []; try { localStorage.removeItem("tj.places"); } catch (err) {} if (field) paint(field); } else if (b.dataset.mine) { const w = b.dataset.mine as End; field?.blur(); locate(w); } else take(list[+b.dataset.k!]); };
   el.addEventListener("click", e => {
     const t = e.target as Element, w = t.closest<HTMLElement>("[data-way]");
     if (w) choose(w.dataset.way!);
@@ -205,9 +212,9 @@ export function wireTrip(el: HTMLElement) {
 }
 
 function bar(o: Option, scale: number) {                 // longer = more minutes: gray walking, striped waiting, the route's colour for its bus
-  const part = (cls: string, s: number, txt: string, css = "") => s < 20 ? "" : `<i class="${cls}" style="width:${(s / scale * 100).toFixed(2)}%;${css}">${txt}</i>`;
-  return `<span class="tbar">` + o.legs.map(l => l.kind === "walk" ? part("w", l.secs, l.secs / scale > .1 ? walkIcon(16) + mins(l.secs) : "")
-    : part("q", l.start - l.ready, "") + part("r", l.end - l.start, (l.end - l.start) / scale > .02 * l.route.short.length + .03 ? H.esc(l.route.short) : "", `background:${l.route.color};color:${l.route.text}`)).join("") + "</span>";
+  const part = (i: number, cls: string, s: number, txt: string, css = "") => s < 20 ? "" : `<i class="${cls}" data-step="${i}${cls}" style="width:${(s / scale * 100).toFixed(2)}%;${css}">${txt}</i>`;
+  return `<span class="tbar">` + o.legs.map((l, i) => l.kind === "walk" ? part(i, "w", l.secs, l.secs / scale > .1 ? walkIcon(16) + mins(l.secs) : "")
+    : part(i, "q", l.start - l.ready, "") + part(i, "r", l.end - l.start, (l.end - l.start) / scale > .02 * l.route.short.length + .03 ? H.esc(l.route.short) : "", `background:${l.route.color};color:${l.route.text}`)).join("") + "</span>";
 }
 const firstWait = (o: Option) => { const l = ridesOf(o)[0]; if (!l) return `<small class="nwt">${far(o.m)} on foot</small>`; const m = Math.round((l.start - now()) / 60);
   return `<small class="nwt">${H.esc(l.route.short)} ${l.live ? `arrives ${m < 1 ? "<b>now</b>" : `in ${m > 12 ? "about " : ""}<b>${m} min</b>`} ${LIVE}` : `in about ${Math.max(1, m)} min ${EST}`}</small>`; };
@@ -219,33 +226,56 @@ export function paintTrip(el: HTMLElement) {
     ? `<h2>Leaving now</h2><div class="group">${os.map(o => `<button class="opt${o.key === trip.key ? " on" : ""}" type="button" data-way="${H.esc(o.key)}" aria-pressed="${o.key === trip.key}"><span class="t"><b>${total(o.end - o.start)}</b><small>${clock(o.start)} – ${clock(o.end)}</small></span>${bar(o, scale)}${firstWait(o)}</button>`).join("")}</div>
       <div class="key"><span><i class="w"></i>Walk</span>${ways ? `<span><i class="q"></i>Wait</span><span><i class="r"></i>Bus, in its route's colour</span>` : ""}</div>
       <p class="note">${tripFilling() && ways ? "Still finding buses across the city, so more waits may turn live soon.<br>" : ""}Live waits come from buses on the road. Estimated ones come from the timetable, and so can be off by some minutes.</p>`
-    : !both ? `<p class="note">Type a place or a stop, or click it on the map. Your trip is worked out on this computer.</p>` : ""));
+    : !both ? `<p class="note">Type a place or an address, paste a Google Maps link, or click the map. Your trip is worked out on this computer.</p>` : ""));
+  light();
   if (held && !document.activeElement?.closest("[data-way]")) [...el.querySelectorAll<HTMLElement>("[data-way]")].find(b => b.dataset.way === held)?.focus({ preventScroll: true });      // the keyboard stays where it was
 }
 
+// ============================== the bar and the steps point at each other ==============================
+// The mouse on a piece of the chosen way's bar lights up its step, and the other way round: everything else fades. data-step: leg number + w(alk), q (wait) or r(ide)
+let lit: string | null = null;
+function light() {
+  const bar = document.querySelector(".opt.on .tbar"), list = document.querySelector("#steps .steps"), all = [bar, list].map(x => x ? [...x.querySelectorAll<HTMLElement>("[data-step]")] : []);
+  const on = lit != null && all.every(l => l.some(e => e.dataset.step === lit));
+  [bar, list].forEach((x, k) => { x?.classList.toggle("lit", on); all[k].forEach(e => e.classList.toggle("hot", on && e.dataset.step === lit)); });
+  return on ? all[1].filter(e => e.dataset.step === lit) : [];
+}
+function pointAtStep(e: PointerEvent) {
+  let to: string | null = null; const t = e.type === "pointermove" && e.pointerType === "mouse" ? e.target as Element : null, bar = t?.closest?.(".opt.on .tbar");
+  if (bar) {                                             // the nearest piece: some are only a few pixels wide
+    let d = 12; for (const i of bar.querySelectorAll<HTMLElement>("[data-step]")) { const b = i.getBoundingClientRect(), x = Math.max(b.left - e.clientX, e.clientX - b.right, 0); if (x < d) { d = x; to = i.dataset.step!; } }
+  } else to = t?.closest?.<HTMLElement>("#steps .steps > [data-step]")?.dataset.step || null;
+  if (to === lit) return;
+  lit = to; const rows = light(), box = rows[0]?.closest(".scroll"); if (!bar || !box) return;
+  const v = box.getBoundingClientRect(), a = rows[0].getBoundingClientRect(), z = rows.at(-1)!.getBoundingClientRect();      // bring the step into view
+  if (a.top < v.top + 24) box.scrollBy({ top: a.top - v.top - 40, behavior: "smooth" }); else if (z.bottom > v.bottom - 24) box.scrollBy({ top: z.bottom - v.bottom + 40, behavior: "smooth" });
+}
+document.addEventListener("pointermove", pointAtStep, { passive: true }); document.documentElement.addEventListener("pointerleave", pointAtStep);
+
 // ============================== the steps ==============================
-const row = (cls: string, time: string, node: string, body: string, c = "") => `<li class="${cls}"${c ? ` style="--c:${c}"` : ""}><time>${time}</time><i class="n ${node}"></i><div>${body}</div></li>`;
+const row = (step: string, cls: string, time: string, node: string, body: string, c = "") => `<li class="${cls}"${step ? ` data-step="${step}"` : ""}${c ? ` style="--c:${c}"` : ""}><time>${time}</time><i class="n ${node}"></i><div>${body}</div></li>`;
 export const stepsHead = (o: Option) => `<b>${total(o.end - o.start)}.</b> Arrive at ${clock(o.end)}.`;
 export function stepsHtml(o: Option): string {
   const L = o.legs, out: string[] = [], rides = ridesOf(o);
   L.forEach((l, i) => {
     const prev = L[i - 1], next = L[i + 1];
     if (l.kind === "walk") {
-      if (l.from < 0) out.push(row("w", clock(l.start), "a", `<b>${H.esc(trip.from!.name)}</b>`));
+      if (l.from < 0) out.push(row(i + "w", "w", clock(l.start), "a", `<b>${H.esc(trip.from!.name)}</b>`));
       const inside = l.from >= 0 && l.to >= 0 && stationOf(l.from) === stationOf(l.to);
-      out.push(row("w gap", "", "", `<p>${walkIcon()}${inside ? "Change platform" : "Walk"} ${mins(l.secs)} min ${inside ? "" : `<small>${far(l.m)}</small>`}</p>`));
-      if (l.to < 0) out.push(row("", clock(l.end), "b", `<b>${H.esc(trip.to!.name)}</b>`));
+      const at = out.pop()!.slice(0, -"</div></li>".length);      // in the row of the place it starts from, so its dotted line is one piece with even dots
+      out.push(at + `<p class="wk">${walkIcon()}${inside ? "Change platform" : "Walk"} ${mins(l.secs)} min ${inside ? "" : `<small>${far(l.m)}</small>`}</p></div></li>`);
+      if (l.to < 0) out.push(row("", "", clock(l.end), "b", `<b>${H.esc(trip.to!.name)}</b>`));
       return;
     }
     const w = l.start - l.ready, c = l.route.color, same = prev?.kind === "ride";
-    if (!same) out.push(row("wt", clock(l.ready), "s", `<b>${H.esc(nameOf(l.from))}</b>`));
+    if (!same) out.push(row(i + "q", "wt", clock(l.ready), "s", `<b>${H.esc(nameOf(l.from))}</b>`));
     const bus = l.bus && fleet.get(l.bus);
-    out.push(row("wt gap", "", "", `<div class="wait"><b>Wait ${l.live ? "" : "about "}${w < 45 ? "under 1" : Math.round(w / 60)} min</b> ${l.live ? LIVE : EST}<small>${l.live ? (bus ? `<button type="button" class="see" data-bus="${H.esc(l.bus)}">Bus ${H.esc(l.bus)}</button> is on its way` : `Bus ${H.esc(l.bus)} is on its way`)
+    out.push(row(i + "q", "wt gap", "", "", `<div class="wait"><b>Wait ${l.live ? "" : "about "}${w < 45 ? "under 1" : Math.round(w / 60)} min</b> ${l.live ? LIVE : EST}<small>${l.live ? (bus ? `<button type="button" class="see" data-bus="${H.esc(l.bus)}">Bus ${H.esc(l.bus)}</button> is on its way` : `Bus ${H.esc(l.bus)} is on its way`)
       : `From the timetable: every ${Math.max(1, Math.round(l.every / 60))} min`}</small></div>`));
-    out.push(row("rd", clock(l.start), "s", `<p><button type="button" class="see" data-route="${H.esc(l.route.id)}" title="See this route">${H.badge(l.route)}</button><span>to ${H.esc(l.trip.head)}</span></p>${l.also.length ? `<small>or ${l.also.slice(0, 5).map(r => H.esc(r.short)).join(", ")}, whichever comes first</small>` : ""}${fareOf(l.route) ? `<small>Its own fare: Rp ${fareOf(l.route).toLocaleString("id-ID")}</small>` : ""}`, c));
+    out.push(row(i + "r", "rd", clock(l.start), "s", `<p><button type="button" class="see" data-route="${H.esc(l.route.id)}" title="See this route">${H.badge(l.route)}</button><span>to ${H.esc(l.trip.head)}</span></p>${l.also.length ? `<small>or ${l.also.slice(0, 5).map(r => H.esc(r.short)).join(", ")}, whichever comes first</small>` : ""}${fareOf(l.route) ? `<small>Its own fare: Rp ${fareOf(l.route).toLocaleString("id-ID")}</small>` : ""}`, c));
     const st = rideStops(l), k = st.length - 1;
-    out.push(row("rd gap", "", "", `<details data-leg="${i}"><summary>${total(l.end - l.start)} · ${count(k, "stop")} ${H.icon.chev}</summary><ol>${st.slice(1, -1).map(s => `<li>${H.esc(D.stops[s]?.[0] || s)}</li>`).join("")}</ol></details>`, c));
-    out.push(row(next?.kind === "walk" ? "w" : "wt", clock(l.end), "s", `<b>${H.esc(nameOf(l.to))}</b><small>Get off here${next?.kind === "ride" ? " and wait for the next bus" : ""}</small>`));
+    out.push(row(i + "r", "rd gap", "", "", `<details data-leg="${i}"><summary>${total(l.end - l.start)} · ${count(k, "stop")} ${H.icon.chev}</summary><ol>${st.slice(1, -1).map(s => `<li>${H.esc(D.stops[s]?.[0] || s)}</li>`).join("")}</ol></details>`, c));
+    out.push(row(next ? i + 1 + (next.kind === "walk" ? "w" : "q") : "", next?.kind === "walk" ? "w" : "wt", clock(l.end), "s", `<b>${H.esc(nameOf(l.to))}</b><small>Get off here${next?.kind === "ride" ? " and wait for the next bus" : ""}</small>`));
   });
   const warn = [...new Set(rides.map(l => H.warning(l.route)).filter(Boolean))];
   return warn.map(x => `<div class="warn">${x}</div>`).join("") + `<div class="tot"><span><b>${mins(o.walk)}</b>min walk</span>${rides.length ? `<span><b>${Math.round(o.wait / 60)}</b>min wait</span><span><b>${mins(o.ride)}</b>min on the bus</span>` : `<span><b>${far(o.m)}</b>on foot</span>`}</div><div class="group box"><ol class="steps">${out.join("")}</ol></div>`;
@@ -254,7 +284,7 @@ let memo = "";
 export function paintSteps(el: Element) {                // keeps an opened list of stops open while the times change
   const o = chosen(); if (!o) return; const html = stepsHtml(o); if (html === memo && el.childElementCount) return;
   const openLegs = [...el.querySelectorAll<HTMLElement>("details[open]")].map(d => d.dataset.leg); memo = html;
-  el.innerHTML = html; openLegs.forEach(i => el.querySelector(`details[data-leg="${i}"]`)?.setAttribute("open", ""));
+  el.innerHTML = html; openLegs.forEach(i => el.querySelector(`details[data-leg="${i}"]`)?.setAttribute("open", "")); light();
 }
 
 // ============================== on the map ==============================
@@ -304,7 +334,7 @@ function place(settle = true) {
     const w = t.el.offsetWidth, h = t.el.offsetHeight, { x, y } = at[i], g = t.gapPx, spots = [[x + g, y - h / 2], [x - g - w, y - h / 2], [x - w / 2, y + g], [x - w / 2, y - g - h]];
     if (settle) {
       const cost = (q: number[]) => { const r = [q[0] - 3, q[1] - 3, q[0] + w + 3, q[1] + h + 3]; let c = 0; taken.forEach((b, k) => { if (k !== i && r[0] < b[2] && r[2] > b[0] && r[1] < b[3] && r[3] > b[1]) c += k < at.length ? 1 : 3; });
-        return c + (r[0] < inset.left + 4 || r[2] > innerWidth - inset.right - 64 ? 2 : 0) + (r[1] < 4 || r[3] > innerHeight - inset.bottom - 4 ? 2 : 0); };
+        return c + (r[0] < inset.left || r[2] > innerWidth - inset.right ? 4 : 0) + (r[0] < inset.left + 4 || r[2] > innerWidth - inset.right - 64 ? 2 : 0) + (r[1] < 4 || r[3] > innerHeight - inset.bottom - 4 ? 2 : 0); };
       let best = 0, low = Infinity; spots.forEach((q, k) => { const c = cost(q) + k * .1; if (c < low) { low = c; best = k; } }); sides[i] = best;
       t.el.classList.toggle("off", low >= 2 && !t.el.classList.contains("end"));      // no free side: a name less is better than one under another or under a button
       if (low < 2 || t.el.classList.contains("end")) { const q = spots[best]; taken.push([q[0], q[1], q[0] + w, q[1] + h]); }
