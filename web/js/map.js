@@ -67,7 +67,6 @@ function mapColour(hex, dark) {
 let dark = false, tilted = false; // tilted: the 3D view is on
 try {
     dark = localStorage.getItem("tj.theme") === "dark";
-    tilted = localStorage.getItem("tj.view") === "3d";
 }
 catch (e) { }
 const TILT = 58, TOWER = ["interpolate", ["linear"], ["zoom"], 15.5, .88, 18, .6]; // 3D view: degrees of tilt, and how solid buildings are (less so up close)
@@ -316,10 +315,6 @@ function setTilt(v, b) {
     aim.bearing = 0;
     gestures();
     clearTimeout(hideTowers);
-    try {
-        localStorage.setItem("tj.view", v ? "3d" : "2d");
-    }
-    catch (e) { }
     styleReady.then(() => {
         if (v)
             map.setLayoutProperty("towers", "visibility", "visible");

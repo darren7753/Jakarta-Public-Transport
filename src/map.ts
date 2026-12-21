@@ -73,7 +73,7 @@ function mapColour(hex: string, dark: boolean) {
 
 // ============================== create the map ==============================
 let dark = false, tilted = false;                        // tilted: the 3D view is on
-try { dark = localStorage.getItem("tj.theme") === "dark"; tilted = localStorage.getItem("tj.view") === "3d"; } catch (e) {}
+try { dark = localStorage.getItem("tj.theme") === "dark"; } catch (e) {}
 const TILT = 58, TOWER: ExpressionSpecification = ["interpolate", ["linear"], ["zoom"], 15.5, .88, 18, .6];      // 3D view: degrees of tilt, and how solid buildings are (less so up close)
 const EMPTY: GeoJSON.FeatureCollection = { type: "FeatureCollection", features: [] };
 const lineColour = (): ExpressionSpecification => ["get", dark ? "cd" : "cl"];
@@ -287,7 +287,6 @@ gestures();
 let hideTowers = 0;
 function setTilt(v: boolean, b?: Bounds | null) {                                  // b: bounds to frame while tilting, or nothing to stay put
   tilted = v; aim.pitch = TILT; aim.bearing = 0; gestures(); clearTimeout(hideTowers);
-  try { localStorage.setItem("tj.view", v ? "3d" : "2d"); } catch (e) {}
   styleReady.then(() => {
     if (v) map.setLayoutProperty("towers", "visibility", "visible"); else hideTowers = setTimeout(() => map.setLayoutProperty("towers", "visibility", "none"), 900);
     map.setPaintProperty("towers", "fill-extrusion-opacity", v ? TOWER : 0);
