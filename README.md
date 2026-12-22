@@ -134,7 +134,7 @@ flowchart LR
     end
 
     subgraph files["Static files"]
-        F1[("data.json<br/>241 routes · 694 trips")]
+        F1[("data.json, shapes.json<br/>241 routes · 694 trips")]
         F2[("cctv.json<br/>356 camera spots")]
         F3[("weather.json<br/>~600 places")]
         F4[("walk.bin, plan.json, places.json<br/>paths, walks between stops,<br/>~77,000 names")]
@@ -208,6 +208,7 @@ sequenceDiagram
 
 A few things I learned while building it:
 
+- **A light first load.** The page's files are sent compressed, and the roads (`shapes.json`, most of the schedule data) load after the map, the list and the first buses. That cut a first visit from 9.6 MB to 4.1 MB, and on a 10 Mbps line the panel shows after 3 seconds instead of 8.
 - **Incremental polling.** `/api/live?since=<time>` returns only the buses that reported since the last poll, so each answer stays small even with 3,800 buses.
 - **The GPS heading can't be trusted.** 18% of buses reported a heading more than 20° off their road, some pointing backwards. So every bus is snapped onto its trip's GTFS shape, glides *along the road* between reports, and points from the road under its back to the road under its front. Drawn direction now matches real movement within 5° for 95% of samples.
 - **Messy shapes.** Some GTFS shapes fold back over themselves, and some buses drive their listed trip the other way round. Both are detected and handled.
@@ -221,7 +222,7 @@ A few things I learned while building it:
 | Script | Input | What it does | Output |
 |---|---|---|---|
 | `build_route_colours.py` | transjakarta.co.id/rute | Reads the colour Transjakarta gives each route on its own route page. The GTFS colours are partly wrong (corridor 7 brown instead of pink, Mikrotrans dark blue instead of cyan) | `route_colours.json` |
-| `build_web_data.py` | Transjakarta GTFS, `route_colours.json` | Joins routes, trips, stops, shapes and frequencies; thins shapes to ~12 m spacing; colours each route as on Transjakarta's site (GTFS colour if it isn't there) | `web/data.json` |
+| `build_web_data.py` | Transjakarta GTFS, `route_colours.json` | Joins routes, trips, stops, shapes and frequencies; thins shapes to ~12 m spacing; colours each route as on Transjakarta's site (GTFS colour if it isn't there) | `web/data.json`, `web/shapes.json` |
 | `build_cctv.py` | Camera lists, OpenStreetMap, `cctv_review.json` | Keeps outdoor cameras within 30 m of a route **and** on the route's own street, groups views into spots, attaches the city's direct streams | `web/cctv.json` |
 | `build_weather.py` | Region codes, BMKG | Finds every kelurahan in a kecamatan near a stop, in Jakarta and the 8 cities around it, with BMKG's position for each | `web/weather.json` |
 | `build_trip.py` | OpenStreetMap (all of Java, from Geofabrik), GTFS | Turns every walkable street and path near a stop into a small graph (3 MB), finds where each stop meets it and which stops are close enough to change between, and lists ~77,000 names to search for | `web/walk.bin`, `web/plan.json`, `web/places.json` |
@@ -319,7 +320,7 @@ Start Windows.bat     the same on Windows
 live_server.py        TiJe API poller (MQTT as a backup), BMKG worker, Molecool camera tokens and HTTP API (Python standard library + paho-mqtt)
 molecool_login.py     Molecool QR sign-in, so camera streams play direct, and the background job that keeps it signed in (Mac)
 build_route_colours.py  transjakarta.co.id/rute → route_colours.json
-build_web_data.py     GTFS + route colours → web/data.json
+build_web_data.py     GTFS + route colours → web/data.json, web/shapes.json
 build_cctv.py         camera lists + OpenStreetMap + cctv_review.json → web/cctv.json
 cctv_review.json      what each camera really shows, found by looking at its picture
 build_weather.py      region codes + BMKG → web/weather.json

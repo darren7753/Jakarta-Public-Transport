@@ -165,11 +165,19 @@ const fc = (features: GeoJSON.Feature[]): GeoJSON.FeatureCollection => ({ type: 
 const grow = (b: Box, x: number, y: number) => { if (x < b[0]) b[0] = x; if (y < b[1]) b[1] = y; if (x > b[2]) b[2] = x; if (y > b[3]) b[3] = y; };
 const join = (bs: Box[]): Box => bs.reduce<Box>((a, b) => (grow(a, b[0], b[1]), grow(a, b[2], b[3]), a), [180, 90, -180, -90]);
 
+// Until the roads are here (buildLines) a route's box comes from its stops, so opening one already frames it
+function boundStops(D: Schedule) {
+  D.routes.forEach(r => {
+    const at = r.trips.flatMap(t => t.stops).filter(s => D.stops[s]).map((s): Pt => [D.stops[s][2], D.stops[s][1]]), bb: Bounds = [180, 90, -180, -90];
+    at.forEach(p => grow(bb, p[0], p[1])); bb.line = () => at;
+    if (at.length) boundsOf.set(r.id, bb);
+  });
+}
 function buildLines(D: Schedule) {
   D.routes.forEach(r => {
     const seen = new Map<string, LineFeature>(), bb: Bounds = [180, 90, -180, -90], cl = mapColour(r.color, false), cd = mapColour(r.color, true);
     r.trips.forEach(t => {                               // one line per direction + destination
-      const key = t.dir + "|" + t.head, sh = D.shapes[t.shape];
+      const key = t.dir + "|" + t.head, sh = D.shapes![t.shape];
       if (seen.has(key)) { tripLine.set(t.id, seen.get(key)!); return; }
       if (!sh || sh.length < 2) return;
       const f: LineFeature = { type: "Feature", properties: { rid: r.id, head: t.head, cl, cd },
@@ -180,6 +188,7 @@ function buildLines(D: Schedule) {
     bb.line = () => [...seen.values()].flatMap(f => f.geometry.coordinates as Pt[]);      // the exact shape, for framing a tilted map
     if (seen.size) boundsOf.set(r.id, bb);
   });
+  delete shown.sel; delete shown.trip;                   // a route or bus opened before its road was here: draw it at the next showLines
   return styleReady.then(() => map.getSource<GeoJSONSource>("routes")!.setData(fc([...linesOf.values()].flat())));
 }
 
@@ -299,4 +308,4 @@ function setInset(next: Inset, move = true) {
   if (!same && move) map.easeTo({ ...pose(), duration: 500, easing: ease });
 }
 
-export { map, dark, tilted, inset, pose, turn, setChase, endChase, settle, setTilt, lens, through, calm, ease, mercX, mercY, hex2rgb, mapColour, setTheme, buildLines, boundsOf, join, showLines, setCams, showCams, showTrip, setWarnings, peek, cameraFor, fit, setInset };
+export { map, dark, tilted, inset, pose, turn, setChase, endChase, settle, setTilt, lens, through, calm, ease, mercX, mercY, hex2rgb, mapColour, setTheme, boundStops, buildLines, boundsOf, join, showLines, setCams, showCams, showTrip, setWarnings, peek, cameraFor, fit, setInset };

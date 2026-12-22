@@ -19,8 +19,10 @@ Usage: uv run live_server.py [port]      (default 8765, bound to 127.0.0.1 only)
        uv run live_server.py --demo-warning   (adds an example weather warning over central Jakarta, to see how one looks)
        uv run live_server.py --open           (opens the map in the browser; what the double-click launchers run)
 """
+import gzip
 import http.client
 import http.cookiejar
+import io
 import json
 import math
 import random
@@ -34,6 +36,7 @@ import urllib.request
 import webbrowser
 import xml.etree.ElementTree as ET
 from datetime import datetime
+from email.utils import formatdate
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -61,6 +64,8 @@ TIMETABLE_TRIPS = {t["id"] for r in _timetable["routes"] for t in r["trips"]}
 del _timetable
 renamed = {}  # stop_id -> live name, only where it differs from the timetable
 lock = threading.Lock()
+ZIPPED = {".html", ".css", ".js", ".json", ".bin"}      # the page's files that are sent compressed
+zipped, zip_lock = {}, threading.Lock()                # file -> (when it was changed, its compressed bytes)
 stats = {"mqtt": False, "rest_at": 0.0, "rest_error": "", "msgs": 0, "last_msg": 0.0, "since": time.time()}
 
 
@@ -759,13 +764,7 @@ class Handler(SimpleHTTPRequestHandler):
                         "total": len(buses), "buses": out, "names": dict(renamed), "filling": sweep["first"]}
                 if bus_id in buses:
                     body["full"] = {"id": bus_id, "recv": buses[bus_id]["recv"], "ups": full.get(bus_id, [])}
-            data = json.dumps(body, separators=(",", ":")).encode()
-            self.send_response(200)
-            self.send_header("Content-Type", "application/json")
-            self.send_header("Cache-Control", "no-store")
-            self.send_header("Content-Length", str(len(data)))
-            self.end_headers()
-            self.wfile.write(data)
+            self.send_json(body)
             return
         if path == "/api/arrivals":                                    # ?stops=<id>,<id>,...
             ids = unquote(query.partition("stops=")[2].partition("&")[0]).split(",")
@@ -864,12 +863,44 @@ class Handler(SimpleHTTPRequestHandler):
 
     def send_json(self, body):
         data = json.dumps(body, separators=(",", ":")).encode()
+        small = len(data) > 4096 and self.takes_gzip()                 # most answers are only a few buses: not worth it
+        if small:
+            data = gzip.compress(data, 1)
         self.send_response(200)
         self.send_header("Content-Type", "application/json")
+        if small:
+            self.send_header("Content-Encoding", "gzip")
         self.send_header("Cache-Control", "no-store")
         self.send_header("Content-Length", str(len(data)))
         self.end_headers()
         self.wfile.write(data)
+
+    def takes_gzip(self):
+        return "gzip" in self.headers.get("Accept-Encoding", "")
+
+    def send_head(self):
+        """The page's own files. Text and data go out compressed (less than half the size); pictures already are, and take the usual way."""
+        f = Path(self.translate_path(self.path))
+        if f.suffix not in ZIPPED or not f.is_file() or not self.takes_gzip():
+            return super().send_head()
+        st = f.stat()
+        changed = formatdate(st.st_mtime, usegmt=True)
+        if self.headers.get("If-Modified-Since") == changed:           # the browser has this one already
+            self.send_response(304)
+            self.end_headers()
+            return None
+        with zip_lock:                                                 # each file is compressed once, and again only after it changed
+            was = zipped.get(f)
+            if not was or was[0] != st.st_mtime_ns:
+                was = zipped[f] = (st.st_mtime_ns, gzip.compress(f.read_bytes(), 6))
+        self.send_response(200)
+        self.send_header("Content-Type", self.guess_type(str(f)))
+        self.send_header("Content-Encoding", "gzip")
+        self.send_header("Vary", "Accept-Encoding")
+        self.send_header("Content-Length", str(len(was[1])))
+        self.send_header("Last-Modified", changed)
+        self.end_headers()
+        return io.BytesIO(was[1])
 
     def send_route_image(self, name):
         # Only a plain image file name directly inside route_images/ (no sub-folders, no "..", no other file types)

@@ -49,7 +49,7 @@ export function nearest(g: Road, p: Pt, s0: number, s1: number) {               
 }
 export function geo(t: Trip): Road {
   let g = geoCache.get(t.id); if (g) return g;
-  const sh = unfold(D.shapes[t.shape] || []);
+  const sh = unfold(D.shapes?.[t.shape] || []);
   g = { n: sh.length, x: sh.map(p => X(p[1])), y: sh.map(p => Y(p[0])), s: [0], mx: sh.map(p => mercX(p[1]) - ORIGIN[0]), my: sh.map(p => mercY(p[0]) - ORIGIN[1]) } as Road;      // stop: just below
   for (let i = 1; i < g.n; i++) g.s[i] = g.s[i - 1] + Math.hypot(g.x[i] - g.x[i - 1], g.y[i] - g.y[i - 1]);
   const end = g.s[g.n - 1] || 0; let from = 0;
@@ -61,7 +61,7 @@ export function geo(t: Trip): Road {
     for (let a = from; a < best.s - 50; a += 250) { const c = nearest(g, p, a, Math.min(a + 250, best.s)); if (c.d < best.d + 30) { hit = c; break; } }
     return from = hit.s;
   });
-  geoCache.set(t.id, g);
+  if (D.shapes) geoCache.set(t.id, g);                   // before the roads are here it is empty: ask again later
   return g;
 }
 

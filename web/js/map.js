@@ -166,6 +166,16 @@ const grow = (b, x, y) => { if (x < b[0])
     b[2] = x; if (y > b[3])
     b[3] = y; };
 const join = (bs) => bs.reduce((a, b) => (grow(a, b[0], b[1]), grow(a, b[2], b[3]), a), [180, 90, -180, -90]);
+// Until the roads are here (buildLines) a route's box comes from its stops, so opening one already frames it
+function boundStops(D) {
+    D.routes.forEach(r => {
+        const at = r.trips.flatMap(t => t.stops).filter(s => D.stops[s]).map((s) => [D.stops[s][2], D.stops[s][1]]), bb = [180, 90, -180, -90];
+        at.forEach(p => grow(bb, p[0], p[1]));
+        bb.line = () => at;
+        if (at.length)
+            boundsOf.set(r.id, bb);
+    });
+}
 function buildLines(D) {
     D.routes.forEach(r => {
         const seen = new Map(), bb = [180, 90, -180, -90], cl = mapColour(r.color, false), cd = mapColour(r.color, true);
@@ -187,6 +197,8 @@ function buildLines(D) {
         if (seen.size)
             boundsOf.set(r.id, bb);
     });
+    delete shown.sel;
+    delete shown.trip; // a route or bus opened before its road was here: draw it at the next showLines
     return styleReady.then(() => map.getSource("routes").setData(fc([...linesOf.values()].flat())));
 }
 // What the map should show. Each piece is skipped when it has not changed.
@@ -330,4 +342,4 @@ function setInset(next, move = true) {
     if (!same && move)
         map.easeTo({ ...pose(), duration: 500, easing: ease });
 }
-export { map, dark, tilted, inset, pose, turn, setChase, endChase, settle, setTilt, lens, through, calm, ease, mercX, mercY, hex2rgb, mapColour, setTheme, buildLines, boundsOf, join, showLines, setCams, showCams, showTrip, setWarnings, peek, cameraFor, fit, setInset };
+export { map, dark, tilted, inset, pose, turn, setChase, endChase, settle, setTilt, lens, through, calm, ease, mercX, mercY, hex2rgb, mapColour, setTheme, boundStops, buildLines, boundsOf, join, showLines, setCams, showCams, showTrip, setWarnings, peek, cameraFor, fit, setInset };

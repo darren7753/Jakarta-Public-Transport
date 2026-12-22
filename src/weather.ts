@@ -124,10 +124,10 @@ function routeWarning(r: Route) {
     }
     const name = (t: Trip, i: number) => D.stops[t.stops[i]][0];
     let where = whole ? "on this whole route" : best ? (name(best[0], best[1]) === name(best[0], best[2]) ? `at ${name(best[0], best[1])}` : `between ${name(best[0], best[1])} and ${name(best[0], best[2])}`) : "";
-    if (!where && r.trips.some(t => (D.shapes[t.shape] || []).some(([y, x]) => inWarn(w, x, y)))) where = "on part of this route";
+    if (!where && r.trips.some(t => (D.shapes?.[t.shape] || []).some(([y, x]) => inWarn(w, x, y)))) where = "on part of this route";
     if (where) { out = { text: `${sevName(w) === "Moderate" ? eventName(w) : sevName(w) + " " + eventName(w).toLowerCase()} warning ${span(w)} ${where}.`, sev: sevName(w) }; break; }
   }
-  routeText.set(k, out);
+  if (D.shapes) routeText.set(k, out);                   // without the roads "on part of this route" can be missed
   return out;
 }
 const bolted = (wx: { text: string } | null) => wx ? `${bolt(15)}<span>${esc(wx.text)}</span>` : "";

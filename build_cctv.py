@@ -64,6 +64,7 @@ if "--offline" not in sys.argv:
 raw = json.loads(RAW.read_text())
 cams = raw["cameras"]
 D = json.loads(DATA.read_text())
+D["shapes"] = json.loads(Path("web/shapes.json").read_text())
 
 # Exact origin stream names from the city's public page, keyed by (6-digit site code, camera number)
 jak = json.loads(JAK_RAW.read_text()) if JAK_RAW.exists() else {"cards": []}

@@ -213,6 +213,16 @@ function take(b: BusReport) {
     const p = pointAt(e.g!, e.s0m); e.off = [cur[0] - p[0], cur[1] - p[1]]; }
   e.raw = raw; e.lag = 0; turnFrom();
 }
+// The roads arrive after the first buses: put every bus on its road
+function toRoads() {
+  const id = chosen; watchBus(null);
+  fleet.forEach(e => {
+    e.alt = undefined; if (e.g) return;
+    const said = e.b.brg ? e.b.brg * Math.PI / 180 : NONE, road = onRoad(e.b, null, null); if (!road) return;
+    rest(e, road, e.raw, said, wayOf(undefined, road, null, said)); mark(e, road, e.raw, true);
+  });
+  watchBus(id); uploadBuses();
+}
 function mark(e: LiveBus, road: OnRoad | null, raw: Pt, anew: boolean) {                      // anew: first seen, or after a long silence: its direction is a guess until it has driven 40 m
   e.mark = raw; e.markS = road ? road.s : 0;
   if (anew) { e.known = false; e.start = raw; } else e.known ||= apart(e.start, raw) >= 40;
@@ -557,4 +567,4 @@ function busAt(pt: { x: number; y: number }): string | null {
   return best;
 }
 
-export { LIVE_AGE, BEHIND, behindAt, delayMap, watchBus, alongBehind, spotBehind, alongAt, fleet, busLayer, headingAt, posAt, ageOf, isLive, lngLatOf, ingest, styleBuses, uploadBuses, redrawBuses, setServerTime, busAt, viewNow, screenOf };
+export { LIVE_AGE, BEHIND, behindAt, delayMap, watchBus, alongBehind, spotBehind, alongAt, fleet, busLayer, headingAt, posAt, ageOf, isLive, lngLatOf, ingest, toRoads, styleBuses, uploadBuses, redrawBuses, setServerTime, busAt, viewNow, screenOf };

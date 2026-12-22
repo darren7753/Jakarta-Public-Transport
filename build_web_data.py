@@ -1,4 +1,5 @@
-"""Turn the GTFS CSVs into one compact web/data.json for the map app.
+"""Turn the GTFS CSVs into web/data.json and web/shapes.json for the map app. The roads are most of the data, so they are a
+file of their own: the page opens with the first and loads the second after it.
 
 Usage: uv run build_web_data.py
 """
@@ -9,7 +10,7 @@ from collections import defaultdict
 from pathlib import Path
 
 SRC = Path("gtfs_raw/extracted")
-OUT = Path("web/data.json")
+OUT, SHAPES = Path("web/data.json"), Path("web/shapes.json")
 
 
 def rows(name):
@@ -103,6 +104,8 @@ def colours(r):
     return fill, "#FFFFFF" if 1.05 / (lum + .05) >= (lum + .05) / (luminance("#1D1D1F") + .05) else "#1D1D1F"
 
 
+shapes = {sid: thin(shape_pts[sid]) for sid in used_shapes}
+lats, lons = zip(*(p for pts in shapes.values() for p in pts))
 out = {
     "services": services,
     "routes": [
@@ -117,13 +120,14 @@ out = {
         sid: [stops[sid]["stop_name"], round(float(stops[sid]["stop_lat"]), 5), round(float(stops[sid]["stop_lon"]), 5)]
         for sid in used_stops
     },
-    "shapes": {sid: thin(shape_pts[sid]) for sid in used_shapes},
+    "box": [min(lons), min(lats), max(lons), max(lats)],      # the whole network: west, south, east, north
 }
 
 OUT.parent.mkdir(exist_ok=True)
 OUT.write_text(json.dumps(out, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
-print(f"routes={len(out['routes'])} trips={len(trips)} stops={len(out['stops'])} shapes={len(out['shapes'])} "
-      f"-> {OUT} ({OUT.stat().st_size/1e6:.2f} MB)")
+SHAPES.write_text(json.dumps(shapes, separators=(",", ":")), encoding="utf-8")
+print(f"routes={len(out['routes'])} trips={len(trips)} stops={len(out['stops'])} shapes={len(shapes)} "
+      f"-> {OUT} ({OUT.stat().st_size/1e6:.2f} MB), {SHAPES} ({SHAPES.stat().st_size/1e6:.2f} MB)")
 
 # ---- route map images: route_images/manifest.csv -> web/route_images.json  { route_id: [ {file, label}, ... ] } ----
 

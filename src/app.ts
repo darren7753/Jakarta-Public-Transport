@@ -1,6 +1,6 @@
 // Transjakarta Live: what is selected, and the panels around the map. Uses map.ts, buses.ts and viewer.ts.
-import { map, dark, tilted, inset, pose, turn, setChase, endChase, settle, setTilt, calm, ease, hex2rgb, mapColour, setTheme, buildLines, boundsOf, join, showLines, setCams, showCams, peek, cameraFor, fit, setInset } from "./map.js";
-import { LIVE_AGE, BEHIND, behindAt, delayMap, watchBus, fleet, busLayer, headingAt, posAt, ageOf, isLive, lngLatOf, ingest, styleBuses, uploadBuses, redrawBuses, setServerTime, busAt, viewNow, screenOf } from "./buses.js";
+import { map, dark, tilted, inset, pose, turn, setChase, endChase, settle, setTilt, calm, ease, hex2rgb, mapColour, setTheme, boundStops, buildLines, boundsOf, join, showLines, setCams, showCams, peek, cameraFor, fit, setInset } from "./map.js";
+import { LIVE_AGE, BEHIND, behindAt, delayMap, watchBus, fleet, busLayer, headingAt, posAt, ageOf, isLive, lngLatOf, ingest, toRoads, styleBuses, uploadBuses, redrawBuses, setServerTime, busAt, viewNow, screenOf } from "./buses.js";
 import { MODELS, VEHICLE, vehicleOf } from "./vehicles.js";
 import { ORIGIN, initRoads } from "./road.js";
 import { viewer } from "./viewer.js";
@@ -10,7 +10,7 @@ import { initLine, showLine, updateLine, redrawLine, lineWidth, lineInfo, onLine
 import { initWeather, routeWarning, bolted, showChips, placeWx } from "./weather.js";
 import { clearTrip, initTrip, trip, chosen, tripBus, tripRoutes, tripHead, tripBody, wireTrip, paintTrip, paintSteps, stepsHead, tripBox, draw as drawTrip, setOpen as setTripOpen, setEnd, wantsPoint, pickPoint, tagBus } from "./trip.js";
 import type { LngLat, PaddingOptions } from "maplibre-gl";
-import type { Box, CamAhead, CamSpot, LiveAnswer, LiveBus, ModelId, Pt, Rgb, Route, RouteImages, Schedule, StopKind, Trip } from "./types.js";
+import type { Box, CamAhead, CamSpot, LiveAnswer, LiveBus, ModelId, Pt, Rgb, Route, RouteImages, Schedule, Shapes, StopKind, Trip } from "./types.js";
 
 // One level of the panel, as made by listView, routeView, busView and camView
 interface Panel {
@@ -812,6 +812,14 @@ async function poll() {
 }
 
 // ============================== start ==============================
+// The roads are most of the data and nothing waits for them: the map, the list and the buses come first, then the route lines
+async function loadRoads() {
+  let roads: Shapes;
+  try { const r = await fetch("shapes.json"); if (!r.ok) throw new Error(String(r.status)); roads = await r.json(); }
+  catch (e) { console.error("The route lines could not be loaded, trying again:", e); setTimeout(loadRoads, 5000); return; }
+  D.shapes = roads;
+  buildLines(D); toRoads(); syncMap(); redrawLine(); current?.update();
+}
 Promise.all([fetch("data.json").then(r => r.json()), fetch("route_images.json").then(r => r.ok ? r.json() : {}).catch(() => ({})), fetch("cctv.json").then(r => r.ok ? r.json() : null).catch(() => null)]).then(([d, imgs, cams]) => {
   D = d; routeImages = imgs; initRoads(d); initLine(d); initTrip(d, { esc, badge, put, svg, icon: ICON, changed: tripChanged, warning: r => bolted(routeWarning(r)) }); setCams(initCams(cams));
   routeById = new Map(D.routes.map(r => [r.id, r]));
@@ -824,15 +832,14 @@ Promise.all([fetch("data.json").then(r => r.json()), fetch("route_images.json").
   const usual = (routes: Route[]) => { const n = new Map<string, number>(); routes.forEach(r => n.set(r.color.toUpperCase(), (n.get(r.color.toUpperCase()) || 0) + 1));
     const top = [...n].reduce((a, b) => b[1] > a[1] ? b : a)[0]; return routes.find(r => r.color.toUpperCase() === top)!; };
   types = [...g].map(([name, routes]) => { const u = usual(routes); return { name, routes, color: u.color, text: u.text }; }).sort((a, b) => b.routes.length - a.routes.length);
-  buildLines(D);
-  network = join([...boundsOf.values()]);
+  boundStops(D); network = D.box;
   const w = network[2] - network[0], h = network[3] - network[1];
   layout(false);
   map.jumpTo({ ...cameraFor(network, 24), ...pose() });
   map.setMinZoom(cameraFor(network, 24, { pitch: 0, bearing: 0 }).zoom - .6);
   map.setMaxBounds([[network[0] - w, network[1] - h], [network[2] + w, network[3] + h]]);
   syncMap(); showView(1);
-  poll();
+  poll(); loadRoads();
   initWeather(D, { onChange: () => current?.update(), state: () => ({ follow, hide1 }) });
   setTimeout(warm, 3000);                                // fetch the video player early, so the first camera only waits for its video
 }).catch(e => { console.error(e); $("side").innerHTML = `<div class="view"><div class="head" style="padding-top:28px"><h1><b>Transjakarta.</b> The route data could not be loaded.</h1><div class="warn">Open this page through the server: uv run live_server.py</div></div></div>`; });

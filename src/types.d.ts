@@ -21,11 +21,13 @@ export interface Trip {
 }
 export interface Route { id: string; short: string; long: string; type: string; color: string; text: string; trips: Trip[] }
 export type Stop = [name: string, lat: number, lon: number];
+export type Shapes = Record<string, [lat: number, lon: number][]>;
 export interface Schedule {
   services: Record<string, string>;                       // "SH" -> "Mon Tue Wed ..."
   routes: Route[];
   stops: Record<string, Stop>;
-  shapes: Record<string, [lat: number, lon: number][]>;
+  box: Box;                                               // the whole network
+  shapes?: Shapes;                                        // the roads: web/shapes.json, loaded after the page has opened (undefined until then)
 }
 export type RouteImages = Record<string, { file: string; label: string }[]>;      // web/route_images.json
 

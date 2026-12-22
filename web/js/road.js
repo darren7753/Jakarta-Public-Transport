@@ -64,7 +64,7 @@ export function geo(t) {
     let g = geoCache.get(t.id);
     if (g)
         return g;
-    const sh = unfold(D.shapes[t.shape] || []);
+    const sh = unfold(D.shapes?.[t.shape] || []);
     g = { n: sh.length, x: sh.map(p => X(p[1])), y: sh.map(p => Y(p[0])), s: [0], mx: sh.map(p => mercX(p[1]) - ORIGIN[0]), my: sh.map(p => mercY(p[0]) - ORIGIN[1]) }; // stop: just below
     for (let i = 1; i < g.n; i++)
         g.s[i] = g.s[i - 1] + Math.hypot(g.x[i] - g.x[i - 1], g.y[i] - g.y[i - 1]);
@@ -88,7 +88,8 @@ export function geo(t) {
         }
         return from = hit.s;
     });
-    geoCache.set(t.id, g);
+    if (D.shapes)
+        geoCache.set(t.id, g); // before the roads are here it is empty: ask again later
     return g;
 }
 export function pointAt(g, s) {
