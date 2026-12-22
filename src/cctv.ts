@@ -13,6 +13,7 @@ import type { CamAhead, CamPass, CamSpot, CamSpotJson, LiveBus, Pt, Road, RoadSp
 const STREAM = (id: string) => "https://cctvnusantara.com/api/stream?id=" + encodeURIComponent(id);
 const isMol = (id: string | null) => typeof id === "string" && id.startsWith("balitower-m-");   // a Molecool / Bali Tower camera (play it direct)
 const NEAR = 35;               // metres: a camera this close to a bus's road is on it (the build keeps cameras within 30 m of the GTFS shape)
+const TOP = 22;                // metres a second, about 80 km/h: no bus here drives faster
 const SPEED = 5;               // metres a second, about 18 km/h, when the bus's own stop times can't tell
 let spots: CamSpot[] = [];
 const byRoute = new Map<string | null, CamSpot[]>();
@@ -100,7 +101,11 @@ export function secondsTo(e: LiveBus, d: number, now = performance.now()) {
     if (!u || u[2] == null) continue;
     const last = pts[pts.length - 1]; let at: number | null = null;
     t.stops.forEach((id, i) => { if (id !== u[0]) return; const x = (g.stop[i] - s) * w; if (x > last[0] + 20 && (at == null || x < at)) at = x; });
-    if (at != null) pts.push([at, Math.max(last[1] + 1, u[2] * 60 - age + (e.track ? behindAt(now) : 0))]);
+    if (at == null) continue;
+    // On a there-and-back road, a stop the bus is just passing is found again on the way back, kilometres on. No bus gets that far in the time
+    // it says (whole minutes, so give it one more): leave that stop out.
+    const t1 = Math.max(last[1] + 1, u[2] * 60 - age + (e.track ? behindAt(now) : 0));
+    if (at - last[0] <= TOP * (t1 - last[1] + 60)) pts.push([at, t1]);
   }
   for (let k = 1; k < pts.length; k++) if (d <= pts[k][0]) { const [a, b2] = [pts[k - 1], pts[k]]; return a[1] + (b2[1] - a[1]) * (d - a[0]) / (b2[0] - a[0]); }
   const end = pts[pts.length - 1], v = end[1] > 60 && end[0] / end[1] > 1.5 && end[0] / end[1] < 15 ? end[0] / end[1] : SPEED;
