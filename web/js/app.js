@@ -82,6 +82,8 @@ function go(next, { cam = null } = {}) {
         service = next.service;
     const chasing = follow && turning;
     endChase(false);
+    if ((next.route ?? null) !== route)
+        show2 = false;
     route = next.route ?? null;
     bus = next.bus ?? null;
     follow = false;
@@ -133,7 +135,7 @@ function up(move = true) {
     if (tripOn) {
         if (bus || route)
             go({}, { cam: () => move && !route && fitTrip() });
-        else if (stepsOn && sheet.matches) {
+        else if (stepsOn && tight.matches) {
             stepsOn = false;
             go({});
         }
@@ -210,7 +212,7 @@ function colourBuses() {
 // are kept so their scroll position and search text are still there when you come back.
 let current = null;
 const kept = new Map();
-const viewKey = () => camOpen != null ? "cam:" + camOpen : bus ? "bus:" + bus : route ? "route:" + route : tripOn ? stepsOn && sheet.matches ? "steps" : "trip" : listKey();
+const viewKey = () => camOpen != null ? "cam:" + camOpen : bus ? "bus:" + bus : route ? "route:" + route : tripOn ? stepsOn && tight.matches ? "steps" : "trip" : listKey();
 function showView(dir) {
     const key = viewKey(), old = current;
     if (old?.key === key) {
@@ -333,7 +335,7 @@ function tripChanged(what) {
     if (what === "picked")
         fitTrip();
 }
-const paintSide = () => { const o = chosen(), s = $("steps"); if (!o || sheet.matches)
+const paintSide = () => { const o = chosen(), s = $("steps"); if (!o || tight.matches)
     return; if (!s.firstChild)
     s.innerHTML = `<div class="head"><h1></h1></div><div class="scroll"></div>`; put(s.querySelector("h1"), stepsHead(o)); paintSteps(s.querySelector(".scroll")); };
 const FEW = 5; // live buses listed before "Show all"
@@ -649,11 +651,11 @@ $("side").addEventListener("click", e => {
         openTrip();
         return;
     }
-    if (d.way && sheet.matches) {
+    if (d.way && tight.matches) {
         stepsOn = true;
         showView(1);
         return;
-    } // trip.ts has chosen it already; on a phone its steps are a level deeper
+    } // trip.ts has chosen it already; on a phone or an upright iPad its steps are a level deeper
     if (d.service)
         openService(d.service);
     else if (d.route)
@@ -669,7 +671,7 @@ $("side").addEventListener("click", e => {
     else if (d.act === "hide")
         setHide1(true);
     else if (d.act === "image")
-        setHide2(!hide2);
+        setHide2(!mapHidden());
     else if (d.act === "follow")
         setFollow(!follow);
 });
@@ -688,8 +690,12 @@ const pictures = () => routeImages[route] || [];
 const shownMode = () => mode === "original" && pictures().length ? "original" : "live";
 const BAR = 56;
 const sheet = matchMedia("(max-width: 760px)");
+// Not enough width for two panels and a map between them (phones, an upright iPad): the route map stays closed until asked for, then lies over the map
+const tight = matchMedia("(max-width: 1100px)");
+let show2 = false; // asked for, on such a screen; forgotten at the next route
+const mapHidden = () => tight.matches ? !show2 : hide2;
 function layout(move = true) {
-    const way = tripOn && !route && !bus && !!chosen() && !sheet.matches, m = shownMode(), showImg = way || !!(route && !hide2 && (m === "live" ? lineInfo() : image)), s2 = $("side2"), g = sheet.matches ? 8 : 16;
+    const way = tripOn && !route && !bus && !!chosen() && !tight.matches, m = shownMode(), showImg = way || !!(route && !mapHidden() && (m === "live" ? lineInfo() : image)), side = $("side"), s2 = $("side2"), g = sheet.matches ? 8 : 16;
     document.body.classList.toggle("hide1", hide1);
     document.body.classList.toggle("img", showImg);
     if (route)
@@ -704,8 +710,10 @@ function layout(move = true) {
             s2.style.width = Math.min(lineWidth(), innerWidth * .36) + "px";
         if (way)
             s2.style.width = Math.min(416, innerWidth * .36) + "px";
+        if (tight.matches)
+            s2.style.width = Math.min(420, innerWidth - side.offsetLeft - side.offsetWidth - 2 * g) + "px";
     }
-    const next = { left: hide1 || sheet.matches ? 0 : 380 + g, right: showImg && !sheet.matches ? parseInt(s2.style.width) + g : 0, top: tripOn && !route && !bus && chosen() && !$("wxbar").hidden ? $("wxbar").offsetHeight + g : 0, bottom: sheet.matches && !hide1 ? Math.round(innerHeight * .5) + g : 0 };
+    const next = { left: hide1 || sheet.matches ? 0 : side.offsetLeft + side.offsetWidth, right: showImg && !tight.matches ? parseInt(s2.style.width) + g : 0, top: tripOn && !route && !bus && chosen() && !$("wxbar").hidden ? $("wxbar").offsetHeight + g : 0, bottom: sheet.matches && !hide1 ? innerHeight - side.offsetTop : 0 };
     const st = document.documentElement.style;
     st.setProperty("--in-l", next.left + "px");
     st.setProperty("--in-r", next.right + "px");
@@ -719,7 +727,12 @@ const save = (k, v) => { try {
 catch (e) { } };
 function setHide1(v) { hide1 = v; save("tj.hideList", v); if (!v)
     current?.update(); player.pause(v || document.hidden); pillText(); layout(); (v ? $("show1") : current?.$("button"))?.focus({ preventScroll: true }); }
-function setHide2(v) { hide2 = v; save("tj.hideImage", v); layout(); current.update(); }
+function setHide2(v) { if (tight.matches)
+    show2 = !v;
+else {
+    hide2 = v;
+    save("tj.hideImage", v);
+} layout(); current.update(); }
 function pillText() {
     const r = route && routeById.get(route);
     put($("show1"), ICON.side + (r ? badge(r) : "") + `<span>${esc(bus || (r ? dash(r.long) : tripOn ? "Your trip" : service || "Transjakarta"))}</span>`);
@@ -727,7 +740,7 @@ function pillText() {
 function imageButton(b) {
     if (!b)
         return;
-    b.textContent = hide2 ? "Show route map" : "Hide route map";
+    b.textContent = mapHidden() ? "Show route map" : "Hide route map";
 }
 // Gets the panel ready before the camera moves, so it opens at its final width and the camera moves only once.
 function openMap(id, index = 0) {

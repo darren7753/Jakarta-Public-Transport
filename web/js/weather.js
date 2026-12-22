@@ -414,8 +414,13 @@ function place() {
         move(el, x, y);
         y += el.offsetHeight + 8;
     };
-    if (!timeBar.hidden)
-        centre(timeBar, 9999);
+    if (!timeBar.hidden) { // no room between two panels: leave it out rather than half behind one
+        const ctl = $("controls").getBoundingClientRect(), end = y + 50 > ctl.top ? Math.min(Wd - R - g, Wd - R - ctl.width - g - 8) : Wd - R - g; // on a low screen the map buttons reach up here
+        const fits = timeBar.offsetWidth <= end - freeL;
+        timeBar.classList.toggle("nofit", !fits);
+        if (fits)
+            centre(timeBar, 9999);
+    }
     if (!bar.hidden)
         centre(bar, 580);
     redraw(); // chips keep clear of the bars

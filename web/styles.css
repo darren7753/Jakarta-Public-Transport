@@ -64,7 +64,7 @@ svg { display: block; fill: none; stroke: currentColor; stroke-width: 1.8; strok
 /* ---------- panels ---------- */
 .panel { position: fixed; z-index: 10; background: var(--glass); -webkit-backdrop-filter: blur(28px) saturate(180%); backdrop-filter: blur(28px) saturate(180%);
          border-radius: 24px; box-shadow: var(--shadow); overflow: hidden; }
-#side { left: var(--gap); top: var(--gap); bottom: var(--gap); width: var(--side); transition: transform .5s var(--spring), opacity .3s; will-change: transform; }
+#side { left: calc(var(--gap) + env(safe-area-inset-left, 0px)); top: var(--gap); bottom: var(--gap); width: var(--side); transition: transform .5s var(--spring), opacity .3s; will-change: transform; }
 body.hide1 #side { transform: translate3d(calc(-100% - 32px), 0, 0); opacity: 0; visibility: hidden; transition: transform .5s var(--spring), opacity .3s, visibility 0s .5s; }
 
 .view { position: absolute; inset: 0; display: flex; flex-direction: column; will-change: transform, opacity; }
@@ -203,7 +203,7 @@ h1 .badge { font-size: 14px; }
 .rb svg { stroke: currentColor; }
 #wxtime { left: 0; top: 0; z-index: 9; display: flex; align-items: center; gap: 2px; padding: 3px; border-radius: 14px; background: var(--glass); transition: opacity .25s; } #wxtime.placed { transition: transform .5s var(--spring), opacity .25s; }
 #wxtime button { padding: 5px 12px; border-radius: 11px; font-size: 13px; font-weight: 500; white-space: nowrap; font-variant-numeric: tabular-nums; } #wxtime button.on { background: var(--seg); box-shadow: 0 1px 4px rgba(0, 0, 0, .14); }
-#wxtime em { font-style: normal; font-weight: 400; color: var(--ink2); }
+#wxtime.nofit { visibility: hidden; } #wxtime em { font-style: normal; font-weight: 400; color: var(--ink2); }
 /* "Weather" at the start, so the times aren't read as bus times */
 #wxtime .lead { display: flex; align-items: center; line-height: 1; gap: 5px; height: 22px; margin-right: 3px; padding: 0 8px 0 6px; border-right: 1px solid var(--line); font-size: 13px; font-weight: 600; color: var(--ink2); }
 #wxpop { position: fixed; left: 0; top: 0; z-index: 8; width: 280px; border-radius: 13px; overflow: hidden; background: var(--card); box-shadow: var(--shadow); font-size: 13px; line-height: 1.3; animation: appear .15s; }
@@ -319,7 +319,7 @@ body.img #side2 { opacity: 1; visibility: visible; transform: none; transition: 
 #imgpct { min-width: 42px; text-align: center; color: #6e6e73; font-variant-numeric: tabular-nums; }
 
 /* ---------- map controls ---------- */
-#controls { position: fixed; z-index: 9; right: 16px; bottom: calc(16px + var(--in-b, 0px)); display: flex; flex-direction: column; gap: 10px; transform: translate3d(calc(-1 * var(--in-r, 0px)), 0, 0); transition: transform .5s var(--spring); }
+#controls { position: fixed; z-index: 9; right: calc(16px + env(safe-area-inset-right, 0px)); bottom: calc(16px + var(--in-b, 0px)); display: flex; flex-direction: column; gap: 10px; transform: translate3d(calc(-1 * var(--in-r, 0px)), 0, 0); transition: transform .5s var(--spring); }
 .ctl { border-radius: 22px; background: var(--glass); -webkit-backdrop-filter: blur(20px) saturate(180%); backdrop-filter: blur(20px) saturate(180%); box-shadow: var(--shadow); overflow: hidden; }
 .ctl button { display: grid; place-items: center; width: 44px; height: 44px; transition: background .2s; }
 .ctl button + button:not([hidden]) { border-top: 1px solid var(--line); } .ctl button[hidden] + button { border-top: 0; }
@@ -365,7 +365,15 @@ body.img #side2 { opacity: 1; visibility: visible; transform: none; transition: 
   .head { padding: 4px 18px 12px; } h1 { font-size: 22px; } .search { margin-top: 12px; }
   #side2 { z-index: 20; left: 8px; width: auto !important; }
   body.hide1 #followbar { top: 64px; }
+  #wxtime button { padding: 5px 9px; }
   #controls { right: 8px; } #opts, #srcs { right: 60px; } #wxbar b { font-size: 14px; } #srcs { width: min(360px, calc(100vw - 76px)); }
+}
+@media (max-width: 380px) { #wxtime .lead { font-size: 0; gap: 0; } }      /* only the icon */
+@media (max-width: 1100px) { #side2 { z-index: 20; } }      /* no room beside the list: the route map lies over the map (app.ts, `tight`) */
+/* fingers: a bigger area to hit around the small round buttons, and text fields large enough that iOS doesn't zoom in on them */
+@media (pointer: coarse) {
+  .round, .back { position: relative; } .round::before, .back::before { content: ""; position: absolute; inset: -6px; }
+  .search input, .ab input { font-size: 16px; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition-duration: .01ms !important; animation: none !important; } }
 @media (prefers-reduced-transparency: reduce) { .panel, .ctl, .pill-open { background: var(--ground); backdrop-filter: none; -webkit-backdrop-filter: none; } }
