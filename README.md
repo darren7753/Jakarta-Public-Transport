@@ -10,7 +10,6 @@
 ![MapLibre](https://img.shields.io/badge/map-MapLibre%20GL-396CB2?logo=maplibre&logoColor=white)
 ![WebGL](https://img.shields.io/badge/render-WebGL%202-990000?logo=webgl&logoColor=white)
 ![No build step](https://img.shields.io/badge/front%20end-no%20build%20step-555)
-![License: MIT](https://img.shields.io/badge/license-MIT-blue)
 
 <img src="docs/media/glide.gif" alt="Live buses moving through central Jakarta on the 3D map" width="900">
 
@@ -390,6 +389,6 @@ This is a personal, non-commercial learning project. It is **not affiliated with
 
 ## License
 
-The code is released under the [MIT License](LICENSE). It covers the code in this repository only. The data it shows (the live bus feed, the GTFS schedule, camera streams, BMKG weather, map tiles, region codes and icons) belongs to its owners and keeps its own terms; see [Data sources](#data-sources).
+The code is released under the [MIT License](LICENSE), © Mathew Darren Kusuma. It covers the code only, not the data, icons and libraries listed in [Data sources](#data-sources), which belong to their owners and keep their own terms.
 
 The schedule is "GTFS Static Transjakarta" © 2026 PT Transportasi Jakarta, licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) as stated on [Transjakarta's PPID page](https://ppid.transjakarta.co.id/informasi/berkala). The files in `gtfs_raw/extracted/` are unchanged; the map uses an adapted version of them, made by `build_web_data.py`.
