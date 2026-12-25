@@ -4,7 +4,7 @@
 
 **Where every Transjakarta bus really is, right now: about 3,800 buses at rush hour on one live map, moving on the real roads, in 2D and 3D.**
 
-The positions are real. They come from the buses' own GPS, not from a simulation of the timetable.<br>
+The positions come live from the buses' own GPS.<br>
 Zoom in and the buses on screen update every 5 to 10 seconds, and the one you open every 3 seconds.
 
 ![Status](https://img.shields.io/badge/status-in%20development-orange)
