@@ -1,8 +1,11 @@
 <div align="center">
 
-# Jakarta Public Transport Dashboard
+# Jakarta Public Transport
 
-**Every Transjakarta bus on one live map: about 3,800 buses at rush hour, moving on the real roads, in 2D and 3D.**
+**Where every Transjakarta bus really is, right now: about 3,800 buses at rush hour on one live map, moving on the real roads, in 2D and 3D.**
+
+The positions are real. They come from the buses' own GPS, not from a simulation of the timetable.<br>
+Zoom in and the buses on screen update every 5 to 10 seconds, and the one you open every 3 seconds.
 
 ![Status](https://img.shields.io/badge/status-in%20development-orange)
 ![Python](https://img.shields.io/badge/Python-3.14-3776AB?logo=python&logoColor=white)
@@ -275,8 +278,8 @@ The first time, your system may block a downloaded launcher. On a Mac, go to **S
 **From a terminal.** You need uv and a modern browser with WebGL 2.
 
 ```bash
-git clone https://github.com/darren7753/Jakarta-Public-Transport-Dashboard.git
-cd Jakarta-Public-Transport-Dashboard
+git clone https://github.com/darren7753/Jakarta-Public-Transport.git
+cd Jakarta-Public-Transport
 uv sync
 uv run live_server.py          # then open http://127.0.0.1:8765/index.html
 ```
