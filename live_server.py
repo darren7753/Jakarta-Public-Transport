@@ -27,7 +27,6 @@ import json
 import math
 import random
 import re
-import socket
 import string
 import sys
 import threading
@@ -46,6 +45,7 @@ from urllib.request import Request, urlopen
 
 import paho.mqtt.client as mqtt
 
+import net
 from molecool_login import SESSION as MOL_SESSION, save_session
 
 WEB = Path(__file__).parent / "web"
@@ -190,63 +190,13 @@ want = {"view": None, "buses": {}, "asked": 0.0}                       # what th
 sweep = {"k": 0, "first": True}                                        # the sweep's place; first: the first pass since a page opened is still running
 
 
-CONNECT_S = 2                                                          # seconds an address of the feed gets to answer before the next one is tried
-feed_addr = {}                                                         # host -> its address that answered last
-
-
-def feed_connect(address, timeout=None, source_address=None, **_):
-    """socket.create_connection for the feed, which has several addresses (IPv6 and IPv4). Python gives the first one the whole
-    timeout: with its IPv6 address dead (2026-12-25), every request took up to 60 s. Here each gets CONNECT_S, the one that
-    answered last goes first, and only if none answers do they all get longer (a slow connection)."""
-    host, port = address
-    found = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
-    found.sort(key=lambda a: a[4][0] != feed_addr.get(host))           # stable: the others keep their order
-    limit = timeout if isinstance(timeout, (int, float)) else 60
-    until = time.time() + limit                                        # all tries together stay within the request's own limit
-    error = OSError("no address found")
-    for wait in (CONNECT_S, 10):
-        for family, kind, proto, _name, at in found:
-            left = until - time.time()
-            if left <= 0:
-                raise error
-            sock = None
-            try:
-                sock = socket.socket(family, kind, proto)
-                sock.settimeout(min(wait, left))
-                if source_address:
-                    sock.bind(source_address)
-                sock.connect(at)
-                sock.settimeout(limit)
-                feed_addr[host] = at[0]
-                return sock
-            except OSError as e:
-                error = e
-                if sock:
-                    sock.close()
-    raise error
-
-
-class FeedConnection(http.client.HTTPSConnection):
-    def __init__(self, *a, **k):
-        super().__init__(*a, **k)
-        self._create_connection = feed_connect
-
-
-class FeedHandler(urllib.request.HTTPSHandler):
-    def https_open(self, req):
-        return self.do_open(FeedConnection, req)
-
-
-feed_open = urllib.request.build_opener(FeedHandler).open
-
-
 def tije_login():
     import uuid
     tije["did"] = tije["did"] or str(uuid.uuid4())
     body = json.dumps({"device_id": tije["did"]}).encode()
     req = Request(FEED["base"] + FEED["login"], data=body, method="POST",
                   headers={"Content-Type": "application/json", "X-Device-ID": tije["did"], "User-Agent": TIJE_UA})
-    j = json.load(feed_open(req, timeout=20))
+    j = json.load(urlopen(req, timeout=20))
     tije["token"], tije["until"] = j["token"], float(j.get("token_valid_until") or time.time() + 3600)
 
 
@@ -257,7 +207,7 @@ def tije_buses(lat, lon, km, wait=60):
     req = Request(FEED["base"] + FEED["buses"].format(lat=f"{lat:.5f}", lon=f"{lon:.5f}", km=km),
                   headers={"Authorization": "Bearer " + tije["token"], "X-Device-ID": tije["did"], "User-Agent": TIJE_UA})
     try:
-        j = json.load(feed_open(req, timeout=wait))
+        j = json.load(urlopen(req, timeout=wait))
     except urllib.error.HTTPError as e:
         if e.code == 401:
             tije["token"] = ""                                         # log in again next time
@@ -423,7 +373,7 @@ def mol_harvest():
     saved_at = mol_saved_at()
     jar = http.cookiejar.MozillaCookieJar()
     jar.load(str(MOL_SESSION), ignore_discard=True)
-    op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(jar))
+    op = net.opener(urllib.request.HTTPCookieProcessor(jar))
     def page(n):
         req = Request(f"https://molecool.id/live-cctv?page={n}", headers={"User-Agent": MOL_UA})
         return op.open(req, timeout=25).read().decode("utf-8", "replace")

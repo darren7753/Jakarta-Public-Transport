@@ -29,6 +29,8 @@ import urllib.request as U
 from html import unescape
 from pathlib import Path
 
+import net
+
 UA = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36"
 BASE = "https://molecool.id"
 QR_PNG = Path(__file__).parent / "cctv_raw" / "molecool_qr.png"
@@ -42,7 +44,7 @@ KEEP_PLIST = Path.home() / "Library" / "LaunchAgents" / f"{KEEP_JOB}.plist"
 KEEP_EVERY_S = 4 * 3600
 
 jar = C.MozillaCookieJar()
-op = U.build_opener(U.HTTPCookieProcessor(jar))
+op = net.opener(U.HTTPCookieProcessor(jar))
 
 
 def req(url, data=None, headers=None):
@@ -82,6 +84,7 @@ def install_check():
 
 
 def main():
+    print("Asking Molecool for a code...", flush=True)
     page = req(f"{BASE}/live-cctv").read().decode("utf-8", "replace")
     csrf = re.search(r'csrf-token" content="([^"]+)"', page).group(1)
     comp = None
