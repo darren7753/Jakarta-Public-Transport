@@ -437,6 +437,7 @@ body.img #side2 { opacity: 1; visibility: visible; transform: none; transition: 
 .opt { position: relative; display: block; width: 100%; padding: 12px 16px 13px; text-align: left; transition: background .18s; } .opt + .opt { border-top: 1px solid var(--line); } .opt:hover { background: var(--press); }
 .opt.on { background: color-mix(in srgb, var(--accent) 9%, transparent); } .opt.on::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 4px; background: var(--accent); } .opt:focus-visible { outline-offset: -3px; border-radius: 14px; }
 .opt .t { display: flex; align-items: baseline; justify-content: space-between; } .opt .t b { font-size: 20px; line-height: 1.25; font-weight: 600; letter-spacing: -.025em; }
+.opt .nf { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 2px 10px; } .opt .fare { margin-left: auto; font-size: 14px; font-weight: 600; white-space: nowrap; }
 .opt small { font-size: 12.5px; color: var(--ink2); font-variant-numeric: tabular-nums; } .opt .nwt b { color: var(--ink); font-weight: 600; }
 .tbar { display: flex; gap: 2px; height: 26px; margin: 8px 0; font-size: 12px; font-weight: 600; } .tbar i { display: flex; align-items: center; justify-content: center; min-width: 3px; border-radius: 7px; font-style: normal; white-space: nowrap; overflow: hidden; }
 .tbar i, .steps > li { transition: opacity .16s; } .tbar.lit i:not(.hot) { opacity: .22; } .steps.lit > li:not(.hot) { opacity: .28; }
@@ -449,6 +450,9 @@ body.img #side2 { opacity: 1; visibility: visible; transform: none; transition: 
 #steps { position: absolute; inset: 0; display: none; flex-direction: column; } #side2[data-mode="trip"] #steps { display: flex; } #side2[data-mode="trip"] > :not(#steps) { display: none !important; } #steps .head { padding: 20px 20px 14px; }
 .tot { display: flex; gap: 8px; margin-bottom: 14px; } .tot span { flex: 1; padding: 8px 12px; border-radius: 12px; background: var(--card); font-size: 12px; color: var(--ink2); }
 .tot b { display: block; font-size: 18px; line-height: 1.25; font-weight: 600; letter-spacing: -.02em; color: var(--ink); } #steps .warn, .stepbox .warn { margin: 0 4px 12px; }
+.fares + .group { margin-top: 0; } .fares { margin-bottom: 14px; padding: 12px 16px 13px; font-variant-numeric: tabular-nums; } .fares h3 { margin: 0 0 4px; font-size: 14px; font-weight: 600; } .fares small { display: block; margin-top: 6px; font-size: 12.5px; line-height: 1.4; color: var(--ink2); }
+.fares p { display: flex; align-items: center; gap: 10px; margin: 0; padding: 5px 0; } .fares p span:not(.badge) { flex: 1; min-width: 0; font-size: 13px; line-height: 1.35; color: var(--ink2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .fares p b { font-size: 14px; font-weight: 500; white-space: nowrap; }
+.fares .sum { margin-top: 5px; padding: 9px 0 3px; border-top: 1px solid var(--line); } .fares .sum span:not(.badge) { font-size: 15px; font-weight: 600; color: var(--ink); } .fares .sum b { font-size: 16px; font-weight: 600; }
 .box { padding: 14px 14px 16px 4px; }
 .steps { list-style: none; margin: 0; padding: 0; } .steps li { position: relative; display: grid; grid-template-columns: 46px 22px 1fr; gap: 0 10px; min-height: 26px; } .steps li > div { min-width: 0; }
 .steps time { text-align: right; font-size: 13px; line-height: 22px; color: var(--ink2); font-variant-numeric: tabular-nums; }

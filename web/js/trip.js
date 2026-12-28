@@ -3,8 +3,9 @@
 import { map, inset, mapColour, showTrip } from "./map.js";
 import { fleet, isLive, screenOf, viewNow } from "./buses.js";
 import { ORIGIN, geo, pointAt } from "./road.js";
-import { ask, fareOf, initPlan, placeStops, retime, rideStops, search, stationOf, stopId, routesFrom, stopsNear, stopsOf, walkLine } from "./plan.js";
+import { ask, ownFare, initPlan, placeStops, retime, rideStops, search, stationOf, stopId, routesFrom, stopsNear, stopsOf, walkLine } from "./plan.js";
 import { find, loose, pasted, plain } from "./find.js";
+import { fareFor } from "./fare.js";
 import { metres, readWalk } from "./walk.js";
 let D, H, asked = null, live = { ts: 0, full: false, at: new Map(), on: new Set() };
 let ready = null, loaded = false, failed = "", entries = [], areas = [];
@@ -411,12 +412,14 @@ const firstWait = (o) => {
     const m = Math.round((l.start - now()) / 60);
     return `<small class="nwt">${H.esc(l.route.short)} ${l.live ? `arrives ${m < 1 ? "<b>now</b>" : `in ${m > 12 ? "about " : ""}<b>${m} min</b>`} ${LIVE}` : `in about ${Math.max(1, m)} min ${EST}`}</small>`;
 };
+const fareOf = (o) => fareFor(ridesOf(o).map(l => ({ route: l.route, also: l.also, start: l.start, end: l.end, brt: [l.from, l.to].every(s => /^[GH]/.test(stopId(s))) })), ownFare);
+const fareTotal = (o) => { const f = fareOf(o); return f ? `<b class="fare">${f.total}</b>` : ""; };
 export function paintTrip(el) {
     const os = trip.options, both = trip.from && trip.to, ways = os.filter(o => o.key !== "walk").length;
     H.put(el.querySelector("h1"), `<b>Plan a trip.</b> ${!both ? "Where to?" : trip.busy ? "Looking…" : os.length ? `${count(os.length, "way")} to go.` : "No way found."}`);
     const scale = Math.max(...os.map(o => o.end - o.start), 1), held = document.activeElement?.closest?.("[data-way]")?.dataset.way;
     H.put(el.querySelector(".ways"), failed ? `<div class="group empty">${H.esc(failed)}</div>` : (trip.note ? `<div class="group empty">${H.esc(trip.note)}</div>` : "") + (os.length
-        ? `<h2>Leaving now</h2><div class="group">${os.map(o => `<button class="opt${o.key === trip.key ? " on" : ""}" type="button" data-way="${H.esc(o.key)}" aria-pressed="${o.key === trip.key}"><span class="t"><b>${total(o.end - o.start)}</b><small>${clock(o.start)} – ${clock(o.end)}</small></span>${bar(o, scale)}${firstWait(o)}</button>`).join("")}</div>
+        ? `<h2>Leaving now</h2><div class="group">${os.map(o => `<button class="opt${o.key === trip.key ? " on" : ""}" type="button" data-way="${H.esc(o.key)}" aria-pressed="${o.key === trip.key}"><span class="t"><b>${total(o.end - o.start)}</b><small>${clock(o.start)} – ${clock(o.end)}</small></span>${bar(o, scale)}<span class="nf">${firstWait(o)}${fareTotal(o)}</span></button>`).join("")}</div>
       <div class="key"><span><i class="w"></i>Walk</span>${ways ? `<span><i class="q"></i>Wait</span><span><i class="r"></i>Bus, in its route's colour</span>` : ""}</div>
       <p class="note">${tripFilling() && ways ? "Still finding buses, so more waits may turn live soon.<br>" : ""}Live waits come from buses on the road. Estimated ones come from the timetable, and so can be off by some minutes.</p>`
         : !both ? `<p class="note">Type a place or an address, paste a Google Maps link, or tap the map. Your trip is worked out on your own device.</p>` : ""));
@@ -465,6 +468,14 @@ document.documentElement.addEventListener("pointerleave", pointAtStep);
 // ============================== the steps ==============================
 const row = (step, cls, time, node, body, c = "") => `<li class="${cls}"${step ? ` data-step="${step}"` : ""}${c ? ` style="--c:${c}"` : ""}><time>${time}</time><i class="n ${node}"></i><div>${body}</div></li>`;
 export const stepsHead = (o) => `<b>${total(o.end - o.start)}.</b> Arrive at ${clock(o.end)}.`;
+// What each bus costs, then the total
+function fareCard(o) {
+    const f = fareOf(o), rides = ridesOf(o);
+    if (!f)
+        return "";
+    const free = rides.some(l => [l.route, ...l.also].some(r => r.type === "Royaltrans" || ownFare(r))) ? "" : " Free with a free-travel card (KLG).";
+    return `<section class="group fares"><h3>Fare</h3>${rides.map((l, i) => `<p>${H.badge(l.route)}<span>${l.also.length ? `or ${l.also.slice(0, 5).map(r => H.esc(r.short)).join(", ")}` : `to ${H.esc(l.trip.head)}`}</span><b>${f.rides[i]}</b></p>`).join("")}${rides.length > 1 ? `<p class="sum"><span>Total</span><b>${f.total}</b></p>` : ""}<small>${f.notes.join(" ")}${free}</small></section>`;
+}
 export function stepsHtml(o) {
     const L = o.legs, out = [], rides = ridesOf(o);
     L.forEach((l, i) => {
@@ -485,13 +496,13 @@ export function stepsHtml(o) {
         const bus = l.bus && fleet.get(l.bus);
         out.push(row(i + "q", "wt gap", "", "", `<div class="wait"><b>Wait ${l.live ? "" : "about "}${w < 45 ? "under 1" : Math.round(w / 60)} min</b> ${l.live ? LIVE : EST}<small>${l.live ? (bus ? `<button type="button" class="see" data-bus="${H.esc(l.bus)}">Bus ${H.esc(l.bus)}</button> is on its way` : `Bus ${H.esc(l.bus)} is on its way`)
             : `From the timetable: every ${Math.max(1, Math.round(l.every / 60))} min`}</small></div>`));
-        out.push(row(i + "r", "rd", clock(l.start), "s", `<p><button type="button" class="see" data-route="${H.esc(l.route.id)}" title="See this route">${H.badge(l.route)}</button><span>to ${H.esc(l.trip.head)}</span></p>${l.also.length ? `<small>or ${l.also.slice(0, 5).map(r => H.esc(r.short)).join(", ")}, whichever comes first</small>` : ""}${fareOf(l.route) ? `<small>Its own fare: Rp ${fareOf(l.route).toLocaleString("id-ID")}</small>` : ""}`, c));
+        out.push(row(i + "r", "rd", clock(l.start), "s", `<p><button type="button" class="see" data-route="${H.esc(l.route.id)}" title="See this route">${H.badge(l.route)}</button><span>to ${H.esc(l.trip.head)}</span></p>${l.also.length ? `<small>or ${l.also.slice(0, 5).map(r => H.esc(r.short)).join(", ")}, whichever comes first</small>` : ""}`, c));
         const st = rideStops(l), k = st.length - 1;
         out.push(row(i + "r", "rd gap", "", "", `<details data-leg="${i}"><summary>${total(l.end - l.start)} · ${count(k, "stop")} ${H.icon.chev}</summary><ol>${st.slice(1, -1).map(s => `<li>${H.esc(D.stops[s]?.[0] || s)}</li>`).join("")}</ol></details>`, c));
         out.push(row(next ? i + 1 + (next.kind === "walk" ? "w" : "q") : "", next?.kind === "walk" ? "w" : "wt", clock(l.end), "s", `<b>${H.esc(nameOf(l.to))}</b><small>Get off here${next?.kind === "ride" ? " and wait for the next bus" : ""}</small>`));
     });
     const warn = [...new Set(rides.map(l => H.warning(l.route)).filter(Boolean))];
-    return warn.map(x => `<div class="warn">${x}</div>`).join("") + `<div class="tot"><span><b>${mins(o.walk)}</b>min walk</span>${rides.length ? `<span><b>${Math.round(o.wait / 60)}</b>min wait</span><span><b>${mins(o.ride)}</b>min on the bus</span>` : `<span><b>${far(o.m)}</b>on foot</span>`}</div><div class="group box"><ol class="steps">${out.join("")}</ol></div>`;
+    return warn.map(x => `<div class="warn">${x}</div>`).join("") + `<div class="tot"><span><b>${mins(o.walk)}</b>min walk</span>${rides.length ? `<span><b>${Math.round(o.wait / 60)}</b>min wait</span><span><b>${mins(o.ride)}</b>min on the bus</span>` : `<span><b>${far(o.m)}</b>on foot</span>`}</div>${fareCard(o)}<div class="group box"><ol class="steps">${out.join("")}</ol></div>`;
 }
 let memo = "";
 export function paintSteps(el) {

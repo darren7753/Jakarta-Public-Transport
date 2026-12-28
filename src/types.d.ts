@@ -37,7 +37,7 @@ export interface PlanData {                               // web/plan.json; stop
   at: ([edge: number, off: number, gap: number] | null)[];      // where it meets a path of web/walk.bin
   links: number[][];                                      // [stop, metres, stop, metres, ...]: other stops to change to on foot
   times: Record<string, number[]>;                        // trip id -> seconds from its first stop
-  dear: Record<string, number>;                           // route id -> its fare in rupiah, for the few that cost more than the usual 3,500
+  dear: Record<string, number>;                           // route id -> its own fare in rupiah: Royaltrans and the airport bus. The usual fares are in fare.ts
 }
 export interface PlacesJson { kinds: string[]; n: string[]; k: number[]; p: number[] }      // web/places.json; p: lat, lon, lat, lon... in 1e-5 degrees
 // /api/arrivals?stops=...: the buses on their way to those stops

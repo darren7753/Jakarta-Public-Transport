@@ -218,5 +218,5 @@ export function walkLine(q: Asked, l: WalkLeg): Spot[] {
   if (P.station[l.from] && P.station[l.from] === P.station[l.to] || !P.at[l.from] || !P.at[l.to]) return [where[l.from], where[l.to]];
   const r = reach(where[l.from], 700); return r && isFinite(metresTo(r, { ...spot(l.to), gap: 0 })) ? pathTo(r, spot(l.to), where[l.to]) : [where[l.from], where[l.to]];
 }
-export const fareOf = (r: Route) => P.dear[r.id] || 0;      // rupiah, where it isn't the usual fare
+export const ownFare = (r: Route) => P.dear[r.id] || 0;      // rupiah, for a route outside the usual fares; 0: not published
 export function rideStops(l: RideLeg): string[] { return l.trip.stops.slice(l.i, l.j + 1); }

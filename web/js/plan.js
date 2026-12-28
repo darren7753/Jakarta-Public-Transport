@@ -296,5 +296,5 @@ export function walkLine(q, l) {
     const r = reach(where[l.from], 700);
     return r && isFinite(metresTo(r, { ...spot(l.to), gap: 0 })) ? pathTo(r, spot(l.to), where[l.to]) : [where[l.from], where[l.to]];
 }
-export const fareOf = (r) => P.dear[r.id] || 0; // rupiah, where it isn't the usual fare
+export const ownFare = (r) => P.dear[r.id] || 0; // rupiah, for a route outside the usual fares; 0: not published
 export function rideStops(l) { return l.trip.stops.slice(l.i, l.j + 1); }

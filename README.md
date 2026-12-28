@@ -84,6 +84,7 @@ Pick a start and a destination by typing a place or an address, pasting a Google
 - **The walk is a real walk.** It follows OpenStreetMap's paths, streets and footbridges (23,700 km of them near the stops), not a straight line.
 - **The ride times are measured.** The timetable has every bus at about 12 km/h, even on a toll road. I recorded the whole city (3,900 buses) for 35 minutes and compared: in the city a bus takes about two thirds of the timetable's time, and on long stretches only a third.
 - **The live times are Transjakarta's own.** The planner, the route diagram and the bus panel all show the same arrival times, straight from the feed. They tend to be optimistic: in the same recording, a bus that was "10 minutes" away took about 14.
+- **The fare is worked out for the whole trip.** It uses the fares that start on 2 January 2027: one tap covers 3 hours, Mikrotrans costs IDR 2,000, other Transjakarta buses at most IDR 5,000 and Transjabodetabek IDR 10,000, changes included. A small receipt shows what each bus adds. Where the price isn't certain it says so: Royaltrans and the airport bus only have a 2026 price, and three Royaltrans routes have none.
 - **You don't have to type it exactly.** "Grand Indoensia" finds Grand Indonesia, and a full address with its floor, RT/RW and postcode finds the building or the street. The names come from OpenStreetMap, which has no house numbers here, so an address on a street becomes the middle of that street. For the exact spot, paste a Google Maps link: a shared short link is opened once to see where it leads, and that link is the only thing sent to Google.
 - **It runs in your browser.** The search is my own version of [RAPTOR](https://www.microsoft.com/en-us/research/publication/round-based-public-transit-routing/), which looks for everywhere you can get with one bus, then two, then three. It takes about 30 ms. I checked it against a slow method that tries everything, on 1,200 random trips: 99.6% came out the same. On top of that it avoids getting off a bus only to catch the same route again, which changes about 1 trip in 65.
 
@@ -353,6 +354,7 @@ src/                  the page's code in TypeScript
   trip.ts             plan a trip: the boxes, the ways to go, the steps
   find.ts             finding a place by name, address or Google Maps link
   plan.ts             finds the ways to go and works out their times
+  fare.ts             what a trip costs
   walk.ts             the shortest way on foot
   vehicles.ts         hull number → bus model
 web/                  what the server sends to the browser
@@ -384,6 +386,7 @@ web/                  what the server sends to the browser
 |---|---|---|
 | Live bus positions | Transjakarta TiJe app API | Unofficial |
 | Routes, stops, schedule | [Transjakarta GTFS](https://gtfs.transjakarta.co.id), © 2026 PT Transportasi Jakarta ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)) | Official |
+| Fares | [Dishub DKI Jakarta](https://dishub.jakarta.go.id/dekat-bersahabat-jauh-lebih-hemat-tarif-integrasi-transum-jakarta-rp250-per-kilometer-maksimal-rp10-000/), from 2 January 2027; Royaltrans and the airport bus from the GTFS (2026 prices) | Official |
 | Route colours | [Transjakarta route page](https://transjakarta.co.id/rute) | Official |
 | Bus types per hull number | [Wikipedia: Armada Transjakarta](https://id.wikipedia.org/wiki/Armada_Transjakarta), checked against [en.wikipedia](https://en.wikipedia.org/wiki/Transjakarta), [Wikimedia Commons](https://commons.wikimedia.org/wiki/Category:Transjakarta) photos and Damri's delivery counts | Open |
 | Traffic cameras, DKI | [Pemprov DKI Jakarta](https://jakcctv.jakarta.go.id/publik) | Official |

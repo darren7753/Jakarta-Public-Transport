@@ -358,12 +358,13 @@ for r in rows("transfers.txt"):                                        # station
 sec = lambda t: (lambda h, m, s: h * 3600 + m * 60 + s)(*map(int, t.split(":")))
 idx = {s: i for i, s in enumerate(used)}
 price = {f["fare_id"]: int(float(f["price"])) for f in rows("fare_attributes.txt")}
+own = {r["route_id"] for r in rows("routes.txt") if r["route_desc"] == "Royaltrans" or r["route_id"] == "SH2"}      # outside the usual fares (src/fare.ts)
 plan = {
     "stops": used,
     "at": [[at[s][0], round(at[s][1]), round(at[s][2])] if at[s] else None for s in used],
     "station": [parent[s] or 0 for s in used],
     "links": [[x for o, v in links[s].items() for x in (idx[o], v)] for s in used],
-    "dear": {r["route_id"]: price[r["fare_id"]] for r in rows("fare_rules.txt") if price.get(r["fare_id"], 0) > 3500},
+    "dear": {r["route_id"]: price[r["fare_id"]] for r in rows("fare_rules.txt") if r["route_id"] in own and price.get(r["fare_id"])},
     "times": {t: [sec(r["arrival_time"]) - sec(v[0]["arrival_time"]) for r in v] for t, v in st_by_trip.items()},
 }
 (WEB / "plan.json").write_text(json.dumps(plan, separators=(",", ":")), encoding="utf-8")
