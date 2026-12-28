@@ -390,11 +390,20 @@ body.img #side2 { opacity: 1; visibility: visible; transform: none; transition: 
 .pick b { display: block; font-size: 17px; font-weight: 600; letter-spacing: -.02em; } .pick small { display: block; font-size: 13.5px; line-height: 1.35; color: var(--ink2); }
 .hello:focus { outline: 0; } @media (pointer: coarse) { #guide :focus-visible { outline: 0; } }
 #guide .skip { min-height: 44px; padding: 0 14px; color: var(--link); font-size: 15px; font-weight: 500; } .hello .skip { display: block; width: 100%; }
-.hole { position: absolute; box-shadow: 0 0 0 200vmax rgba(0, 0, 0, .5); transition: left .4s var(--spring), top .4s var(--spring), width .4s var(--spring), height .4s var(--spring); }
-.tipcard { position: absolute; width: min(330px, calc(100% - 24px)); padding: 16px 16px 12px 18px; border-radius: 20px; background: var(--card); box-shadow: var(--shadow); transition: left .4s var(--spring), top .4s var(--spring); }
-.tipcard h2 { margin: 0 0 3px; font-size: 17px; font-weight: 600; letter-spacing: -.02em; color: var(--ink); } .tipcard p { margin: 0; font-size: 14.5px; line-height: 1.4; color: var(--ink2); }
-.nav { display: flex; align-items: center; margin-top: 10px; } .dots { flex: 1; display: flex; gap: 6px; } .dots i { width: 7px; height: 7px; border-radius: 4px; background: var(--quiet); transition: width .3s; } .dots i.on { width: 19px; background: var(--accent); }
-.nav .next { min-height: 36px; padding: 0 18px; border-radius: 18px; background: var(--accent); color: #fff; font-size: 15px; font-weight: 500; }
+/* everything the map can do, in one list; two columns where there is room */
+.can { display: flex; flex-direction: column; padding: 24px 0 14px; overflow: hidden; } .can h1 { margin: 0 22px 6px; }
+.can .all { display: flex; flex-direction: column; flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 0 16px 14px; } .can h2 { margin: 0 6px 8px; font-size: 15px; font-weight: 600; letter-spacing: -.018em; }
+.can .row { min-height: 56px; } .can .row i { flex: none; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 10px; background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--link); }
+.can > .next { flex: none; min-height: 48px; margin: 10px 16px 0; border-radius: 24px; font-size: 16px; }
+.can section { padding-top: 16px; } .can section:nth-child(3) { order: 2; } .can section:nth-child(2) { order: 3; } .can section:nth-child(4) { order: 4; }      /* one column: getting there, buses, the map, good to know */
+@media (min-width: 820px) { .can { width: min(800px, calc(100% - 32px)); } .can .all { display: block; columns: 2; column-gap: 16px; } .can section { break-inside: avoid; } .can > .next { width: 280px; align-self: center; } }
+.hole { position: absolute; box-shadow: 0 0 0 200vmax rgba(0, 0, 0, .5); }
+.tipcard { position: absolute; width: min(340px, calc(100% - 24px)); padding: 16px 16px 10px 18px; border-radius: 20px; background: var(--card); box-shadow: var(--shadow); }
+#guide.on .hole { transition: left .4s var(--spring), top .4s var(--spring), width .4s var(--spring), height .4s var(--spring); } #guide.on .tipcard { transition: left .4s var(--spring), top .4s var(--spring); }
+.tipcard h2 { margin: 0 34px 3px 0; font-size: 17px; font-weight: 600; letter-spacing: -.02em; color: var(--ink); } .tipcard p { margin: 0; font-size: 14.5px; line-height: 1.4; color: var(--ink2); }
+.tipcard .x { position: absolute; right: 10px; top: 10px; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: var(--fill); color: var(--ink2); } .tipcard .x::before { content: ""; position: absolute; inset: -7px; }
+.nav { display: flex; align-items: center; justify-content: space-between; margin-top: 8px; } #guide .nav .skip { margin-left: -14px; }
+#guide .next { background: var(--accent); color: #fff; font-weight: 500; } .nav .next { min-height: 36px; padding: 0 18px; border-radius: 18px; font-size: 15px; }
 
 /* ---------- narrow windows: the panel becomes a bottom sheet ---------- */
 @media (max-width: 760px) {

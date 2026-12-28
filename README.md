@@ -60,7 +60,9 @@ So I built a dashboard that puts all of that on one map. The long-term goal is t
 
 ### Every bus, or just your trip
 
-The first visit asks one question: plan a trip, or see every bus? Three short tips follow, and all of it can be skipped. Planning a trip loads only the buses that could take you there, which used about a seventh of the data in my test (10 MB an hour instead of 67). **All buses** in Map options switches between the two at any time, and the choice is remembered.
+The first visit asks one question: plan a trip, or see every bus? Planning a trip loads only the buses that could take you there, which used about a seventh of the data in my test (10 MB an hour instead of 67). **All buses** in Map options switches between the two at any time, and the choice is remembered.
+
+Then comes a list of everything the map can do, 15 things on one page. Tap one and the map opens it for real, with a short tip pointing at it. Going back to the list puts everything back as you left it. **Show the guide** in Map options opens the list again.
 
 On a phone the panel sits at the bottom. Drag it down to see the map, or up to read the list.
 
@@ -354,7 +356,7 @@ src/                  the page's code in TypeScript
   cctv.ts             camera spots along the road, the video players (mpegts.js for Molecool, hls.js for the rest)
   weather.ts          warnings, forecast chips, time bar
   sheet.ts            the panel you drag up and down on a phone
-  guide.ts            the first-visit question and tips
+  guide.ts            the first-visit question and the guide to every feature
   trip.ts             plan a trip: the boxes, the ways to go, the steps
   find.ts             finding a place by name, address or Google Maps link
   plan.ts             finds the ways to go and works out their times

@@ -71,9 +71,9 @@ function nameAt(p: Spot) {
 }
 
 let recent: Place[] = []; try { recent = JSON.parse(localStorage.getItem("tj.places") || "[]").filter((p: Place) => p?.name && p.at?.length === 2); } catch (e) {}
-export function setEnd(which: End, p: Place | null) {
+export function setEnd(which: End, p: Place | null, remember = true) {
   trip[which] = p; asked = null; sure = false;
-  if (p && p.name !== MINE) { recent = [p, ...recent.filter(x => x.name !== p.name)].slice(0, 5); try { localStorage.setItem("tj.places", JSON.stringify(recent)); } catch (e) {} }
+  if (p && remember && p.name !== MINE) { recent = [p, ...recent.filter(x => x.name !== p.name)].slice(0, 5); try { localStorage.setItem("tj.places", JSON.stringify(recent)); } catch (e) {} }
   trip.options = []; trip.key = null; trip.note = "";
   trip.editing = !trip.from ? "from" : !trip.to ? "to" : null;
   H.changed("options"); draw(); compute();

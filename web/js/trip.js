@@ -85,11 +85,11 @@ try {
     recent = JSON.parse(localStorage.getItem("tj.places") || "[]").filter((p) => p?.name && p.at?.length === 2);
 }
 catch (e) { }
-export function setEnd(which, p) {
+export function setEnd(which, p, remember = true) {
     trip[which] = p;
     asked = null;
     sure = false;
-    if (p && p.name !== MINE) {
+    if (p && remember && p.name !== MINE) {
         recent = [p, ...recent.filter(x => x.name !== p.name)].slice(0, 5);
         try {
             localStorage.setItem("tj.places", JSON.stringify(recent));

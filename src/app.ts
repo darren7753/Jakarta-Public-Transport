@@ -11,9 +11,11 @@ import { initWeather, routeWarning, bolted, showChips, placeWx } from "./weather
 import { clearTrip, initTrip, trip, chosen, tripBus, tripRoutes, tripHead, tripBody, wireTrip, paintTrip, paintSteps, stepsHead, tripBox, draw as drawTrip, setOpen as setTripOpen, setEnd, wantsPoint, pickPoint, tagBus } from "./trip.js";
 import { askArrivals, boardOf, findStops, haltOf, initStops } from "./stop.js";
 import { startGuide, guiding } from "./guide.js";
+import type { Feature } from "./guide.js";
 import { sheet, setStage, stageNow, onStage, covers, paintSheet } from "./sheet.js";
 import type { LngLat, PaddingOptions } from "maplibre-gl";
 import type { Halt } from "./stop.js";
+import type { Place } from "./trip.js";
 import type { ArrivalsAnswer, Box, BusReport, CamAhead, CamSpot, LiveAnswer, LiveBus, LookAnswer, ModelId, Pt, Rgb, Route, RouteImages, Schedule, Shapes, StopKind, Trip } from "./types.js";
 
 // One level of the panel, as made by listView, routeView, busView and camView
@@ -305,7 +307,7 @@ function tripChanged(what: "picked" | "options" | "times") {
   if (stepsOn && !chosen()) { stepsOn = false; showView(-1); }
   current?.update(); paintSide(); if (route || bus) return;
   if (what === "times") { styleAll(); return; }
-  syncMap(); if (what === "picked" && chosen()) { (document.activeElement as HTMLElement | null)?.blur(); setStage("half"); } layout(false); if (what === "picked") fitTrip();
+  syncMap(); if (what === "picked" && chosen()) { if (!guiding()) (document.activeElement as HTMLElement | null)?.blur(); setStage("half"); } layout(false); if (what === "picked") fitTrip();
 }
 const paintSide = () => { const o = chosen(), s = $("steps"); if (!o || tight.matches) return; if (!s.firstChild) s.innerHTML = `<div class="head"><h1></h1></div><div class="scroll"></div>`; put(s.querySelector("h1"), stepsHead(o)); paintSteps(s.querySelector(".scroll")!); };
 
@@ -809,7 +811,7 @@ const opts = card("opts", "c-opts"), srcs = card("srcs", "c-src");
 opts(false); srcs(false);
 $("c-opts").onclick = () => { srcs(false); opts(!$("opts").classList.contains("on")); };
 $("c-src").onclick = () => { opts(false); srcs(!$("srcs").classList.contains("on")); };
-document.addEventListener("pointerdown", e => { if (!(e.target as Element).closest("#opts, #c-opts")) opts(false); if (!(e.target as Element).closest("#srcs, #c-src")) srcs(false); });
+document.addEventListener("pointerdown", e => { if (guiding()) return; if (!(e.target as Element).closest("#opts, #c-opts")) opts(false); if (!(e.target as Element).closest("#srcs, #c-src")) srcs(false); });
 const paintTheme = () => $("theme").querySelectorAll("button").forEach(b => { b.classList.toggle("on", (b.dataset.v === "dark") === dark); b.setAttribute("aria-pressed", String((b.dataset.v === "dark") === dark)); });
 $("theme").onclick = e => { const b = (e.target as Element).closest("button"); if (!b) return; setTheme(b.dataset.v === "dark"); paintTheme(); colourBuses(); uploadBuses(); redrawLine(); };
 paintTheme();
@@ -832,15 +834,67 @@ function howLive() {
   howBox.showModal(); howBox.scrollTop = 0;               // on a phone held sideways, focusing Done would scroll past the title
 }
 howBox.onclick = e => { if (e.target === howBox || (e.target as Element).closest("button")) howBox.close(); };      // Done, or a click outside the card
-const guide = () => startGuide({
+// ============================== the guide opens things (guide.ts) ==============================
+// It shows each feature for real: an example route, stop and trip, unless you have your own open. `before` is where you were, so going back to its list puts everything back.
+interface Before { service: string | null; route: string | null; bus: string | null; halt: OpenStop | null; tripOn: boolean; stepsOn: boolean; follow: boolean; hide1: boolean; hide2: boolean; mode: string; tilted: boolean; stage: ReturnType<typeof stageNow>; from: Place | null; to: Place | null; ret: { center: LngLat; zoom: number } | null; at: { center: LngLat; zoom: number } }
+let before: Before | null = null, turnNo = 0, example = false;      // turnNo: which `open` is the newest, so a slow one gives up; example: the planner shows our trip, not yours
+const wait = (ms: number) => new Promise(r => setTimeout(r, ms));
+async function until(ok: () => unknown, ms: number) { const mine = turnNo, t = performance.now(); while (mine === turnNo && !ok() && performance.now() - t < ms) await wait(120); return mine === turnNo && !!ok(); }
+const tilt = (v: boolean) => { if (tilted !== v) { setTilt(v); paintTilt(); } };
+const closeAll = () => { halt = null; tripOn = stepsOn = false; setTripOpen(false); drawTrip(); };
+async function showMe(what: Feature) {
+  const mine = ++turnNo; opts(false); srcs(false);
+  const b = before ||= { service, route, bus, halt, tripOn, stepsOn, follow, hide1, hide2, mode, tilted, stage: stageNow(), from: trip.from, to: trip.to, ret: returnCam, at: { center: map.getCenter(), zoom: map.getZoom() } };
+  if (hide1) { hide1 = false; pillText(); }
+  show2 = false; hide2 = b.hide2; mode = b.mode; setStage("half"); tilt(what === "three" || b.tilted);
+  const one = D.routes.find(r => r.short === "1") || D.routes[0], stop = findStops("bundaran hi")[0] || haltOf(one.trips[0].stops[0])!;
+  const home = (cam: Move = fitList) => { closeAll(); go({ service: null }, { cam }); };
+  if (what === "trip" || what === "fare") {
+    halt = null; stepsOn = false;
+    if (!trip.from || !trip.to || !example && !trip.busy && !trip.options.length) {
+      example = true; setTripOpen(false); clearTrip();
+      setEnd("from", { name: "Monumen Nasional", at: [-6.17625, 106.8229] }, false); setEnd("to", { name: "Blok M", at: [-6.24331, 106.80175] }, false);
+    }
+    tripOn = true; setTripOpen(true); go({ service: null }, { cam: fitTrip }); drawTrip();
+    if (what === "fare" && await until(chosen, 15000)) { stepsOn = tight.matches; showView(1); layout(); paintSide(); }
+  } else if (what === "stop") { closeAll(); service = route = bus = null; openStop(stop.key); }
+  else if (what === "three") home(() => map.easeTo({ center: [stop.at[1], stop.at[0]], zoom: 16.4, ...pose(), duration: 1200, easing: ease }));
+  else if (what === "route" || what === "diagram") {
+    const id = route || one.id; if (!route) closeAll();
+    go({ ...(route ? {} : { service: null }), route: id }, { cam: () => route === id && !bus && fitRoute() });
+    if (what === "diagram") { mode = "live"; paintMode(); show2 = true; hide2 = false; await openMap(id); if (mine === turnNo) { layout(); current!.update(); } }
+  } else if (what === "bus" || what === "camera" || what === "follow") {
+    if (!bus || !isLive(fleet.get(bus)!.b)) {            // yours, or one of the example route with a camera not far ahead
+      if (route !== one.id || bus) { closeAll(); go({ service: null, route: one.id }, { cam: () => route === one.id && !bus && fitRoute() }); }
+      const those = () => [...fleet.values()].filter(e => e.b.route === one.id && isLive(e.b)), next = (e: LiveBus) => camsAhead(e)?.find(p => p.d > 150)?.d ?? 1e9;
+      if (!await until(() => those().length, 15000)) return;
+      await until(() => those().some(e => next(e) < 1500), 2500); if (mine !== turnNo) return;
+      openBus(those().sort((a, b) => next(a) - next(b))[0].b.id); await wait(80); if (mine !== turnNo) return;
+    } else layout();
+    if (what === "follow" && !follow) setFollow(true);
+  } else {                                               // on the first page
+    home();
+    if (what === "options" || what === "weather" && !$<HTMLInputElement>("showwx").checked) opts(true);
+  }
+}
+function putBack() {
+  const b = before; turnNo++; before = null; opts(false); srcs(false); if (!b) return;
+  setTripOpen(false); if (example) { clearTrip(); trip.from = b.from; trip.to = b.to; example = false; }
+  tilt(b.tilted); ({ hide1, hide2, mode, halt, tripOn, stepsOn } = b); show2 = false;
+  const id = b.bus && fleet.has(b.bus) ? b.bus : null;
+  go({ service: b.service, route: b.route, bus: id }, { dir: -1, cam: () => map.easeTo({ ...b.at, ...pose(), duration: 700, easing: ease }) });
+  returnCam = b.ret; setTripOpen(tripOn); drawTrip(); setStage(b.stage); layout(false); pillText();
+  if (id && b.follow) setFollow(true);
+}
+const guide = (first: boolean) => startGuide({
   pick: what => {
     setShow(what === "skip" ? sheet.matches ? "lite" : "all" : what); if (camOpen != null) up(false);
-    if (what === "trip") openTrip(); else if (what === "all") { halt = null; tripOn = stepsOn = false; setTripOpen(false); drawTrip(); go({ service: null }, { cam: () => fitList() }); }
+    if (what === "trip") openTrip(); else if (what === "all") { closeAll(); go({ service: null }, { cam: () => fitList() }); }
   },
-  ready: () => { opts(false); srcs(false); if (hide1) setHide1(false); setStage("half"); },
-  map: () => { const g = 8, r = innerWidth - inset.right - (sheet.matches ? g : 68); return new DOMRect(inset.left + g, g, r - inset.left - g, innerHeight - inset.bottom - 2 * g); },
-});
-$("again").onclick = () => { opts(false); guide(); };
+  open: showMe, back: putBack, stay: () => { turnNo++; before = null; example = false; },
+  example: () => example ? "Here is an example. " : "",
+}, first);
+$("again").onclick = () => { opts(false); guide(false); };
 $("allstops").onchange = () => D && syncMap();
 $<HTMLInputElement>("showcams").checked = camsOn;
 try { $<HTMLInputElement>("showwx").checked = localStorage.getItem("tj.wxChips") !== "0"; } catch (e) {}
@@ -953,7 +1007,7 @@ Promise.all([fetch("data.json").then(r => r.json()), fetch("route_images.json").
   $<HTMLInputElement>("showall").checked = !lite();
   if (start === "trip") openTrip();
   poll(); look(); loadRoads();
-  if (!start) guide();
+  if (!start) guide(true);
   initWeather(D, { onChange: () => current?.update(), state: () => ({ follow, hide1 }) });
   setTimeout(warm, 3000);                                // fetch the video player early, so the first camera only waits for its video
 }).catch(e => { console.error(e); $("side").innerHTML = `<div class="view"><div class="head" style="padding-top:28px"><h1><b>Transjakarta.</b> The route data could not be loaded.</h1><div class="warn">Open this page through the server: uv run live_server.py</div></div></div>`; });
