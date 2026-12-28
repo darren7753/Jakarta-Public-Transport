@@ -1,0 +1,61 @@
+export let lang = document.documentElement.lang === "id" ? "id" : "en"; // picked by the script at the top of index.html: the last choice, else the browser's own language
+export const tr = (en, id) => lang === "id" ? id : en;
+export const num = (n, digits = 0, least = 0) => n.toLocaleString(lang === "id" ? "id-ID" : "en-US", { maximumFractionDigits: digits, minimumFractionDigits: least }); // 3,427 and 1.2, or 3.427 and 1,2
+export const many = (k, one, more, id) => `${num(k)} ${tr(k === 1 ? one : more, id)}`; // Indonesian has no plural
+export const min = (m) => `${m} ${tr("min", "mnt")}`;
+export const sec = (s) => `${s} ${tr("s", "dtk")}`;
+const told = [];
+export const onLang = (f) => { told.push(f); };
+export function setLang(l) {
+    if (l === lang)
+        return;
+    lang = l;
+    try {
+        localStorage.setItem("tj.lang", l);
+    }
+    catch (e) { }
+    paintPage();
+    told.forEach(f => f());
+}
+// The switch: in Map options and on the first screen. Each language is called by its own name.
+export const langSwitch = () => `<div class="seg langs" role="group" aria-label="${tr("Language", "Bahasa")}">${[["en", "English"], ["id", "Indonesia"]].map(([l, name]) => `<button type="button" lang="${l}" data-lang="${l}" class="${l === lang ? "on" : ""}" aria-pressed="${l === lang}">${name}</button>`).join("")}</div>`;
+// ============================== the texts written in index.html ==============================
+const PAGE = {
+    "Routes and buses": "Rute dan bus", "Show the panel": "Tampilkan panel", "Your bus: click to open it": "Bus kamu: klik untuk membukanya", "Weather forecast": "Prakiraan cuaca",
+    "Route map": "Peta rute", "Live": "Langsung", "Original": "Asli", "Hide the route map": "Tutup peta rute", "What the symbols mean": "Arti simbol", "The steps of your trip": "Langkah perjalanan kamu",
+    "Fit page": "Paskan", "Zoom out": "Perkecil", "Zoom in": "Perbesar", "Weather forecast time": "Waktu prakiraan cuaca", "Weather for this area": "Cuaca di area ini",
+    "While following the bus": "Saat mengikuti bus", "Turn with bus": "Ikut arah bus", "The map turns so the bus always heads up": "Peta berputar sehingga bus selalu menghadap ke atas",
+    "Fixed map": "Peta tetap", "The map does not turn; the bus stays in the centre": "Peta tidak berputar; bus tetap di tengah",
+    "Show the whole route": "Lihat seluruh rute", "Show the whole network": "Lihat seluruh jaringan", "Compass: click to face north": "Kompas: klik untuk menghadap utara", "Drag to turn the map, click to face north": "Geser untuk memutar peta, klik untuk menghadap utara",
+    "Map options": "Opsi peta", "Light": "Terang", "Dark": "Gelap", "All buses": "Semua bus", "More data and battery": "Boros kuota & baterai", "All stops": "Semua halte", "Cameras": "Kamera", "Weather": "Cuaca", "Show the guide": "Lihat panduan",
+    "Sources": "Sumber data", "Where every part of this map comes from": "Asal setiap bagian peta ini", "Unofficial": "Tidak resmi", "Official": "Resmi", "Open source": "Sumber terbuka", "Account": "Akun",
+    "Live buses": "Posisi bus", "Transjakarta TiJe app API": "API aplikasi TiJe Transjakarta", "Routes, stops, schedule": "Rute, halte, jadwal", ", adapted for this map": ", disesuaikan untuk peta ini", "Fares": "Tarif",
+    "Royaltrans and airport bus: Transjakarta GTFS, 2026": "Royaltrans dan bus bandara: GTFS Transjakarta, 2026", "Route colours": "Warna rute", "Official route maps": "Peta rute resmi",
+    "Bus types": "Jenis bus", "Wikipedia, Commons photos & Damri": "Wikipedia, foto Commons & Damri", "Traffic cameras, DKI": "Kamera lalu lintas, DKI", "Traffic cameras, Bali Tower": "Kamera lalu lintas, Bali Tower", "Traffic cameras, others": "Kamera lalu lintas, lainnya",
+    "Region codes": "Kode wilayah", "Map": "Peta", "OpenFreeMap · © OpenMapTiles · © OpenStreetMap contributors": "OpenFreeMap · © OpenMapTiles · © kontributor OpenStreetMap", "Software": "Perangkat lunak",
+    "Footpaths and places": "Jalan kaki dan tempat", "OpenStreetMap, via Geofabrik": "OpenStreetMap, lewat Geofabrik", "Icons": "Ikon",
+};
+// The dates in Sources, so a new date there needs no translating
+const MONTHS = { May: "Mei", Aug: "Agu", Oct: "Okt", Dec: "Des" }, day = (s) => s.replace(/\b(May|Aug|Oct|Dec)\b/g, m => MONTHS[m]);
+const DATED = [
+    [/^Copy of (\d.+)$/, (_, d) => `Salinan ${day(d)}`], [/^Version of (\d.+)$/, (_, d) => `Versi ${day(d)}`], [/^Version (\d.+)$/, (_, v) => `Versi ${v}`],
+    [/^From (\d.+), copy of (\d.+)$/, (_, a, b) => `Mulai ${day(a)}, salinan ${day(b)}`],
+];
+const inId = (s) => { if (PAGE[s])
+    return PAGE[s]; for (const [re, f] of DATED) {
+    const m = re.exec(s);
+    if (m)
+        return f(...m);
+} return undefined; };
+const page = []; // one for each text found, once, before anything else has written on the page
+const tree = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+for (let n = tree.nextNode(); n; n = tree.nextNode()) {
+    const t = n, en = t.data.trim(), id = !t.parentElement.closest("script") && inId(en);
+    if (id)
+        page.push(l => { t.data = l === "id" ? id : en; });
+}
+document.querySelectorAll("[title],[aria-label]").forEach(e => ["title", "aria-label"].forEach(a => { const en = e.getAttribute(a), id = en && inId(en); if (id)
+    page.push(l => e.setAttribute(a, l === "id" ? id : en)); }));
+function paintPage() { document.documentElement.lang = lang; page.forEach(f => f(lang)); }
+if (lang === "id")
+    paintPage();

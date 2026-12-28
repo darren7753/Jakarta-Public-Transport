@@ -369,7 +369,7 @@ body.img #side2 { opacity: 1; visibility: visible; transform: none; transition: 
 .seg button.on { background: var(--seg); box-shadow: 0 1px 4px rgba(0, 0, 0, .14); }
 #imgtabs { background: rgba(29, 29, 31, .07); border-radius: 16px; } #imgtabs button { border-radius: 14px; padding: 5px 10px; } #imgtabs .on { background: #fff; }
 .sw { display: flex; align-items: center; justify-content: space-between; height: 44px; padding: 0 4px; font-size: 15px; cursor: pointer; }
-.seg + .sw { margin-top: 8px; } .sw + .sw { border-top: 1px solid var(--line); }
+.seg + .sw, .seg + #lang, #lang + .sw { margin-top: 8px; } .hello .langs { margin-bottom: 18px; } .sw + .sw { border-top: 1px solid var(--line); }
 .sw input { position: absolute; opacity: 0; } .sw i { width: 46px; height: 28px; border-radius: 14px; background: var(--quiet); position: relative; transition: background .25s; }
 .sw i::after { content: ""; position: absolute; left: 2px; top: 2px; width: 24px; height: 24px; border-radius: 50%; background: var(--knob); box-shadow: 0 2px 5px rgba(0, 0, 0, .2); transition: transform .35s var(--spring); }
 .sw input:checked + i { background: var(--accent); } .sw input:checked + i::after { transform: translateX(18px); }

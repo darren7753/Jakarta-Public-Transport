@@ -1,6 +1,7 @@
 // Stops near me: the closest stops on foot, what you can still catch there, and the marks on the map. app.ts opens it and shows the panel.
 // Where you are stays in the browser; the server is only asked about the stops.
 import { map, inset } from "./map.js";
+import { min } from "./lang.js";
 import { far } from "./cctv.js";
 import { reach, metres } from "./walk.js";
 import { stopId, stopsNear, walkSecs, walkThere } from "./plan.js";
@@ -91,7 +92,7 @@ export function cards(o, now) {
     return out;
 }
 export const pathThere = (o, h) => { const n = o.stops.find(x => x.h === h); return n && !n.air && o.on ? walkThere(o.on, n.s) : null; };
-export const away = (n) => onFoot(n) ? `${Math.max(1, Math.round(n.secs / 60))} min` : far(n.m);
+export const away = (n) => onFoot(n) ? min(Math.max(1, Math.round(n.secs / 60))) : far(n.m);
 // ============================== on the map: you, and the minutes to each stop ==============================
 const box = document.getElementById("nearmarks");
 let pins = [], me = null, lit = ""; // lit: the stop the mouse is on, here or in the list

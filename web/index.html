@@ -5,7 +5,11 @@
 <title>Transjakarta Live</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23007aff'/%3E%3Cpath d='M9 8.5h14a2 2 0 0 1 2 2V22H7V10.500a2 2 0 0 1 2-2z' fill='%23fff'/%3E%3Cpath d='M9.500 11h13v5h-13z' fill='%23007aff'/%3E%3Ccircle cx='11' cy='22.500' r='2' fill='%23fff'/%3E%3Ccircle cx='21' cy='22.500' r='2' fill='%23fff'/%3E%3C/svg%3E">
-<script>try { if (localStorage.getItem("tj.theme") === "dark") document.documentElement.dataset.theme = "dark"; } catch (e) {}</script>
+<script>
+// The language: the last choice, else the browser's own (Javanese and Sundanese get Indonesian)
+try { document.documentElement.lang = localStorage.getItem("tj.lang") || (/^(id|in|jv|su)\b/i.test(navigator.language) ? "id" : "en"); } catch (e) {}
+try { if (localStorage.getItem("tj.theme") === "dark") document.documentElement.dataset.theme = "dark"; } catch (e) {}
+</script>
 <link rel="preconnect" href="https://tiles.openfreemap.org" crossorigin>
 <link rel="stylesheet" href="vendor/maplibre-gl.css">
 <link rel="stylesheet" href="styles.css">
@@ -77,6 +81,7 @@
 </section>
 <div id="opts" class="panel" role="group" aria-label="Map options">
   <div class="seg" id="theme"><button type="button" data-v="light">Light</button><button type="button" data-v="dark">Dark</button></div>
+  <div id="lang"></div>
   <label class="sw"><span>All buses<small>More data and battery</small></span><input type="checkbox" id="showall" checked><i></i></label>
   <label class="sw"><span>All stops</span><input type="checkbox" id="allstops"><i></i></label>
   <label class="sw"><span>Cameras</span><input type="checkbox" id="showcams" checked><i></i></label>
@@ -93,8 +98,9 @@ addEventListener("error", e => {
   const side = document.getElementById("side");
   if (side.querySelector(".view, .head")) return;
   const p = document.createElement("div"); p.className = "head"; p.style.paddingTop = "24px";
-  p.innerHTML = '<h1><b>Transjakarta.</b> The page could not start.</h1><div class="warn"></div>';
-  p.lastChild.textContent = e.message || "A file did not load: " + (e.target.src || e.target.href || "unknown");
+  const id = document.documentElement.lang === "id";
+  p.innerHTML = `<h1><b>Transjakarta.</b> ${id ? "Halaman ini gagal dimulai." : "The page could not start."}</h1><div class="warn"></div>`;
+  p.lastChild.textContent = e.message || (id ? "Ada berkas yang gagal dimuat: " : "A file did not load: ") + (e.target.src || e.target.href || "unknown");
   side.append(p);
 }, true);
 </script>

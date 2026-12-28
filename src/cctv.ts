@@ -5,6 +5,7 @@
 // One stream at a time, and only while it is on screen.
 import { X, Y, tripOf, routeTrips, geo, nearest } from "./road.js";
 import { alongAt, alongBehind, spotBehind, ageOf, headingAt, behindAt, BEHIND } from "./buses.js";
+import { min, num } from "./lang.js";
 import type HlsType from "hls.js";
 import type { ErrorData, HlsConfig } from "hls.js";
 import type MpegtsLib from "mpegts.js";
@@ -113,8 +114,8 @@ export function secondsTo(e: LiveBus, d: number, now = performance.now()) {
 }
 // The same for getting a camera ready in time: not later than at the speed it drives now
 export const secondsAtMost = (e: LiveBus, d: number) => Math.min(secondsTo(e, d), d / Math.max(3, e.speed?.kmh! / 3.6 || 0));
-export const far = (m: number) => m < 1000 ? `${m < 300 ? Math.max(10, Math.round(m / 10) * 10) : Math.round(m / 50) * 50} m` : `${(m / 1000).toFixed(m < 9950 ? 1 : 0)} km`;
-export const soon = (sec: number) => sec < 45 ? "<1 min" : `~${Math.round(sec / 60)} min`;
+export const far = (m: number) => m < 1000 ? `${m < 300 ? Math.max(10, Math.round(m / 10) * 10) : Math.round(m / 50) * 50} m` : `${num(m / 1000, m < 9950 ? 1 : 0, m < 9950 ? 1 : 0)} km`;
+export const soon = (sec: number) => min(sec < 45 ? "<1" : `~${Math.round(sec / 60)}`);
 
 // ============================== the player ==============================
 // Two <video> slots in the card: the one on screen, and one the next camera loads into (player.prepare, shortly before it is needed)

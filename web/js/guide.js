@@ -1,54 +1,60 @@
+// The guide. First visit: one question (plan a trip, or see every bus), then the list of everything the map can do. "Show the guide" in Map options opens the list.
+// Tap a line and app.ts opens the real thing (Host.open); a tip points at it. Then back to the list, on to the next, or close the guide and stay there.
+// A new feature needs a line in ITEMS, and a case in showMe() in app.ts if it isn't on the first page.
+import { langSwitch, setLang, tr } from "./lang.js";
 const phone = matchMedia("(max-width: 760px)"), tight = matchMedia("(max-width: 1100px)"), mouse = matchMedia("(hover: hover)");
 const GO = '<circle cx="5" cy="15" r="2"/><circle cx="15" cy="5" r="2"/><path d="M7 15h5.500a2.500 2.500 0 0 0 0-5h-5a2.500 2.500 0 0 1 0-5H13"/>', BUS = '<path d="M4 14.500V5.500A2 2 0 0 1 6 3.500h8a2 2 0 0 1 2 2v9zM4 10h12M6.500 14.500v2m7-2v2"/>';
-const A = "Getting there", B = "Buses and routes", C = "The map", E = "Good to know", LIVE = ["#side .live"];
+const A = ["Getting there", "Bepergian"], B = ["Buses and routes", "Bus dan rute"], C = ["The map", "Peta"], E = ["Good to know", "Baik diketahui"], LIVE = ["#side .live"];
 const ITEMS = [
-    { id: "trip", group: A, icon: GO, name: "Plan a trip", line: "Which bus to take, the walk and the wait", at: [["#side .ab", "#side .opt.on"]],
-        text: () => H.example() + "Type a place, paste a Google Maps link, tap the map or use your location. Each way shows the walk, the wait and when you arrive." },
-    { id: "fare", group: A, icon: '<rect x="2.500" y="5" width="15" height="10" rx="2"/><circle cx="10" cy="10" r="2.200"/>', name: "See the fare", line: "The whole trip, and what each bus adds", at: [[".fares"], ["#side .ab"]], scroll: true,
-        text: () => "Tap a way to go to see its steps and its price, bus by bus. If a price isn't certain, it says so." },
-    { id: "near", group: A, icon: '<path d="m16.500 3.500-5.700 13-2-5.300-5.300-2z"/>', name: "Stops near me", line: "The next buses around you", at: [["#side .cards .group:first-child"]],
-        text: () => H.example() + "See the closest stops, the walk there and the next buses. A crossed-out bus leaves before you get there." + (mouse.matches ? " Point at a stop in the list to find it on the map, or the other way round." : "") },
-    { id: "stop", group: A, icon: '<circle cx="10" cy="10" r="7.500"/><path d="M10 5.500V10l3 2"/>', name: "Next buses at a stop", line: "How many minutes until your bus", at: [["#side .board"]],
-        text: () => "Tap a stop on the map, or search for its name. A green dot means a real bus is on its way." },
-    { id: "search", group: A, icon: '<circle cx="8.500" cy="8.500" r="5.500"/><path d="m13 13 4 4"/>', name: "Search", line: "A route number, a place or a stop", at: [["#side .search"]], text: () => "Type 6A, Ragunan or the name of your stop." },
-    { id: "route", group: B, icon: BUS, name: "Open a route", line: "Its live buses and timetable", at: [["#side h1", "#side .live"]], text: () => "Tap a line on the map, or pick a service and then a route. Its timetable is below the live buses." },
-    { id: "diagram", group: B, icon: '<path d="M10 2.500v1m0 3.500v1.500m0 3.500v1.500"/><circle cx="10" cy="5" r="2"/><circle cx="10" cy="10" r="2"/><circle cx="10" cy="15" r="2"/>', name: "Route map", line: "Every bus on the line, and when it arrives", at: [["#side2"]],
-        text: () => `${tight.matches ? "Tap “Show route map” on a route to open this. " : ""}See each bus and when it reaches the next stops. Tap Original for Transjakarta's own map.` },
-    { id: "bus", group: B, icon: '<path d="M10 17.500s5.500-5 5.500-9.500a5.500 5.500 0 0 0-11 0c0 4.500 5.500 9.500 5.500 9.500z"/><circle cx="10" cy="8" r="1.800"/>', name: "Open a bus", line: "Next stop, speed and type of bus", at: [["#side .info"], LIVE], scroll: true,
-        text: () => "Tap any bus on the map or in a route's list. Its details are below the camera." },
-    { id: "camera", group: B, icon: '<path d="M3 7.500 13.500 4l1.500 4.500L4.500 12zM8 11l1 3v3H4"/>', name: "Traffic cameras", line: "Watch the road ahead of a bus", at: [["#side .ride"], ["#side .camgap"], LIVE], scroll: true,
-        text: () => "Tap play to watch live. Once the bus has passed, the next camera takes over. You can also tap any camera on the map." },
-    { id: "follow", group: B, icon: '<path d="m10 3 5.500 13.500L10 13.500l-5.500 3z"/>', name: "Follow a bus", line: "The map moves along with it", at: [["#followbar.on"], LIVE], text: () => "Tap Follow on a bus. The map can turn with the bus or stay fixed." },
-    { id: "weather", group: C, icon: '<path d="M6 15.500a3.500 3.500 0 0 1 0-7 4.500 4.500 0 0 1 8.700 1.200A3 3 0 0 1 14.500 15.500z"/>', name: "Weather", line: "Storm warnings and the next hours", at: [["#opts.on label:has(#showwx)"], ["#wxtime:not(.nofit)"]],
-        text: () => document.querySelector("#opts.on") ? "Turn this on to see the forecast on the map. Storm warnings from BMKG always show." : "Pick a time to see the forecast, or tap an area on the map. Storm warnings from BMKG show on the map too." },
-    { id: "three", group: C, icon: '<path d="m10 2.500 6.500 3.700v7.600L10 17.500l-6.500-3.700V6.200zM3.500 6.200 10 10l6.500-3.800M10 10v7.500"/>', name: "3D view", line: "Buildings and buses in 3D", at: [["#c-3d", "#c-north"]], text: () => "The top button switches between 3D and the flat map. Drag the compass below it to look around, or tap it to face north." },
-    { id: "options", group: C, icon: '<path d="M3 6.500h7m5 0h2M3 13.500h2m5 0h7"/><circle cx="12.500" cy="6.500" r="2"/><circle cx="7.500" cy="13.500" r="2"/>', name: "Map options", line: "Dark mode, and what the map shows", at: [["#opts.on"]],
-        text: () => "Turn all buses, stops, cameras and weather on or off. Fewer buses saves data and battery. You can open this guide again here." },
-    { id: "room", group: C, icon: '<rect x="3" y="4" width="14" height="12" rx="2.500"/><path d="M8 4v12"/>', name: "More room for the map", line: "Hide the panel, or see the whole city", at: [['#side [data-act="hide"]']],
-        text: () => (phone.matches ? "Drag the panel up or down, or hide it with this button." : "Hide the panel with this button. A button at the top left brings it back.") + " The square button on the map shows the whole city." },
-    { id: "behind", group: E, icon: '<circle cx="10" cy="10" r="7.500"/><path d="M10 9v5M10 6.300v.1"/>', name: "Why buses run a little behind", line: "About a minute, so they glide", at: [["#side .howlive"]],
-        text: () => "The map collects positions in rounds, then glides each bus to its newest spot so it doesn't jump. A bus you open is only about 12 seconds behind." },
-    { id: "sources", group: E, icon: '<path d="M4 4.500h4.500A1.500 1.500 0 0 1 10 6a1.500 1.500 0 0 1 1.500-1.500H16v11h-4.500A1.500 1.500 0 0 0 10 17a1.500 1.500 0 0 0-1.500-1.500H4zM10 6v11"/>', name: "Where the data comes from", line: "Every source, and how fresh it is", at: [["#c-src"]], text: () => "Tap this button to see where each part of the map comes from." },
+    { id: "trip", group: A, icon: GO, name: ["Plan a trip", "Rencanakan perjalanan"], line: ["Which bus to take, the walk and the wait", "Naik bus apa, jalan kaki, lama tunggu"], at: [["#side .ab", "#side .opt.on"]],
+        text: () => H.example() + tr("Type a place, paste a Google Maps link, tap the map or use your location. Each way shows the walk, the wait and when you arrive.", "Ketik tempat, tempel tautan Google Maps, ketuk peta, atau pakai lokasi kamu. Setiap pilihan menampilkan jalan kaki, waktu tunggu, dan jam tiba.") },
+    { id: "fare", group: A, icon: '<rect x="2.500" y="5" width="15" height="10" rx="2"/><circle cx="10" cy="10" r="2.200"/>', name: ["See the fare", "Lihat tarif"], line: ["The whole trip, and what each bus adds", "Seluruh perjalanan, dan tambahan tiap bus"], at: [[".fares"], ["#side .ab"]], scroll: true,
+        text: () => tr("Tap a way to go to see its steps and its price, bus by bus. If a price isn't certain, it says so.", "Ketuk satu pilihan untuk melihat langkah dan tarifnya, bus demi bus. Kalau tarifnya belum pasti, akan diberi tahu.") },
+    { id: "near", group: A, icon: '<path d="m16.500 3.500-5.700 13-2-5.300-5.300-2z"/>', name: ["Stops near me", "Halte di sekitar saya"], line: ["The next buses around you", "Bus berikutnya di dekat kamu"], at: [["#side .cards .group:first-child"]],
+        text: () => H.example() + tr("See the closest stops, the walk there and the next buses. A crossed-out bus leaves before you get there.", "Lihat halte terdekat, jalan kaki ke sana, dan bus berikutnya. Bus yang dicoret berangkat sebelum kamu sampai.") + (mouse.matches ? tr(" Point at a stop in the list to find it on the map, or the other way round.", " Arahkan mouse ke halte di daftar untuk menemukannya di peta, atau sebaliknya.") : "") },
+    { id: "stop", group: A, icon: '<circle cx="10" cy="10" r="7.500"/><path d="M10 5.500V10l3 2"/>', name: ["Next buses at a stop", "Bus berikutnya di halte"], line: ["How many minutes until your bus", "Berapa menit lagi bus kamu tiba"], at: [["#side .board"]],
+        text: () => tr("Tap a stop on the map, or search for its name. A green dot means a real bus is on its way.", "Ketuk halte di peta, atau cari namanya. Titik hijau berarti busnya sudah di jalan menuju ke sana.") },
+    { id: "search", group: A, icon: '<circle cx="8.500" cy="8.500" r="5.500"/><path d="m13 13 4 4"/>', name: ["Search", "Cari"], line: ["A route number, a place or a stop", "Nomor rute, tempat, atau halte"], at: [["#side .search"]], text: () => tr("Type 6A, Ragunan or the name of your stop.", "Ketik 6A, Ragunan, atau nama halte kamu.") },
+    { id: "route", group: B, icon: BUS, name: ["Open a route", "Buka rute"], line: ["Its live buses and timetable", "Busnya sekarang dan jadwalnya"], at: [["#side h1", "#side .live"]], text: () => tr("Tap a line on the map, or pick a service and then a route. Its timetable is below the live buses.", "Ketuk garis di peta, atau pilih layanan lalu rutenya. Jadwalnya ada di bawah daftar bus.") },
+    { id: "diagram", group: B, icon: '<path d="M10 2.500v1m0 3.500v1.500m0 3.500v1.500"/><circle cx="10" cy="5" r="2"/><circle cx="10" cy="10" r="2"/><circle cx="10" cy="15" r="2"/>', name: ["Route map", "Peta rute"], line: ["Every bus on the line, and when it arrives", "Semua bus di rute ini, dan kapan tibanya"], at: [["#side2"]],
+        text: () => (tight.matches ? tr("Tap “Show route map” on a route to open this. ", "Ketuk “Lihat peta rute” di sebuah rute untuk membukanya. ") : "") + tr("See each bus and when it reaches the next stops. Tap Original for Transjakarta's own map.", "Lihat setiap bus dan kapan tiba di halte berikutnya. Ketuk Asli untuk peta buatan Transjakarta.") },
+    { id: "bus", group: B, icon: '<path d="M10 17.500s5.500-5 5.500-9.500a5.500 5.500 0 0 0-11 0c0 4.500 5.500 9.500 5.500 9.500z"/><circle cx="10" cy="8" r="1.800"/>', name: ["Open a bus", "Buka bus"], line: ["Next stop, speed and type of bus", "Halte berikutnya, kecepatan, dan jenis bus"], at: [["#side .info"], LIVE], scroll: true,
+        text: () => tr("Tap any bus on the map or in a route's list. Its details are below the camera.", "Ketuk bus mana pun di peta atau di daftar rute. Detailnya ada di bawah kamera.") },
+    { id: "camera", group: B, icon: '<path d="M3 7.500 13.500 4l1.500 4.500L4.500 12zM8 11l1 3v3H4"/>', name: ["Traffic cameras", "Kamera lalu lintas"], line: ["Watch the road ahead of a bus", "Lihat jalan di depan bus"], at: [["#side .ride"], ["#side .camgap"], LIVE], scroll: true,
+        text: () => tr("Tap play to watch live. Once the bus has passed, the next camera takes over. You can also tap any camera on the map.", "Ketuk putar untuk menonton langsung. Setelah bus lewat, kamera berikutnya menggantikan. Kamu juga bisa mengetuk kamera mana pun di peta.") },
+    { id: "follow", group: B, icon: '<path d="m10 3 5.500 13.500L10 13.500l-5.500 3z"/>', name: ["Follow a bus", "Ikuti bus"], line: ["The map moves along with it", "Peta ikut bergerak bersamanya"], at: [["#followbar.on"], LIVE], text: () => tr("Tap Follow on a bus. The map can turn with the bus or stay fixed.", "Ketuk Ikuti pada bus. Peta bisa ikut berputar bersama bus atau tetap diam.") },
+    { id: "weather", group: C, icon: '<path d="M6 15.500a3.500 3.500 0 0 1 0-7 4.500 4.500 0 0 1 8.700 1.200A3 3 0 0 1 14.500 15.500z"/>', name: ["Weather", "Cuaca"], line: ["Storm warnings and the next hours", "Peringatan badai dan beberapa jam ke depan"], at: [["#opts.on label:has(#showwx)"], ["#wxtime:not(.nofit)"]],
+        text: () => document.querySelector("#opts.on") ? tr("Turn this on to see the forecast on the map. Storm warnings from BMKG always show.", "Nyalakan untuk melihat prakiraan di peta. Peringatan badai dari BMKG selalu tampil.") : tr("Pick a time to see the forecast, or tap an area on the map. Storm warnings from BMKG show on the map too.", "Pilih waktu untuk melihat prakiraan, atau ketuk area di peta. Peringatan badai dari BMKG juga tampil di peta.") },
+    { id: "three", group: C, icon: '<path d="m10 2.500 6.500 3.700v7.600L10 17.500l-6.500-3.700V6.200zM3.500 6.200 10 10l6.500-3.800M10 10v7.500"/>', name: ["3D view", "Tampilan 3D"], line: ["Buildings and buses in 3D", "Gedung dan bus dalam 3D"], at: [["#c-3d", "#c-north"]], text: () => tr("The top button switches between 3D and the flat map. Drag the compass below it to look around, or tap it to face north.", "Tombol atas mengganti antara 3D dan peta datar. Geser kompas di bawahnya untuk melihat sekeliling, atau ketuk untuk menghadap utara.") },
+    { id: "options", group: C, icon: '<path d="M3 6.500h7m5 0h2M3 13.500h2m5 0h7"/><circle cx="12.500" cy="6.500" r="2"/><circle cx="7.500" cy="13.500" r="2"/>', name: ["Map options", "Opsi peta"], line: ["Dark mode, and what the map shows", "Mode gelap, dan apa yang tampil di peta"], at: [["#opts.on"]],
+        text: () => tr("Turn all buses, stops, cameras and weather on or off. Fewer buses saves data and battery. You can open this guide again here.", "Nyalakan atau matikan semua bus, halte, kamera, dan cuaca. Lebih sedikit bus menghemat kuota dan baterai. Panduan ini juga bisa dibuka lagi di sini.") },
+    { id: "language", group: C, icon: '<circle cx="10" cy="10" r="7.500"/><path d="M2.500 10h15M10 2.500c5 4.500 5 10.500 0 15-5-4.500-5-10.500 0-15"/>', name: ["Language", "Bahasa"], line: ["English or Indonesian", "Indonesia atau Inggris"], at: [["#opts.on #lang"]],
+        text: () => tr("Switch between English and Indonesian here. What you have open stays open.", "Ganti antara bahasa Indonesia dan Inggris di sini. Yang sedang kamu buka tetap terbuka.") },
+    { id: "room", group: C, icon: '<rect x="3" y="4" width="14" height="12" rx="2.500"/><path d="M8 4v12"/>', name: ["More room for the map", "Peta lebih luas"], line: ["Hide the panel, or see the whole city", "Sembunyikan panel, atau lihat seluruh kota"], at: [['#side [data-act="hide"]']],
+        text: () => (phone.matches ? tr("Drag the panel up or down, or hide it with this button.", "Geser panel ke atas atau ke bawah, atau sembunyikan dengan tombol ini.") : tr("Hide the panel with this button. A button at the top left brings it back.", "Sembunyikan panel dengan tombol ini. Tombol di kiri atas memunculkannya lagi.")) + tr(" The square button on the map shows the whole city.", " Tombol kotak di peta menampilkan seluruh kota.") },
+    { id: "behind", group: E, icon: '<circle cx="10" cy="10" r="7.500"/><path d="M10 9v5M10 6.300v.1"/>', name: ["Why buses run a little behind", "Kenapa bus sedikit tertinggal"], line: ["About a minute, so they glide", "Sekitar semenit, supaya geraknya mulus"], at: [["#side .howlive"]],
+        text: () => tr("The map collects positions in rounds, then glides each bus to its newest spot so it doesn't jump. A bus you open is only about 12 seconds behind.", "Peta mengumpulkan posisi secara bergiliran, lalu menggeser tiap bus ke posisi terbarunya supaya tidak melompat. Bus yang kamu buka hanya tertinggal sekitar 12 detik.") },
+    { id: "sources", group: E, icon: '<path d="M4 4.500h4.500A1.500 1.500 0 0 1 10 6a1.500 1.500 0 0 1 1.500-1.500H16v11h-4.500A1.500 1.500 0 0 0 10 17a1.500 1.500 0 0 0-1.500-1.500H4zM10 6v11"/>', name: ["Where the data comes from", "Dari mana datanya"], line: ["Every source, and how fresh it is", "Semua sumber, dan seberapa baru"], at: [["#c-src"]], text: () => tr("Tap this button to see where each part of the map comes from.", "Ketuk tombol ini untuk melihat asal setiap bagian peta.") },
 ];
 const box = document.getElementById("guide");
 let H, k = -1, timer = 0, top = 0; // k: the feature shown, -1: the question or the list; top: how far the list was scrolled
 const icon = (d, s = 20) => `<i><svg width="${s}" height="${s}" viewBox="0 0 20 20" aria-hidden="true">${d}</svg></i>`;
 function ask() {
     box.className = "ask";
-    box.setAttribute("aria-label", "Welcome");
-    box.innerHTML = `<div class="hello" tabindex="-1" autofocus><h1><b>Welcome.</b> What would you like to do?</h1>
-    <button type="button" class="pick" data-pick="trip">${icon(GO, 24)}<span><b>Plan a trip</b><small>Get from A to B. Shows only the buses you need, so it's light on data and battery.</small></span></button>
-    <button type="button" class="pick" data-pick="all">${icon(BUS, 24)}<span><b>See every bus</b><small>The whole city live, thousands of buses. Uses more data and battery.</small></span></button>
-    <p>You can change this any time in Map options.</p><button type="button" class="skip" data-pick="skip">Skip</button></div>`;
+    box.setAttribute("aria-label", tr("Welcome", "Selamat datang"));
+    box.innerHTML = `<div class="hello" tabindex="-1" autofocus>${langSwitch()}<h1><b>${tr("Welcome", "Selamat datang")}.</b> ${tr("What would you like to do?", "Apa yang ingin kamu lakukan?")}</h1>
+    <button type="button" class="pick" data-pick="trip">${icon(GO, 24)}<span><b>${tr("Plan a trip", "Rencanakan perjalanan")}</b><small>${tr("Get from A to B. Shows only the buses you need, so it's light on data and battery.", "Dari A ke B. Hanya menampilkan bus yang kamu perlukan, jadi hemat kuota dan baterai.")}</small></span></button>
+    <button type="button" class="pick" data-pick="all">${icon(BUS, 24)}<span><b>${tr("See every bus", "Lihat semua bus")}</b><small>${tr("The whole city live, thousands of buses. Uses more data and battery.", "Seluruh kota secara langsung, ribuan bus. Lebih boros kuota dan baterai.")}</small></span></button>
+    <p>${tr("You can change this any time in Map options.", "Bisa diubah kapan saja di Opsi peta.")}</p><button type="button" class="skip" data-pick="skip">${tr("Skip", "Lewati")}</button></div>`;
 }
 function list() {
     const was = k;
     k = -1;
     clearInterval(timer);
     box.className = "ask";
-    box.setAttribute("aria-label", "What you can do");
-    box.innerHTML = `<div class="hello can" tabindex="-1" autofocus><h1><b>What you can do.</b> Tap one to see it.</h1><div class="all">${[A, C, B, E].map(g => `<section><h2>${g}</h2><div class="group">${ITEMS.map((t, i) => t.group !== g ? "" : `<button type="button" class="row" data-go="${i}">${icon(t.icon)}<span class="main"><b>${t.name}</b><small>${t.line}</small></span><span class="chev"><svg width="14" height="14" viewBox="0 0 20 20" aria-hidden="true"><path d="m7.500 4 6 6-6 6"/></svg></span></button>`).join("")}</div></section>`).join("")}</div>
-    <button type="button" class="next" data-go="end">Start using the map</button></div>`;
+    box.setAttribute("aria-label", tr("What you can do", "Yang bisa kamu lakukan"));
+    box.innerHTML = `<div class="hello can" tabindex="-1" autofocus><h1><b>${tr("What you can do", "Yang bisa kamu lakukan")}.</b> ${tr("Tap one to see it.", "Ketuk untuk melihatnya.")}</h1><div class="all">${[A, C, B, E].map(g => `<section><h2>${tr(...g)}</h2><div class="group">${ITEMS.map((t, i) => t.group !== g ? "" : `<button type="button" class="row" data-go="${i}">${icon(t.icon)}<span class="main"><b>${tr(...t.name)}</b><small>${tr(...t.line)}</small></span><span class="chev"><svg width="14" height="14" viewBox="0 0 20 20" aria-hidden="true"><path d="m7.500 4 6 6-6 6"/></svg></span></button>`).join("")}</div></section>`).join("")}</div>
+    <button type="button" class="next" data-go="end">${tr("Start using the map", "Mulai pakai peta")}</button></div>`;
     box.querySelector(".all").scrollTop = top;
     (was < 0 ? box.querySelector(".can") : box.querySelector(`[data-go="${was}"]`)).focus({ preventScroll: true });
 }
@@ -59,11 +65,11 @@ function show(i) {
     k = i;
     H.open(t.id);
     box.className = "tips";
-    box.setAttribute("aria-label", t.name);
+    box.setAttribute("aria-label", tr(...t.name));
     if (!box.querySelector(".hole"))
         box.innerHTML = `<div class="hole"></div><div class="tipcard"></div>`;
-    box.querySelector(".tipcard").innerHTML = `<h2>${t.name}</h2><button type="button" class="x" data-go="stay" aria-label="Close the guide and stay here" title="Close the guide and stay here"><svg width="14" height="14" viewBox="0 0 20 20" aria-hidden="true"><path d="m4 4 12 12M16 4 4 16"/></svg></button><p></p>
-    <div class="nav"><button type="button" class="skip" data-go="list">All features</button><button type="button" class="next" data-go="${last ? "done" : i + 1}">${last ? "Done" : "Next"}</button></div>`;
+    box.querySelector(".tipcard").innerHTML = `<h2>${tr(...t.name)}</h2><button type="button" class="x" data-go="stay" aria-label="${tr("Close the guide and stay here", "Tutup panduan dan tetap di sini")}" title="${tr("Close the guide and stay here", "Tutup panduan dan tetap di sini")}"><svg width="14" height="14" viewBox="0 0 20 20" aria-hidden="true"><path d="m4 4 12 12M16 4 4 16"/></svg></button><p></p>
+    <div class="nav"><button type="button" class="skip" data-go="list">${tr("All features", "Semua fitur")}</button><button type="button" class="next" data-go="${last ? "done" : i + 1}">${last ? tr("Done", "Selesai") : tr("Next", "Lanjut")}</button></div>`;
     place();
     clearInterval(timer);
     timer = setInterval(place, 150); // what it points at may still be loading, sliding or growing
@@ -132,6 +138,13 @@ const end = () => { clearInterval(timer); if (k >= 0)
     H.stay(); k = -1; if (box.open)
     box.close(); box.innerHTML = ""; };
 box.addEventListener("click", e => {
+    const l = e.target.closest("[data-lang]");
+    if (l) {
+        setLang(l.dataset.lang);
+        ask();
+        box.querySelector(".langs .on").focus();
+        return;
+    }
     const b = e.target.closest("[data-pick],[data-go]");
     if (!b)
         return;

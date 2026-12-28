@@ -1,10 +1,12 @@
 // Stops near me: the closest stops on foot, what you can still catch there, and the marks on the map. app.ts opens it and shows the panel.
 // Where you are stays in the browser; the server is only asked about the stops.
 import { map, inset } from "./map.js";
+import { min } from "./lang.js";
 import { far } from "./cctv.js";
 import { reach, metres } from "./walk.js";
 import { stopId, stopsNear, walkSecs, walkThere } from "./plan.js";
 import { boardOf, haltOf, allHalts } from "./stop.js";
+import type { Words } from "./lang.js";
 import type { Halt, Line } from "./stop.js";
 import type { Reach, Spot } from "./walk.js";
 import type { ArrivalsAnswer } from "./types.js";
@@ -14,7 +16,7 @@ export interface Near {
   id: number;                                            // each time it is opened is a new one
   at: Spot | null; name: string; off: number;            // name: of a place you picked, "" for your own location; off: metres your location can be wrong
   stopsFrom?: Spot; ready?: boolean;                     // where `stops` was worked out for, and whether it is done
-  asking: string | null;                                 // you are asked where you are: why, or "" when you chose to
+  asking: Words | null;                                  // you are asked where you are, and why (empty: you chose to)
   example: boolean; failed: boolean;                     // failed: the walking map could not be loaded
   stops: NearStop[]; looked: number; on: Reach | null;      // closest first; when that was worked out (it changes with the hour)
   shown: Halt[]; open: Set<string>; top: number;         // on the list now; stops with every line shown; how far it was scrolled
@@ -69,7 +71,7 @@ export function cards(o: Near, now: number): Card[] {
 }
 export const pathThere = (o: Near, h: Halt) => { const n = o.stops.find(x => x.h === h); return n && !n.air && o.on ? walkThere(o.on, n.s) : null; };
 
-export const away = (n: NearStop) => onFoot(n) ? `${Math.max(1, Math.round(n.secs / 60))} min` : far(n.m);
+export const away = (n: NearStop) => onFoot(n) ? min(Math.max(1, Math.round(n.secs / 60))) : far(n.m);
 
 // ============================== on the map: you, and the minutes to each stop ==============================
 const box = document.getElementById("nearmarks")!; let pins: { el: HTMLElement; at: Spot }[] = [], me: Spot | null = null, lit = "";      // lit: the stop the mouse is on, here or in the list

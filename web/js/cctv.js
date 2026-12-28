@@ -5,6 +5,7 @@
 // One stream at a time, and only while it is on screen.
 import { X, Y, tripOf, routeTrips, geo, nearest } from "./road.js";
 import { alongAt, alongBehind, spotBehind, ageOf, headingAt, behindAt, BEHIND } from "./buses.js";
+import { min, num } from "./lang.js";
 const STREAM = (id) => "https://cctvnusantara.com/api/stream?id=" + encodeURIComponent(id);
 const isMol = (id) => typeof id === "string" && id.startsWith("balitower-m-"); // a Molecool / Bali Tower camera (play it direct)
 const NEAR = 35; // metres: a camera this close to a bus's road is on it (the build keeps cameras within 30 m of the GTFS shape)
@@ -153,8 +154,8 @@ export function secondsTo(e, d, now = performance.now()) {
 }
 // The same for getting a camera ready in time: not later than at the speed it drives now
 export const secondsAtMost = (e, d) => Math.min(secondsTo(e, d), d / Math.max(3, e.speed?.kmh / 3.6 || 0));
-export const far = (m) => m < 1000 ? `${m < 300 ? Math.max(10, Math.round(m / 10) * 10) : Math.round(m / 50) * 50} m` : `${(m / 1000).toFixed(m < 9950 ? 1 : 0)} km`;
-export const soon = (sec) => sec < 45 ? "<1 min" : `~${Math.round(sec / 60)} min`;
+export const far = (m) => m < 1000 ? `${m < 300 ? Math.max(10, Math.round(m / 10) * 10) : Math.round(m / 50) * 50} m` : `${num(m / 1000, m < 9950 ? 1 : 0, m < 9950 ? 1 : 0)} km`;
+export const soon = (sec) => min(sec < 45 ? "<1" : `~${Math.round(sec / 60)}`);
 // ============================== the player ==============================
 // Two <video> slots in the card: the one on screen, and one the next camera loads into (player.prepare, shortly before it is needed)
 // while the old one plays on; they cross-fade once the next one plays (owner, 2026-12-19: smooth). hls.js (vendor/) plays the streams; browsers that play HLS themselves do it directly.

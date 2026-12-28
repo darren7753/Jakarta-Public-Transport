@@ -1,18 +1,20 @@
 // Transjakarta Live: what is selected, and the panels around the map. Uses map.ts, buses.ts and viewer.ts.
 import { map, dark, tilted, inset, pose, turn, setChase, endChase, settle, setTilt, calm, ease, hex2rgb, mapColour, setTheme, boundStops, buildLines, boundsOf, join, showLines, setCams, showCams, showTrip, peek, cameraFor, fit, setInset } from "./map.js";
 import { LIVE_AGE, BEHIND, minutesBehind, behindAt, delayMap, watchBus, fleet, busLayer, headingAt, posAt, ageOf, isLive, lngLatOf, ingest, toRoads, styleBuses, uploadBuses, redrawBuses, setServerTime, busAt, viewNow, screenOf } from "./buses.js";
-import { MODELS, VEHICLE, vehicleOf } from "./vehicles.js";
+import { MODELS, vehicleName, vehicleOf } from "./vehicles.js";
+import { langSwitch, many, min, num, onLang, sec, setLang, tr } from "./lang.js";
 import { ORIGIN, initRoads } from "./road.js";
 import { viewer } from "./viewer.js";
 import { stopKind, glyph, camGlyph } from "./icons.js";
 import { initCams, spotAt, camsAhead, secondsTo, secondsAtMost, far, soon, player, warm, stillOf } from "./cctv.js";
 import { initLine, showLine, updateLine, redrawLine, lineWidth, lineInfo, onLineClick, setFull, clock, forgetNames } from "./line.js";
 import { initWeather, routeWarning, bolted, showChips, placeWx } from "./weather.js";
-import { clearTrip, initTrip, trip, chosen, tripBus, tripRoutes, tripHead, tripBody, wireTrip, paintTrip, paintSteps, stepsHead, tripBox, draw as drawTrip, setOpen as setTripOpen, setEnd, wantsPoint, pickPoint, tagBus, loadTrip, tripReady, nameAt, placesLike } from "./trip.js";
+import { clearTrip, initTrip, trip, chosen, tripBus, tripRoutes, tripHead, tripBody, wireTrip, paintTrip, paintSteps, stepsHead, tripBox, draw as drawTrip, setOpen as setTripOpen, setEnd, wantsPoint, pickPoint, tagBus, loadTrip, tripReady, nameAt, placeName, placesLike } from "./trip.js";
 import { askArrivals, boardOf, findStops, haltOf, initStops } from "./stop.js";
 import { away, cards, onFoot, drawNear, lightPin, inTime, lookAround, nowhere, pathThere } from "./near.js";
 import { startGuide, guiding } from "./guide.js";
 import type { Feature } from "./guide.js";
+import type { Lang } from "./lang.js";
 import { sheet, setStage, stageNow, onStage, covers, paintSheet } from "./sheet.js";
 import type { LngLat, PaddingOptions } from "maplibre-gl";
 import type { Halt, Line } from "./stop.js";
@@ -51,17 +53,18 @@ const ICON = {
   bus: svg('<path d="M4 14.500V5.500A2 2 0 0 1 6 3.500h8a2 2 0 0 1 2 2v9zM4 10h12M6.500 14.500v2m7-2v2"/>', 20),
   pin: svg('<path d="M7.500 3h5l-.8 4.600 2.800 2.800H5.500l2.800-2.800zM10 10.400V17"/>', 16),
 };
-const n = (x: number) => x.toLocaleString("en-US"), plural = (k: number, w: string, ws = w + "s") => `${n(k)} ${k === 1 ? w : ws}`;
+const routes = (k: number) => many(k, "route", "routes", "rute"), buses = (k: number) => many(k, "bus", "buses", "bus");
 const dash = (s: string | null) => String(s ?? "").replace(/ - /g, " – ");
-const ago = (s: number) => s < 90 ? `${Math.round(s)} s` : `${Math.round(s / 60)} min`;
+const ago = (s: number) => s < 90 ? sec(Math.round(s)) : min(Math.round(s / 60)), earlier = (s: number) => tr(`${ago(s)} ago`, `${ago(s)} lalu`);
 // What "live" means here: the feed has no "in service" flag, a bus just stops sending (parked, end of shift)
-const QUIET = `${LIVE_AGE / 60} minutes`;
-const hm = (m: number) => m >= 60 ? `${+(m / 60).toFixed(1)} h` : `${m} min`;
+const quiet = () => `${LIVE_AGE / 60} ${tr("minutes", "menit")}`;
+const hm = (m: number) => m >= 60 ? `${num(m / 60, 1)} ${tr("h", "jam")}` : min(m);
 const toMin = (s: string) => { const [a, b] = s.split(":"); return +a * 60 + +b; };
-const compass = (d: number) => ["N", "NE", "E", "SE", "S", "SW", "W", "NW"][Math.round((((d % 360) + 360) % 360) / 45) % 8];
+const compass = (d: number) => tr("N NE E SE S SW W NW", "Utara Timur-laut Timur Tenggara Selatan Barat-daya Barat Barat-laut").split(" ").map(x => x.replace("-", " "))[Math.round((((d % 360) + 360) % 360) / 45) % 8];
 function daysLabel(s: string) {
   const d = (s || "").split(" ");
-  return d.length === 7 ? "Daily" : ({ "Mon Tue Wed Thu Fri": "Mon–Fri", "Mon Tue Wed Thu Fri Sat": "Mon–Sat", "Sat Sun": "Sat–Sun" } as Record<string, string>)[s] || d.join(", ");
+  const day = (x: string) => tr(x, ({ Mon: "Senin", Tue: "Selasa", Wed: "Rabu", Thu: "Kamis", Fri: "Jumat", Sat: "Sabtu", Sun: "Minggu" } as Record<string, string>)[x] || x);
+  return d.length === 7 ? tr("Daily", "Setiap hari") : d.length > 1 && "Mon Tue Wed Thu Fri Sat Sun".includes(s) ? `${day(d[0])}–${day(d.at(-1)!)}` : d.map(day).join(", ");
 }
 const badge = (r: Route) => `<span class="badge" style="background:${r.color};color:${r.text}">${esc(r.short)}</span>`;
 
@@ -158,9 +161,9 @@ function openNear(p?: { at: [number, number]; name: string; example?: boolean })
 function closeNear() { near = null; if (watching) navigator.geolocation.clearWatch(watching); watching = 0; }
 function watchMe() {
   const o = near!; o.asking = null; o.name = ""; o.example = false; current?.update(); if (watching) navigator.geolocation.clearWatch(watching);
-  if (!navigator.geolocation) { o.asking = "This browser can't tell where you are."; return; }
+  if (!navigator.geolocation) { o.asking = ["This browser can't tell where you are.", "Browser ini tidak bisa mengetahui lokasi kamu."]; return; }
   watching = navigator.geolocation.watchPosition(g => { if (near === o && !o.name && o.asking == null) { o.off = g.coords.accuracy; moveNear([g.coords.latitude, g.coords.longitude], ""); } },
-    e => { if (near !== o || o.at || o.asking != null) return; o.asking = e.code === 1 ? "Your location is off for this site." : "Your location isn't available right now."; current?.update(); }, { enableHighAccuracy: true, timeout: 12000, maximumAge: 15000 });
+    e => { if (near !== o || o.at || o.asking != null) return; o.asking = e.code === 1 ? ["Your location is off for this site.", "Lokasi kamu dimatikan untuk situs ini."] : ["Your location isn't available right now.", "Lokasi kamu sedang tidak tersedia."]; current?.update(); }, { enableHighAccuracy: true, timeout: 12000, maximumAge: 15000 });
 }
 async function moveNear(at: [number, number], name: string) {
   const o = near!, first = !o.at || o.name !== name, far = first || Math.hypot((at[0] - o.stopsFrom![0]) * 110900, (at[1] - o.stopsFrom![1]) * 110600) > 25;
@@ -227,7 +230,7 @@ function syncMap() {
       else (route ? [routeById.get(route)!] : everyStop ? D.routes.filter(r => visible.has(r.id)) : []).forEach(r => r.trips.forEach(t => t.stops.forEach(s => ids.add(s))));
       return [...ids].filter(s => D.stops[s]).map((s): [string, string, number, number, StopKind] => [s, ...D.stops[s], stopKind(s, D.stops[s][0], ends.has(s))]);
     } } });
-  $("c-route").hidden = !route && !way; $("c-route").title = route ? "Show the whole route" : "Show the whole trip"; $("c-route").setAttribute("aria-label", $("c-route").title);
+  $("c-route").hidden = !route && !way; $("c-route").title = route ? tr("Show the whole route", "Lihat seluruh rute") : tr("Show the whole trip", "Lihat seluruh perjalanan"); $("c-route").setAttribute("aria-label", $("c-route").title);
   syncCams(way); styleAll();
   if (polled && wantedKey() !== askedFor) pollNow();
 }
@@ -256,7 +259,7 @@ function colourBuses() {
 // Each level is a "view". Going deeper slides the new one in from the right, going back from the left. The two list views
 // are kept so their scroll position and search text are still there when you come back.
 let current: Panel | null = null;
-const kept = new Map<string, Panel>();
+const kept = new Map<string, Panel>(), tops = new Map<string, number>();      // tops: how far a view was scrolled that has to be made again (another language)
 const viewKey = () => camOpen != null ? "cam:" + camOpen : bus ? "bus:" + bus : route ? "route:" + route : halt ? "stop:" + halt.h.key : near ? "near:" + near.id : tripOn ? stepsOn && tight.matches ? "steps" : "trip" : listKey();
 
 function showView(dir: number) {
@@ -269,6 +272,7 @@ function showView(dir: number) {
   const v = kept.get(key) || (camOpen != null ? camView(spotAt(camOpen)) : bus ? busView(bus) : route ? routeView(routeById.get(route)!) : halt ? stopView(halt) : near ? nearView(near) : key === "steps" ? stepsView() : tripOn ? tripView() : listView());
   v.key = key;
   if (!bus && !route && !halt && !near && camOpen == null) kept.set(key, v);
+  v.top ??= tops.get(key); tops.delete(key);
   current = v;
   v.el.getAnimations().forEach(a => a.cancel());
   $("side").append(v.el); v.el.inert = false;
@@ -285,53 +289,53 @@ function showView(dir: number) {
 function shell(backLabel: string | null, head: string, body: string): Panel {
   const el = document.createElement("div"); el.className = "view" + (backLabel ? "" : " top");
   el.innerHTML = `<div class="bar">${backLabel ? `<button class="back" type="button" data-act="up">${ICON.back}<span>${esc(backLabel)}</span></button>` : "<span></span>"}
-    <button class="round" type="button" data-act="hide" aria-label="Hide this panel" title="Hide this panel">${ICON.side}</button></div>
+    <button class="round" type="button" data-act="hide" aria-label="${tr("Hide this panel", "Sembunyikan panel ini")}" title="${tr("Hide this panel", "Sembunyikan panel ini")}">${ICON.side}</button></div>
     <div class="head">${head}</div><div class="scroll">${body}</div>`;
   return { el, scroller: el.querySelector(".scroll")!, $: (s: string) => el.querySelector(s) } as unknown as Panel;      // update() comes from the view itself
 }
 const put = (el: Element | null, html: string) => { if (el && el._h !== html) { el._h = html; el.innerHTML = html; } };    // touch the page only when something changed
 const finding = () => lite() && (loadedFor !== wantedKey() || !!live?.filling);      // the lighter view: this route's buses are still being looked for
-const feedNote = () => !polled ? "" : !live ? "The live feed is offline. Start it with: uv run live_server.py"
+const feedNote = () => !polled ? "" : !live ? tr("The live feed is offline. Start it with: uv run live_server.py", "Data langsung sedang mati. Jalankan dengan: uv run live_server.py")
   : lite() ? ""
-  : live.last_msg_age == null || live.last_msg_age > 30 ? "Waiting for buses to report in. Reconnecting…"
-  : live.filling ? "Still finding buses across the city. The first pass takes a minute or two." : "";
+  : live.last_msg_age == null || live.last_msg_age > 30 ? tr("Waiting for buses to report in. Reconnecting…", "Menunggu kabar dari bus. Menyambung ulang…")
+  : live.filling ? tr("Still finding buses across the city. The first pass takes a minute or two.", "Masih mencari bus di seluruh kota. Putaran pertama butuh satu atau dua menit.") : "";
 
-const routeRow = (r: Route, sub?: string) => `<button class="row" type="button" data-route="${esc(r.id)}">${badge(r)}<span class="main"><span class="name">${esc(dash(r.long))}</span>${sub ? `<small>Stops at ${esc(sub)}</small>` : ""}</span><span class="num" data-n="${esc(r.id)}"></span></button>`;
+const routeRow = (r: Route, sub?: string) => `<button class="row" type="button" data-route="${esc(r.id)}">${badge(r)}<span class="main"><span class="name">${esc(dash(r.long))}</span>${sub ? `<small>${tr("Stops at", "Berhenti di")} ${esc(sub)}</small>` : ""}</span><span class="num" data-n="${esc(r.id)}"></span></button>`;
 
-const KIND: Record<StopKind, string> = { terminal: "Terminus", station: "BRT station", stop: "Bus stop" }, STOPS = 5;      // stops listed before "Show all"
-const stopRow = (h: Halt) => `<button class="row" type="button" data-stop="${esc(h.key)}"><span class="tile halt">${glyph(h.kind, 20)}</span><span class="main"><b>${esc(D.stops[h.key][0])}</b><small>${KIND[h.kind]} · ${h.routes.slice(0, 6).map(r => esc(r.short)).join(", ")}${h.routes.length > 6 ? ` +${h.routes.length - 6}` : ""}</small></span><span class="chev">${ICON.chev}</span></button>`;
+const kindName = (k: StopKind) => ({ terminal: tr("Terminus", "Terminal"), station: tr("BRT station", "Halte BRT"), stop: tr("Bus stop", "Halte bus") }[k]), STOPS = 5;      // stops listed before "Show all"
+const stopRow = (h: Halt) => `<button class="row" type="button" data-stop="${esc(h.key)}"><span class="tile halt">${glyph(h.kind, 20)}</span><span class="main"><b>${esc(D.stops[h.key][0])}</b><small>${kindName(h.kind)} · ${h.routes.slice(0, 6).map(r => esc(r.short)).join(", ")}${h.routes.length > 6 ? ` +${h.routes.length - 6}` : ""}</small></span><span class="chev">${ICON.chev}</span></button>`;
 
 function listView() {
   const s = service;
-  const v = shell(s && "All services", `<h1></h1><div class="warn" hidden></div>${s ? "" : `<button class="howlive" type="button" data-act="howlive" aria-haspopup="dialog" hidden><i></i><span></span>${ICON.info}</button>`}<label class="search">${ICON.search}<input type="search" autocomplete="off" spellcheck="false" aria-label="Search" placeholder="${s ? "Search " + esc(s) : "Route number, place or stop"}"></label>`, `<div class="results"></div>`);
+  const v = shell(s && tr("All services", "Semua layanan"), `<h1></h1><div class="warn" hidden></div>${s ? "" : `<button class="howlive" type="button" data-act="howlive" aria-haspopup="dialog" hidden><i></i><span></span>${ICON.info}</button>`}<label class="search">${ICON.search}<input type="search" autocomplete="off" spellcheck="false" aria-label="${tr("Search", "Cari")}" placeholder="${s ? tr("Search ", "Cari ") + esc(s) : tr("Route number, place or stop", "Nomor rute, tempat, atau halte")}"></label>`, `<div class="results"></div>`);
   const input = v.$<HTMLInputElement>("input"), box = v.$(".results"), k = listKey(); let timer = 0;
   input.value = query[k] || "";
   v.fill = () => {
     const { q, direct, viaStop } = listed(), stops = !s && q.length >= 3 ? findStops(q) : [], few = v.all || stops.length <= STOPS + 1 ? stops : stops.slice(0, STOPS);
     put(box, !q && !s
-      ? `<div class="group"><button class="row" type="button" data-act="trip"><span class="tile go">${ICON.route}</span><span class="main"><b>Plan a trip</b><small>Which bus to take, the walk and the wait</small></span><span class="chev">${ICON.chev}</span></button>
-          <button class="row" type="button" data-act="near"><span class="tile go">${ICON.near}</span><span class="main"><b>Stops near me</b><small>The next buses around you</small></span><span class="chev">${ICON.chev}</span></button></div>
+      ? `<div class="group"><button class="row" type="button" data-act="trip"><span class="tile go">${ICON.route}</span><span class="main"><b>${tr("Plan a trip", "Rencanakan perjalanan")}</b><small>${tr("Which bus to take, the walk and the wait", "Naik bus apa, jalan kaki, lama tunggu")}</small></span><span class="chev">${ICON.chev}</span></button>
+          <button class="row" type="button" data-act="near"><span class="tile go">${ICON.near}</span><span class="main"><b>${tr("Stops near me", "Halte di sekitar saya")}</b><small>${tr("The next buses around you", "Bus berikutnya di dekat kamu")}</small></span><span class="chev">${ICON.chev}</span></button></div>
           <div class="group">${types.map(t => `<button class="row" type="button" data-service="${esc(t.name)}"><span class="tile" style="background:${t.color};color:${t.text}">${ICON.bus}</span>
-          <span class="main"><b>${esc(t.name)}</b><small>${plural(t.routes.length, "route")}</small></span><span class="num" data-t="${esc(t.name)}"></span><span class="chev">${ICON.chev}</span></button>`).join("")}</div>`
-      : (direct.length ? (q ? `<h2>Routes <span>${direct.length}</span></h2>` : "") + `<div class="group">${(q ? direct : [...direct].sort(byShort)).map(r => routeRow(r)).join("")}</div>` : "") +
-        (stops.length ? `<h2>Stops <span>${stops.length}</span></h2><div class="group">${few.map(stopRow).join("")}${few.length < stops.length ? `<button class="row more" type="button" data-act="all">Show all ${stops.length} stops</button>` : ""}</div>` : "") +
-        (viaStop.length ? `<h2>Routes that stop there <span>${viaStop.length}</span></h2><div class="group">${viaStop.map(([r, st]) => routeRow(r, st)).join("")}</div>` : "") +
-        (!direct.length && !viaStop.length ? `<div class="group empty">No route or stop matches “${esc(q)}”.</div>` : ""));
+          <span class="main"><b>${esc(t.name)}</b><small>${routes(t.routes.length)}</small></span><span class="num" data-t="${esc(t.name)}"></span><span class="chev">${ICON.chev}</span></button>`).join("")}</div>`
+      : (direct.length ? (q ? `<h2>${tr("Routes", "Rute")} <span>${direct.length}</span></h2>` : "") + `<div class="group">${(q ? direct : [...direct].sort(byShort)).map(r => routeRow(r)).join("")}</div>` : "") +
+        (stops.length ? `<h2>${tr("Stops", "Halte")} <span>${stops.length}</span></h2><div class="group">${few.map(stopRow).join("")}${few.length < stops.length ? `<button class="row more" type="button" data-act="all">${tr(`Show all ${stops.length} stops`, `Tampilkan semua ${stops.length} halte`)}</button>` : ""}</div>` : "") +
+        (viaStop.length ? `<h2>${tr("Routes that stop there", "Rute yang berhenti di sana")} <span>${viaStop.length}</span></h2><div class="group">${viaStop.map(([r, st]) => routeRow(r, st)).join("")}</div>` : "") +
+        (!direct.length && !viaStop.length ? `<div class="group empty">${tr(`No route or stop matches “${esc(q)}”.`, `Tidak ada rute atau halte yang cocok dengan “${esc(q)}”.`)}</div>` : ""));
     box.querySelectorAll<HTMLElement>("[data-n],[data-t]").forEach(x => x._n = undefined);
   };
   input.oninput = () => { clearTimeout(timer); timer = setTimeout(() => { query[k] = input.value; v.all = false; if (current !== v) return; v.fill!(); v.scroller.scrollTop = 0; v.update(); syncMap(); }, 90); };
   v.fill!();
   v.update = () => {
     const on = s ? liveByType.get(s) || 0 : liveCount, note = feedNote();
-    put(v.$("h1"), `<b>${esc(s || "Transjakarta")}.</b> ` + (lite() && !note ? s ? plural(types.find(t => t.name === s)!.routes.length, "route") + "." : "Plan a trip, or open a route or stop." : on ? (s ? `${plural(on, "bus", "buses")} on ${plural(types.find(t => t.name === s)!.routes.length, "route")}.` : `${n(on)} buses on the road right now.`)
-      : note ? "Live map of every route." : polled ? "No buses on the road right now." : "Finding buses…"));
+    put(v.$("h1"), `<b>${esc(s || "Transjakarta")}.</b> ` + (lite() && !note ? s ? routes(types.find(t => t.name === s)!.routes.length) + "." : tr("Plan a trip, or open a route or stop.", "Mau ke mana?") : on ? (s ? `${buses(on)} ${tr("on", "di")} ${routes(types.find(t => t.name === s)!.routes.length)}.` : tr(`${num(on)} buses on the road right now.`, `${num(on)} bus sedang beroperasi.`))
+      : note ? tr("Live map of every route.", "Peta langsung semua rute.") : polled ? tr("No buses on the road right now.", "Tidak ada bus yang beroperasi saat ini.") : tr("Finding buses…", "Mencari bus…")));
     v.$(".warn").hidden = !note; v.$(".warn").textContent = note;
-    if (!s) { v.$(".howlive").hidden = !!note || !(on || lite()); put(v.$(".howlive span"), `Live, about ${behindText()} behind`); }      // hidden while the feed is away: then nothing is live
+    if (!s) { v.$(".howlive").hidden = !!note || !(on || lite()); put(v.$(".howlive span"), tr(`Live, about ${behindText()} behind`, `Langsung, tertinggal sekitar ${behindText()}`)); }      // hidden while the feed is away: then nothing is live
     box.querySelectorAll<HTMLElement>("[data-n],[data-t]").forEach(x => {
       const c = lite() ? -1 : x.dataset.n ? liveByRoute.get(x.dataset.n) || 0 : liveByType.get(x.dataset.t!) || 0;
       if (x._n === c) return; x._n = c;
       if (c < 0) { x.textContent = x.title = ""; x.classList.remove("on"); return; }
-      x.textContent = c ? n(c) : "–"; x.classList.toggle("on", !!c); x.title = c ? plural(c, "live bus", "live buses") : "No live bus right now";
+      x.textContent = c ? num(c) : "–"; x.classList.toggle("on", !!c); x.title = c ? many(c, "live bus", "live buses", "bus beroperasi") : tr("No live bus right now", "Tidak ada bus saat ini");
     });
   };
   return v;
@@ -339,12 +343,12 @@ function listView() {
 
 // The trip planner (trip.ts): the two boxes and the ways to go; on a phone the steps are a level deeper, elsewhere they are the right-hand panel
 function tripView() {
-  const v = shell(service || "All services", tripHead(), tripBody()), names = wireTrip(v.el);
+  const v = shell(service || tr("All services", "Semua layanan"), tripHead(), tripBody()), names = wireTrip(v.el);
   v.update = () => { paintTrip(v.el); names(); };
   return v;
 }
 function stepsView() {
-  const v = shell("All ways", "<h1></h1>", `<div class="stepbox"></div>`);
+  const v = shell(tr("All ways", "Semua pilihan"), "<h1></h1>", `<div class="stepbox"></div>`);
   v.update = () => { const o = chosen(); if (o) { put(v.$("h1"), stepsHead(o)); paintSteps(v.$(".stepbox")); } };
   return v;
 }
@@ -362,25 +366,25 @@ const stopList = (t: Trip, c: string) => `<ol class="stops" style="--c:${c}">${t
 function routeView(r: Route) {
   const trips = r.trips.map(t => {
     const mins = t.first && t.last ? toMin(t.last) - toMin(t.first) : 0, days = esc(daysLabel(D.services[t.svc] || t.svc));
-    return `<div class="trip"><b>To ${esc(t.head)}</b>${t.freq.length ? t.freq.map(x => `<p>Every ${hm(x[2])}, ${esc(x[0])}–${esc(x[1])} · ${days}</p>`).join("") : `<p>Departure times not listed · ${days}</p>`}
-      ${mins > 0 ? `<p>About ${hm(mins)} end to end</p>` : ""}<details data-trip="${esc(t.id)}"><summary>${plural(t.stops.length, "stop")} ${ICON.chev}</summary></details></div>`;
+    return `<div class="trip"><b>${tr("To", "Ke")} ${esc(t.head)}</b>${t.freq.length ? t.freq.map(x => `<p>${tr("Every", "Setiap")} ${hm(x[2])}, ${esc(x[0])}–${esc(x[1])} · ${days}</p>`).join("") : `<p>${tr("Departure times not listed", "Jam berangkat tidak tercantum")} · ${days}</p>`}
+      ${mins > 0 ? `<p>${tr(`About ${hm(mins)} end to end`, `Sekitar ${hm(mins)} dari ujung ke ujung`)}</p>` : ""}<details data-trip="${esc(t.id)}"><summary>${many(t.stops.length, "stop", "stops", "halte")} ${ICON.chev}</summary></details></div>`;
   }).join("");
-  const v = shell(halt ? halt.h.name : near ? nearName(near) : tripOn ? "Your trip" : service || (query.home ? "Search results" : "All services"), `<h1></h1><div class="warn wxline" hidden></div><div class="acts"><button class="pill" type="button" data-act="image"></button></div>`,
-    `<h2>Live now</h2><div class="group live"></div><h2>Schedule</h2><div class="group">${trips}</div>`);
+  const v = shell(halt ? halt.h.name : near ? nearName(near) : tripOn ? tr("Your trip", "Perjalanan kamu") : service || (query.home ? tr("Search results", "Hasil pencarian") : tr("All services", "Semua layanan")), `<h1></h1><div class="warn wxline" hidden></div><div class="acts"><button class="pill" type="button" data-act="image"></button></div>`,
+    `<h2>${tr("Live now", "Sedang beroperasi")}</h2><div class="group live"></div><h2>${tr("Schedule", "Jadwal")}</h2><div class="group">${trips}</div>`);
   v.el.addEventListener("toggle", e => {                 // build a stop list only when it is opened
     const d = e.target as HTMLDetailsElement; if (d.open && !d.querySelector("ol")) d.insertAdjacentHTML("beforeend", stopList(r.trips.find(t => t.id === d.dataset.trip)!, r.color));
   }, true);
   v.update = () => {
     const rows = [...fleet.values()].filter(e => e.b.route === r.id && isLive(e.b)).sort((a, b) => (a.b.head || "").localeCompare(b.b.head || "") || a.b.id.localeCompare(b.b.id));
-    put(v.$("h1"), `${badge(r)} <b>${esc(dash(r.long))}.</b> ${rows.length ? plural(rows.length, "bus", "buses") + " live." : finding() ? "Finding its buses…" : "No live bus right now."}`);
+    put(v.$("h1"), `${badge(r)} <b>${esc(dash(r.long))}.</b> ${rows.length ? buses(rows.length) + tr(" live.", " beroperasi.") : finding() ? tr("Finding its buses…", "Mencari busnya…") : tr("No live bus right now.", "Tidak ada bus saat ini.")}`);
     const wx = routeWarning(r), wl = v.$(".wxline"); wl.hidden = !wx; wl.dataset.sev = wx?.sev || ""; put(wl, bolted(wx));      // a BMKG weather warning on this route
     const box = v.$(".live"), some = v.all || rows.length <= FEW + 1 ? rows : rows.slice(0, FEW);
-    if (!rows.length) put(box, `<div class="empty">Buses appear here as soon as they start reporting.</div>`);
+    if (!rows.length) put(box, `<div class="empty">${tr("Buses appear here as soon as they start reporting.", "Bus muncul di sini begitu mulai mengirim posisi.")}</div>`);
     else {
-      put(box, some.map(e => `<button class="row bus" type="button" data-bus="${esc(e.b.id)}"><span class="main"><b>${esc(e.b.id)}</b><small>To ${esc(e.b.head || "–")}</small></span><span class="nx"><b></b><small></small></span><span class="chev">${ICON.chev}</span></button>`).join("") +
-        (some.length < rows.length ? `<button class="row more" type="button" data-act="all">Show all ${rows.length} buses</button>` : ""));
+      put(box, some.map(e => `<button class="row bus" type="button" data-bus="${esc(e.b.id)}"><span class="main"><b>${esc(e.b.id)}</b><small>${tr("To", "Ke")} ${esc(e.b.head || "–")}</small></span><span class="nx"><b></b><small></small></span><span class="chev">${ICON.chev}</span></button>`).join("") +
+        (some.length < rows.length ? `<button class="row more" type="button" data-act="all">${tr(`Show all ${rows.length} buses`, `Tampilkan semua ${rows.length} bus`)}</button>` : ""));
       some.forEach((e, i) => {
-        const [t, st] = box.children[i].querySelector(".nx")!.children, b = e.b, when = !b.next || b.eta == null ? "" : b.eta < 1 ? "Now" : b.eta + " min";
+        const [t, st] = box.children[i].querySelector(".nx")!.children, b = e.b, when = !b.next || b.eta == null ? "" : b.eta < 1 ? tr("Now", "Sekarang") : min(b.eta);
         if (t.textContent !== when) t.textContent = when;
         if (st.textContent !== (b.next || "")) st.textContent = b.next || "";
       });
@@ -394,21 +398,21 @@ function routeView(r: Route) {
 const ASK_MS = 5000;
 // One line of a stop. walk: seconds to get there, 0 when we don't know where you are; buses that leave before that are crossed out
 function lineRow(l: Line, now: number, walk: number, lost: boolean, looking: boolean) {
-  const mins = (t: number) => Math.round((t - now) / 60), say = (m: number) => m < 1 ? "Now" : m + " min", all = l.next, can = inTime(l, now, walk), gone = all.filter(x => !can.includes(x)).at(-1), more = can.slice(1).map(x => mins(x.t)).filter(m => m > 0);
-  return `<button class="row next" type="button" data-line="${esc(l.route.id)}"${all.length ? ` data-next="${esc((can[0] || gone!).bus)}"` : ""}>${badge(l.route)}<span class="main"><span class="name">to ${esc(l.to)}</span>${all.length ? "" : `<small>${lost ? "No live times right now" : looking ? "Finding its buses…" : l.starts ? "Starts here" : "No bus on its way yet"}</small>`}</span>` +
-    (!all.length ? `<span class="nx"><b>Every ${hm(l.every)}</b><small>Timetable</small></span>` : can.length ? `<span class="nx"><b>${gone ? `<s title="Leaves before you get there">${say(mins(gone.t))}</s>` : ""}<i></i>${say(mins(can[0].t))}</b>${more.length ? `<small>then ${more.join(", ")} min</small>` : ""}</span>`
-      : `<span class="nx"><b><s>${say(mins(gone!.t))}</s></b><small>${l.every ? `then every ${hm(l.every)}` : "too soon to reach"}</small></span>`) + "</button>";
+  const mins = (t: number) => Math.round((t - now) / 60), say = (m: number) => m < 1 ? tr("Now", "Sekarang") : min(m), all = l.next, can = inTime(l, now, walk), gone = all.filter(x => !can.includes(x)).at(-1), more = can.slice(1).map(x => mins(x.t)).filter(m => m > 0);
+  return `<button class="row next" type="button" data-line="${esc(l.route.id)}"${all.length ? ` data-next="${esc((can[0] || gone!).bus)}"` : ""}>${badge(l.route)}<span class="main"><span class="name">${tr("to", "ke")} ${esc(l.to)}</span>${all.length ? "" : `<small>${lost ? tr("No live times right now", "Waktu langsung tidak tersedia") : looking ? tr("Finding its buses…", "Mencari busnya…") : l.starts ? tr("Starts here", "Berangkat dari sini") : tr("No bus on its way yet", "Belum ada bus yang menuju ke sini")}</small>`}</span>` +
+    (!all.length ? `<span class="nx"><b>${tr("Every", "Setiap")} ${hm(l.every)}</b><small>${tr("Timetable", "Jadwal")}</small></span>` : can.length ? `<span class="nx"><b>${gone ? `<s title="${tr("Leaves before you get there", "Berangkat sebelum kamu sampai")}">${say(mins(gone.t))}</s>` : ""}<i></i>${say(mins(can[0].t))}</b>${more.length ? `<small>${tr("then", "lalu")} ${min(more.join(", "))}</small>` : ""}</span>`
+      : `<span class="nx"><b><s>${say(mins(gone!.t))}</s></b><small>${l.every ? `${tr("then every", "lalu setiap")} ${hm(l.every)}` : tr("too soon to reach", "tidak terkejar")}</small></span>`) + "</button>";
 }
 // A line of a stop where nothing runs yet: when it starts, by the timetable
-const firstRow = (l: Line, t: number) => `<button class="row next" type="button" data-line="${esc(l.route.id)}">${badge(l.route)}<span class="main"><span class="name">to ${esc(l.to)}</span></span><span class="nx"><b>From ${clock(t, 0)}</b><small>every ${hm(l.every)}</small></span></button>`;
-const nearName = (o: Near) => o.name ? "Near " + o.name : "Near you";
+const firstRow = (l: Line, t: number) => `<button class="row next" type="button" data-line="${esc(l.route.id)}">${badge(l.route)}<span class="main"><span class="name">${tr("to", "ke")} ${esc(l.to)}</span></span><span class="nx"><b>${tr("From", "Mulai")} ${clock(t, 0)}</b><small>${tr("every", "setiap")} ${hm(l.every)}</small></span></button>`;
+const nearName = (o: Near) => o.name ? tr("Near ", "Dekat ") + placeName(o.name) : tr("Near you", "Di sekitar kamu");
 
 // Stops near me: one card for each stop, or the question where you are
 const FEW_LINES = 3;
 function nearView(o: Near) {
-  const v = shell("All services", "<h1></h1>", `<div class="where" hidden><p></p><label class="search">${ICON.search}<input type="search" autocomplete="off" spellcheck="false" aria-label="Where are you?" placeholder="Place, address or stop"></label><div class="sug"></div><button class="pill" type="button" data-act="me">Use my location</button></div><div class="cards"></div><p class="note foot"></p>`);
+  const v = shell(tr("All services", "Semua layanan"), "<h1></h1>", `<div class="where" hidden><p></p><label class="search">${ICON.search}<input type="search" autocomplete="off" spellcheck="false" aria-label="${tr("Where are you?", "Kamu di mana?")}" placeholder="${tr("Place, address or stop", "Tempat, alamat, atau halte")}"></label><div class="sug"></div><button class="pill" type="button" data-act="me">${tr("Use my location", "Pakai lokasi saya")}</button></div><div class="cards"></div><p class="note foot"></p>`);
   const input = v.$<HTMLInputElement>("input"), sug = v.$(".sug"); let timer = 0, gone = false, busy = false;
-  input.oninput = () => { const q = input.value.trim(), l = q.length < 2 ? [] : placesLike(q); put(sug, l.map(p => `<button class="row" type="button" data-at="${p.at.join()}" data-name="${esc(p.name)}"><span class="main"><b>${esc(p.name)}</b><small>${esc(p.sub)}</small></span></button>`).join("") || (q.length < 2 ? "" : `<div class="empty">${tripReady() ? `Nothing called “${esc(q)}”.` : "Loading the places…"}</div>`)); };
+  input.oninput = () => { const q = input.value.trim(), l = q.length < 2 ? [] : placesLike(q); put(sug, l.map(p => `<button class="row" type="button" data-at="${p.at.join()}" data-name="${esc(p.name)}"><span class="main"><b>${esc(p.name)}</b><small>${esc(p.sub)}</small></span></button>`).join("") || (q.length < 2 ? "" : `<div class="empty">${tripReady() ? tr(`Nothing called “${esc(q)}”.`, `Tidak ada yang bernama “${esc(q)}”.`) : tr("Loading the places…", "Memuat daftar tempat…")}</div>`)); };
   input.onkeydown = e => { if (e.key === "Enter") sug.querySelector<HTMLElement>("[data-at]")?.click(); };
   const ask = async () => {
     busy = true; if (o.stops.length && Date.now() / 1000 - o.looked > 60) { lookAround(o); syncMap(); }
@@ -420,15 +424,15 @@ function nearView(o: Near) {
   v.top = o.top; v.leave = () => { gone = true; clearTimeout(timer); o.top = v.scroller.scrollTop; };
   v.update = () => {
     const now = Date.now() / 1000, asks = o.asking != null, list = asks ? [] : cards(o, now), looking = !o.lost && (!o.got || o.got.filling);
-    put(v.$("h1"), `<b>${esc(nearName(o))}.</b> ${asks ? "Where are you?" : o.failed ? "" : !o.at ? "Finding you…" : !o.ready ? "Finding stops…" : "Closest stops first."}`);
-    v.$(".where").hidden = !asks; if (asks) put(v.$(".where p"), `${esc(o.asking)} Tap the map where you are, or type a place.`); else if (input.value) { input.value = ""; put(sug, ""); }
-    put(v.$(".cards"), o.failed ? `<div class="group empty">The walking map could not be loaded. Reload the page to try again.</div>` : asks ? "" : list.map(c => {
+    put(v.$("h1"), `<b>${esc(nearName(o))}.</b> ${asks ? tr("Where are you?", "Kamu di mana?") : o.failed ? "" : !o.at ? tr("Finding you…", "Mencari lokasi kamu…") : !o.ready ? tr("Finding stops…", "Mencari halte…") : tr("Closest stops first.", "Mulai dari halte terdekat.")}`);
+    v.$(".where").hidden = !asks; if (asks) put(v.$(".where p"), `${esc(tr(...o.asking!))} ${tr("Tap the map where you are, or type a place.", "Ketuk posisi kamu di peta, atau ketik tempatnya.")}`); else if (input.value) { input.value = ""; put(sug, ""); }
+    put(v.$(".cards"), o.failed ? `<div class="group empty">${tr("The walking map could not be loaded. Reload the page to try again.", "Peta jalan kaki gagal dimuat. Muat ulang halaman untuk mencoba lagi.")}</div>` : asks ? "" : list.map(c => {
       const few = o.open.has(c.h.key) || c.lines.length <= FEW_LINES + 1 ? c.lines : c.lines.slice(0, FEW_LINES);
-      return `<div class="group" data-card="${esc(c.h.key)}"><button class="row stopcard" type="button" data-stop="${esc(c.h.key)}"><span class="main"><b>${esc(D.stops[c.h.key][0])}</b><small>${KIND[c.h.kind]}</small></span><span class="walk">${onFoot(c) ? ICON.walk : ""}${away(c)}</span></button>${few.map(l => c.from ? firstRow(l, c.from) : lineRow(l, now, onFoot(c) ? c.secs : 0, o.lost, looking)).join("")}` +
-        (few.length < c.lines.length ? `<button class="row more" type="button" data-more="${esc(c.h.key)}">${c.lines.length - few.length} more</button>` : c.from === 0 ? `<div class="same">No buses in the next day</div>` : c.same ? `<div class="same">${c.lines.length ? `And ${c.same} more, also at closer stops` : "Same buses as the closer stops"}</div>` : "") + "</div>";
+      return `<div class="group" data-card="${esc(c.h.key)}"><button class="row stopcard" type="button" data-stop="${esc(c.h.key)}"><span class="main"><b>${esc(D.stops[c.h.key][0])}</b><small>${kindName(c.h.kind)}</small></span><span class="walk">${onFoot(c) ? ICON.walk : ""}${away(c)}</span></button>${few.map(l => c.from ? firstRow(l, c.from) : lineRow(l, now, onFoot(c) ? c.secs : 0, o.lost, looking)).join("")}` +
+        (few.length < c.lines.length ? `<button class="row more" type="button" data-more="${esc(c.h.key)}">${tr(`${c.lines.length - few.length} more`, `${c.lines.length - few.length} lagi`)}</button>` : c.from === 0 ? `<div class="same">${tr("No buses in the next day", "Tidak ada bus dalam sehari ke depan")}</div>` : c.same ? `<div class="same">${c.lines.length ? tr(`And ${c.same} more, also at closer stops`, `Dan ${c.same} lagi, juga ada di halte yang lebih dekat`) : tr("Same buses as the closer stops", "Bus yang sama dengan halte yang lebih dekat")}</div>` : "") + "</div>";
     }).join(""));
     if (litStop) litCard();
-    put(v.$(".foot"), asks || o.failed || !o.at ? "" : (list.some(c => c.lines.some(l => l.next.length)) ? `<i></i>A real bus on its way. <s>Crossed out</s>: it leaves before you get there.<br>` : "") + (o.name ? `<button type="button" data-act="me">Use my location</button>` : `${o.off > 250 ? `Your location can be off by about ${far(o.off)}. ` : ""}<button type="button" data-act="where">Wrong place?</button>`));
+    put(v.$(".foot"), asks || o.failed || !o.at ? "" : (list.some(c => c.lines.some(l => l.next.length)) ? `<i></i>${tr("A real bus on its way. <s>Crossed out</s>: it leaves before you get there.", "Busnya sudah di jalan menuju ke sini. <s>Dicoret</s>: berangkat sebelum kamu sampai.")}<br>` : "") + (o.name ? `<button type="button" data-act="me">${tr("Use my location", "Pakai lokasi saya")}</button>` : `${o.off > 250 ? tr(`Your location can be off by about ${far(o.off)}. `, `Lokasi kamu bisa meleset sekitar ${far(o.off)}. `) : ""}<button type="button" data-act="where">${tr("Wrong place?", "Lokasinya salah?")}</button>`));
     if (list.length !== o.shown.length || list.some((c, i) => c.h !== o.shown[i])) { o.shown = list.map(c => c.h); syncMap(); }
   };
   ask();
@@ -437,8 +441,8 @@ function nearView(o: Near) {
 
 function stopView(o: OpenStop) {
   const h = o.h, name = D.stops[h.key][0];
-  const v = shell(o.from ? "Route " + routeById.get(o.from)!.short : near ? nearName(near) : tripOn ? "Your trip" : service || (query.home ? "Search results" : "All services"), `<h1></h1><div class="acts two"><button class="pill" type="button" data-end="from">From here</button><button class="pill" type="button" data-end="to">To here</button></div>`,
-    `<h2>Next buses</h2><div class="group board"></div><div class="off" hidden></div><p class="note"></p>`);
+  const v = shell(o.from ? tr("Route ", "Rute ") + routeById.get(o.from)!.short : near ? nearName(near) : tripOn ? tr("Your trip", "Perjalanan kamu") : service || (query.home ? tr("Search results", "Hasil pencarian") : tr("All services", "Semua layanan")), `<h1></h1><div class="acts two"><button class="pill" type="button" data-end="from">${tr("From here", "Dari sini")}</button><button class="pill" type="button" data-end="to">${tr("To here", "Ke sini")}</button></div>`,
+    `<h2>${tr("Next buses", "Bus berikutnya")}</h2><div class="group board"></div><div class="off" hidden></div><p class="note"></p>`);
   let timer = 0, gone = false;
   const ask = async () => {
     if (!document.hidden) { try { o.got = await askArrivals(h.ids, lite() ? h.routes.map(r => r.id) : null); o.lost = false; } catch (e) { o.got = null; o.lost = true; } }
@@ -447,10 +451,10 @@ function stopView(o: OpenStop) {
   v.leave = () => { gone = true; clearTimeout(timer); };
   v.update = () => {
     const now = Date.now() / 1000, { lines, off } = boardOf(h, o.got, now), looking = !o.lost && (!o.got || o.got.filling);
-    const n = near?.stops.find(x => x.h === h); put(v.$("h1"), `<b>${esc(name)}.</b> ${KIND[h.kind]}${n ? `, ${away(n)} ${onFoot(n) ? "walk" : "away"}` : ""}.`);
-    put(v.$(".board"), lines.map(l => lineRow(l, now, n && onFoot(n) ? n.secs : 0, o.lost, looking)).join("") || `<div class="empty">${looking ? "Finding buses…" : "Nothing runs from here right now."}</div>`);
-    const list = v.$(".off"); list.hidden = !off.length || looking && !lines.length; put(list, `<h2>Not running now</h2><div class="chips">${off.map(r => `<button type="button" data-route="${esc(r.id)}">${badge(r)}</button>`).join("")}</div>`);
-    put(v.$(".note"), lines.some(l => l.next.length) ? "<i></i>A real bus on its way" : "");
+    const n = near?.stops.find(x => x.h === h); put(v.$("h1"), `<b>${esc(name)}.</b> ${kindName(h.kind)}${n ? `, ${onFoot(n) ? tr(`${away(n)} walk`, `jalan kaki ${away(n)}`) : tr(`${away(n)} away`, `${away(n)} dari sini`)}` : ""}.`);
+    put(v.$(".board"), lines.map(l => lineRow(l, now, n && onFoot(n) ? n.secs : 0, o.lost, looking)).join("") || `<div class="empty">${looking ? tr("Finding buses…", "Mencari bus…") : tr("Nothing runs from here right now.", "Tidak ada bus dari sini saat ini.")}</div>`);
+    const list = v.$(".off"); list.hidden = !off.length || looking && !lines.length; put(list, `<h2>${tr("Not running now", "Sedang tidak beroperasi")}</h2><div class="chips">${off.map(r => `<button type="button" data-route="${esc(r.id)}">${badge(r)}</button>`).join("")}</div>`);
+    put(v.$(".note"), lines.some(l => l.next.length) ? "<i></i>" + tr("A real bus on its way", "Busnya sudah di jalan menuju ke sini") : "");
   };
   ask();
   return v;
@@ -459,8 +463,8 @@ function stopView(o: OpenStop) {
 let aside: { id: string; ride: Ride; watch: boolean } | null = null;                                        // the opened bus's camera card while a camera tapped on the map covers it
 function busView(id: string) {
   const r = routeOfBus();
-  const v = shell(halt ? halt.h.name : near ? nearName(near) : tripOn ? "Your trip" : r ? "Route " + r.short : "All services", `<h1></h1><p class="quiet" hidden></p><div class="acts"><button class="pill" type="button" data-act="follow"></button>${r ? `<button class="pill" type="button" data-act="image"></button>` : ""}</div>`,
-    `<div class="ride"></div><div class="camgap" hidden></div><h2 class="camnext" hidden>Next cameras <span></span></h2><div class="group camlist" hidden></div><h2>Details</h2><div class="group info"></div>`);
+  const v = shell(halt ? halt.h.name : near ? nearName(near) : tripOn ? tr("Your trip", "Perjalanan kamu") : r ? tr("Route ", "Rute ") + r.short : tr("All services", "Semua layanan"), `<h1></h1><p class="quiet" hidden></p><div class="acts"><button class="pill" type="button" data-act="follow"></button>${r ? `<button class="pill" type="button" data-act="image"></button>` : ""}</div>`,
+    `<div class="ride"></div><div class="camgap" hidden></div><h2 class="camnext" hidden>${tr("Next cameras", "Kamera berikutnya")} <span></span></h2><div class="group camlist" hidden></div><h2>${tr("Details", "Detail")}</h2><div class="group info"></div>`);
   v.cam = camCard(true); v.$(".ride").append(v.cam.el);
   v.ride = { cur: null, pinned: false, late: 0 };
   if (aside?.id === id) { v.ride = { ...aside.ride, late: 0 }; v.cam.watch = aside.watch; }      // back from a camera tapped on the map: go on as before
@@ -469,17 +473,17 @@ function busView(id: string) {
   v.update = () => {
     const e = fleet.get(id)!, b = e.b, age = ageOf(b), on = age <= LIVE_AGE;
     ride(v, e, on);
-    put(v.$("h1"), `${r ? badge(r) : ""} <b class="id">${esc(b.id)}.</b> ${on ? "To " + esc(b.head || "an unlisted stop") + "." : "No longer reporting."}`);
-    v.$(".quiet").hidden = on; if (!on) put(v.$(".quiet"), `Quiet for ${ago(age)}. Buses are hidden from the map after ${QUIET} without a report.`);
+    put(v.$("h1"), `${r ? badge(r) : ""} <b class="id">${esc(b.id)}.</b> ${on ? tr("To ", "Ke ") + esc(b.head || tr("an unlisted stop", "halte yang tidak terdaftar")) + "." : tr("No longer reporting.", "Tidak lagi mengirim posisi.")}`);
+    v.$(".quiet").hidden = on; if (!on) put(v.$(".quiet"), tr(`Quiet for ${ago(age)}. Buses are hidden from the map after ${quiet()} without a report.`, `Tanpa kabar selama ${ago(age)}. Bus disembunyikan dari peta setelah ${quiet()} tanpa kabar.`));
     // The stops ahead, with their times, are on the live diagram; only when it isn't on screen does the next one show here
     const u = ((b.ups || []).find(x => x && x[1]) || (b.next ? [null, b.next, b.eta] : null)) as [string | null, string, number | null] | null;
     const nextStop = !u || (document.body.classList.contains("img") && shownMode() === "live") ? "" :
-      esc(u[1]) + (u[2] == null ? ", here now" : u[2] < 1 ? ", now" : ` · ${clock(b.recv, u[2])} · ${u[2]} min`);
+      esc(u[1]) + (u[2] == null ? tr(", here now", ", sedang di sini") : u[2] < 1 ? tr(", now", ", sekarang") : ` · ${clock(b.recv, u[2])} · ${min(u[2])}`);
     const trip = r && r.trips.find(t => t.id === b.trip);
-    const plan = trip && trip.freq.length ? trip.freq.map(x => `Every ${hm(x[2])}, ${esc(x[0])}–${esc(x[1])}`).join("<br>") + "<br>" + esc(daysLabel(D.services[trip.svc] || trip.svc)) : "";
-    put(v.$(".info"), [["Next stop", on && nextStop], ["Last heard", ago(age) + " ago"], ["Speed", on && speedText(e, true)], ["Route", r ? esc(dash(r.long)) : "Not in the schedule"], ["Service", esc(b.type)], ["Vehicle", VEHICLE[vehicleOf(b.id, b.type)]], ["Direction", esc(b.dir ? b.dir[0].toUpperCase() + b.dir.slice(1) : "")], ["Scheduled", plan], ["Passengers", esc(b.pax)],
-      ["Facing", facing(fleet.get(b.id))], ["Position", `${b.lat.toFixed(5)}, ${b.lon.toFixed(5)}`], ["Trip", esc(b.trip)]].filter(x => x[1]).map(([a, c]) => `<div class="kv"><span>${a}</span><span>${c}</span></div>`).join(""));
-    const f = v.$('[data-act="follow"]'); f.textContent = follow ? "Following" : "Follow"; f.classList.toggle("on", !follow); f.setAttribute("aria-pressed", String(follow));
+    const plan = trip && trip.freq.length ? trip.freq.map(x => `${tr("Every", "Setiap")} ${hm(x[2])}, ${esc(x[0])}–${esc(x[1])}`).join("<br>") + "<br>" + esc(daysLabel(D.services[trip.svc] || trip.svc)) : "";
+    put(v.$(".info"), [[tr("Next stop", "Halte berikutnya"), on && nextStop], [tr("Last heard", "Kabar terakhir"), earlier(age)], [tr("Speed", "Kecepatan"), on && speedText(e, true)], [tr("Route", "Rute"), r ? esc(dash(r.long)) : tr("Not in the schedule", "Tidak ada di jadwal")], [tr("Service", "Layanan"), esc(b.type)], [tr("Vehicle", "Kendaraan"), vehicleName(vehicleOf(b.id, b.type))], [tr("Direction", "Arah"), esc(b.dir ? b.dir[0].toUpperCase() + b.dir.slice(1) : "")], [tr("Scheduled", "Jadwal"), plan], [tr("Passengers", "Penumpang"), esc(b.pax)],
+      [tr("Facing", "Menghadap"), facing(fleet.get(b.id))], [tr("Position", "Posisi"), `${b.lat.toFixed(5)}, ${b.lon.toFixed(5)}`], [tr("Trip", "Perjalanan"), esc(b.trip)]].filter(x => x[1]).map(([a, c]) => `<div class="kv"><span>${a}</span><span>${c}</span></div>`).join(""));
+    const f = v.$('[data-act="follow"]'); f.textContent = follow ? tr("Following", "Mengikuti") : tr("Follow", "Ikuti"); f.classList.toggle("on", !follow); f.setAttribute("aria-pressed", String(follow));
     imageButton(v.$('[data-act="image"]'));
   };
   return v;
@@ -495,14 +499,14 @@ const PLAY = svg('<path d="M6.100 2.500v15l13-7.500z" fill="currentColor" stroke
 function camCard(pin: boolean): CamCard {
   const el = document.createElement("div"); el.className = "camcard";
   el.innerHTML = `<div class="vid"><video class="on" muted playsinline disablepictureinpicture></video><video muted playsinline disablepictureinpicture></video><img class="still" alt="" hidden><span class="live"></span>
-    <button class="playbtn" type="button" data-act="camplay"><span>${PLAY}</span>Watch live</button><button class="stopbtn" type="button" data-act="camstop" aria-label="Stop the video" title="Stop the video">${STOP}</button>
+    <button class="playbtn" type="button" data-act="camplay"><span>${PLAY}</span>${tr("Watch live", "Tonton langsung")}</button><button class="stopbtn" type="button" data-act="camstop" aria-label="${tr("Stop the video", "Hentikan video")}" title="${tr("Stop the video", "Hentikan video")}">${STOP}</button>
     <div class="vfoot"><b></b><small></small></div><p class="msg" hidden></p></div>
-    <div class="under"><div class="seg views"></div>${pin ? `<button class="round pin" type="button" data-act="pin" aria-pressed="false" title="Keep this camera">${ICON.pin}</button>` : ""}</div>`;
+    <div class="under"><div class="seg views"></div>${pin ? `<button class="round pin" type="button" data-act="pin" aria-pressed="false" title="${tr("Keep this camera", "Tetap di kamera ini")}">${ICON.pin}</button>` : ""}</div>`;
   const q = (s: string) => el.querySelector<HTMLElement>(s)!, [v1, v2] = el.querySelectorAll("video"), img = q(".still") as HTMLImageElement;
   const c: CamCard = { el, spot: null, view: 0, watch: false, pic: null,
     show(sp, view, name, sub) {
       c.spot = sp; c.view = view;
-      put(q(".views"), sp.v.length > 1 ? sp.v.map((_, k) => `<button type="button" data-view="${k}" class="${k === view ? "on" : ""}" aria-pressed="${k === view}">View ${k + 1}</button>`).join("") : "");
+      put(q(".views"), sp.v.length > 1 ? sp.v.map((_, k) => `<button type="button" data-view="${k}" class="${k === view ? "on" : ""}" aria-pressed="${k === view}">${tr("View", "Sudut")} ${k + 1}</button>`).join("") : "");
       q(".views").hidden = sp.v.length < 2;
       put(q(".vfoot b"), esc(name)); put(q(".vfoot small"), esc(sub));
       const id = sp.v[view];
@@ -518,16 +522,16 @@ function camCard(pin: boolean): CamCard {
       el.classList.toggle("watching", c.watch);
       if (!c.watch) {
         const age = c.pic?.at ? Math.round((Date.now() - c.pic.at) / 1000) : null;
-        put(q(".live"), age == null ? "" : `Picture <em>· ${age < 5 ? "just now" : age < 90 ? age + " s ago" : Math.round(age / 60) + " min ago"}</em>`);
+        put(q(".live"), age == null ? "" : `${tr("Picture", "Gambar")} <em>· ${age < 5 ? tr("just now", "baru saja") : earlier(age)}</em>`);
         q(".live").className = "live pic"; q(".live").hidden = age == null; q(".vid").classList.remove("frozen"); q(".msg").hidden = true;
         return;
       }
-      const id = c.spot?.v[c.view], st = player.cam === id ? player.state : "loading", lag = player.lag();
+      const id = c.spot?.v[c.view], st = player.cam === id ? player.state : "loading", lag = player.lag(), behind = lag == null || lag < 4 ? tr("a few seconds", "beberapa detik") : sec(Math.round(lag));
       if (st === "playing" && c.pic) { c.pic.at = 0; c.pic.done = true; }      // from now on its own last frame is newer
       img.hidden = !(st === "loading" && c.pic?.id === id && c.pic!.at); q(".live").hidden = false;      // a stream takes 4-8 s to start: its picture stays meanwhile
-      put(q(".live"), st === "playing" ? `LIVE <em>· ${lag == null || lag < 4 ? "a few seconds" : Math.round(lag) + " s"} behind${pin && lag != null && Math.abs(lag - behindAt(performance.now())) < 1.5 ? ", like the map" : ""}</em>` : st === "error" ? "OFFLINE" : st === "switching" ? "Loading next camera" : "Loading");
+      put(q(".live"), st === "playing" ? `${tr("LIVE", "LANGSUNG")} <em>· ${tr(`${behind} behind`, `tertinggal ${behind}`)}${pin && lag != null && Math.abs(lag - behindAt(performance.now())) < 1.5 ? tr(", like the map", ", seperti peta") : ""}</em>` : st === "error" ? "OFFLINE" : st === "switching" ? tr("Loading next camera", "Memuat kamera berikutnya") : tr("Loading", "Memuat"));
       q(".live").className = "live " + st; q(".vid").classList.toggle("frozen", st === "switching");
-      q(".msg").hidden = st !== "error"; q(".msg").textContent = "This camera isn't sending video right now.";
+      q(".msg").hidden = st !== "error"; q(".msg").textContent = tr("This camera isn't sending video right now.", "Kamera ini sedang tidak mengirim video.");
     },
   };
   return c;
@@ -552,7 +556,7 @@ function ride(v: Panel, e: LiveBus, on: boolean) {
   if (all) R.lost = 0;
   if (!all) {                                            // quiet, or nowhere near any road of its route: say so rather than leave a hole
     box.hidden = head.hidden = rows.hidden = true; gap.hidden = !on; if (player.cam) player.stop(); selCam(null);
-    put(gap, `${camGlyph(26)}<b>No camera for now</b>This bus is away from its route's roads, so it is not clear which camera it will pass.`); return;
+    put(gap, `${camGlyph(26)}<b>${tr("No camera for now", "Belum ada kamera")}</b>${tr("This bus is away from its route's roads, so it is not clear which camera it will pass.", "Bus ini berada di luar jalan rutenya, jadi belum jelas kamera mana yang akan dilewati.")}`); return;
   }
   // The same pass as before: the nearest to where it was, as a road can pass one camera twice
   const kept = R.cur && all.filter(p => samePass(p, R.cur)).sort((a, b) => Math.abs(a.d - R.cur!.d) - Math.abs(b.d - R.cur!.d))[0];
@@ -582,29 +586,29 @@ function ride(v: Panel, e: LiveBus, on: boolean) {
   box.hidden = waiting; gap.hidden = !waiting;
   if (waiting) {
     if (player.cam) player.stop(); selCam(null);
-    put(gap, !cur && all.some(p => p.d > -25 && !list.includes(p)) ? `${camGlyph(26)}<b>The cameras ahead aren't sending video</b>They are tried again in a minute.` : !all.length ? `${camGlyph(26)}<b>No traffic cameras on this trip</b>` : !cur ? `${camGlyph(26)}<b>No more cameras on this trip</b>` :
-      `${camGlyph(26)}<b>No camera for ${far(cur.d)}</b>Next: ${esc(cur.spot.n)}, ${soon(secondsTo(e, cur.d))}<button class="pill" type="button" data-act="camwatch">Watch now</button>`);
+    put(gap, !cur && all.some(p => p.d > -25 && !list.includes(p)) ? `${camGlyph(26)}<b>${tr("The cameras ahead aren't sending video", "Kamera di depan tidak mengirim video")}</b>${tr("They are tried again in a minute.", "Dicoba lagi dalam semenit.")}` : !all.length ? `${camGlyph(26)}<b>${tr("No traffic cameras on this trip", "Tidak ada kamera lalu lintas di perjalanan ini")}</b>` : !cur ? `${camGlyph(26)}<b>${tr("No more cameras on this trip", "Tidak ada kamera lagi di perjalanan ini")}</b>` :
+      `${camGlyph(26)}<b>${tr(`No camera for ${far(cur.d)}`, `Tidak ada kamera sampai ${far(cur.d)} lagi`)}</b>${tr("Next", "Berikutnya")}: ${esc(cur.spot.n)}, ${soon(secondsTo(e, cur.d))}<button class="pill" type="button" data-act="camwatch">${tr("Watch now", "Tonton sekarang")}</button>`);
   } else {
     const d = ((lag != null && camsAhead(e, now, lag)?.find(p => p.spot === cur!.spot && Math.abs(p.s - cur!.s) < 1)) as CamAhead | undefined)?.d ?? cur!.d;      // in the video
-    const sub = d > IN ? `in ${far(d)} · ${soon(secondsTo(e, d))}` : d > -OUT ? "Bus is passing now" : d > -PAST ? "Bus just passed" : `Bus passed here, ${far(-d)} back`;
+    const sub = d > IN ? `${tr(`in ${far(d)}`, `${far(d)} lagi`)} · ${soon(secondsTo(e, d))}` : d > -OUT ? tr("Bus is passing now", "Bus sedang lewat") : d > -PAST ? tr("Bus just passed", "Bus baru saja lewat") : tr(`Bus passed here, ${far(-d)} back`, `Bus sudah lewat, ${far(-d)} di belakang`);
     v.cam!.show(cur!.spot, Math.min(R.view!, cur!.spot.v.length - 1), cur!.spot.n, sub);
-    const pin = v.$(".pin"); pin.classList.toggle("on", R.pinned); pin.setAttribute("aria-pressed", String(R.pinned)); pin.title = R.pinned ? "Follow the bus again" : "Keep this camera";
+    const pin = v.$(".pin"); pin.classList.toggle("on", R.pinned); pin.setAttribute("aria-pressed", String(R.pinned)); pin.title = R.pinned ? tr("Follow the bus again", "Ikuti bus lagi") : tr("Keep this camera", "Tetap di kamera ini");
     selCam(cur!.spot);
   }
   const next = list.filter(p => p.d > Math.max(-25, cur ? cur.d : -25) && p !== cur);
   head.hidden = rows.hidden = !next.length;
-  put(head.querySelector("span"), next.length > 3 ? `· ${next.length} on the way` : "");
+  put(head.querySelector("span"), next.length > 3 ? `· ${next.length} ${tr("on the way", "di sepanjang jalan")}` : "");
   put(rows, next.slice(0, 3).map(p => `<button class="camrow" type="button" data-spot="${p.spot.i}" data-s="${p.s.toFixed(1)}">${camGlyph(18)}<span>${esc(p.spot.n)}</span><time>${far(p.d)} · ${soon(secondsTo(e, p.d))}</time></button>`).join(""));
 }
 function camView(sp: CamSpot) {
-  const back = bus || (route ? "Route " + routeById.get(route)!.short : halt ? halt.h.name : near ? nearName(near) : service || (query.home ? "Search results" : "All services"));
+  const back = bus || (route ? tr("Route ", "Rute ") + routeById.get(route)!.short : halt ? halt.h.name : near ? nearName(near) : service || (query.home ? tr("Search results", "Hasil pencarian") : tr("All services", "Semua layanan")));
   const rs = (sp.r.map(id => routeById.get(id)).filter(Boolean) as Route[]).sort(byShort);
-  const v = shell(back, `<h1></h1>`, `<div class="ride"></div><h2>Routes past this camera <span>${rs.length}</span></h2><div class="group">${rs.map(r => routeRow(r)).join("")}</div>
-    <p class="note">Video from ${esc(sp.src || "the city's cameras")}. Tap the picture to watch it live.</p>`);
+  const v = shell(back, `<h1></h1>`, `<div class="ride"></div><h2>${tr("Routes past this camera", "Rute yang melewati kamera ini")} <span>${rs.length}</span></h2><div class="group">${rs.map(r => routeRow(r)).join("")}</div>
+    <p class="note">${tr("Video from", "Video dari")} ${esc(sp.src || tr("the city's cameras", "kamera kota"))}. ${tr("Tap the picture to watch it live.", "Ketuk gambarnya untuk menonton langsung.")}</p>`);
   v.cam = camCard(false); v.$(".ride").append(v.cam.el); v.view = 0;
   v.leave = () => { player.stop(); selCam(null); };
   v.update = () => {
-    put(v.$("h1"), `<b>${esc(sp.n)}.</b> Traffic camera${sp.v.length > 1 ? `, ${sp.v.length} views` : ""}.`);
+    put(v.$("h1"), `<b>${esc(sp.n)}.</b> ${tr("Traffic camera", "Kamera lalu lintas")}${sp.v.length > 1 ? `, ${sp.v.length} ${tr("views", "sudut")}` : ""}.`);
     v.cam!.show(sp, v.view!, sp.n, sp.src || ""); selCam(sp);
   };
   return v;
@@ -628,7 +632,7 @@ $("side").addEventListener("click", e => {
   if (d.act === "trip") { openTrip(); return; }
   if (d.act === "near") { openNear(); return; }
   if (near && d.act === "me") { near.at = null; near.stops = []; watchMe(); syncMap(); return; }
-  if (near && d.act === "where") { near.asking = ""; current!.update(); syncMap(); return; }
+  if (near && d.act === "where") { near.asking = ["", ""]; current!.update(); syncMap(); return; }
   if (near && d.more) { near.open.add(d.more); current!.update(); return; }
   if (near && d.at) { moveNear(d.at.split(",").map(Number) as [number, number], d.name!); return; }
   if (d.act === "howlive") { howLive(); return; }
@@ -683,11 +687,11 @@ function setHide1(v: boolean) { hide1 = v; save("tj.hideList", v); if (!v) curre
 function setHide2(v: boolean) { if (tight.matches) show2 = !v; else { hide2 = v; save("tj.hideImage", v); } layout(); current!.update(); }
 function pillText() {
   const r = route && routeById.get(route);
-  put($("show1"), ICON.side + (r ? badge(r) : "") + `<span>${esc(bus || (r ? dash(r.long) : halt ? halt.h.name : near ? nearName(near) : tripOn ? "Your trip" : service || "Transjakarta"))}</span>`);
+  put($("show1"), ICON.side + (r ? badge(r) : "") + `<span>${esc(bus || (r ? dash(r.long) : halt ? halt.h.name : near ? nearName(near) : tripOn ? tr("Your trip", "Perjalanan kamu") : service || "Transjakarta"))}</span>`);
 }
 function imageButton(b: HTMLElement | null) {
   if (!b) return;
-  b.textContent = mapHidden() ? "Show route map" : "Hide route map";
+  b.textContent = mapHidden() ? tr("Show route map", "Lihat peta rute") : tr("Hide route map", "Tutup peta rute");
 }
 
 // Gets the panel ready before the camera moves, so it opens at its final width and the camera moves only once.
@@ -705,14 +709,15 @@ function openMap(id: string | null, index = 0): Promise<void> {
     tabs.hidden = list.length < 2;                       // a few routes have two maps, e.g. Mikrotrans and Layanan AMARI
     put(tabs, list.map((x, i) => `<button type="button" data-i="${i}" class="${i === index ? "on" : ""}">${esc(x.label)}</button>`).join(""));
     layout(late);
-    viewer.show(im, "Official map of route " + routeById.get(id)!.short);
+    viewer.show(im, mapAlt(id));
   }).catch(() => { if (imageFor === id) { mode = "live"; paintMode(); layout(late); } });
   return Promise.race([ready, new Promise<void>(r => setTimeout(() => { late = true; if (!image) layout(false); r(); }, 250))]);
 }
+const mapAlt = (id: string) => tr("Official map of route ", "Peta resmi rute ") + routeById.get(id)!.short;
 function paintMode() {
   $("mapmode").querySelectorAll("button").forEach(b => {
     const on = b.dataset.v === shownMode(); b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on));
-    if (b.dataset.v === "original") { b.disabled = !!route && !pictures().length; b.title = b.disabled ? "There is no official map for this route" : ""; }
+    if (b.dataset.v === "original") { b.disabled = !!route && !pictures().length; b.title = b.disabled ? tr("There is no official map for this route", "Tidak ada peta resmi untuk rute ini") : ""; }
   });
 }
 $("mapmode").onclick = e => {
@@ -817,19 +822,19 @@ const tipBody = (model: ModelId | null, txt: string) => `<div class="body">${mod
 // "" when unknown or out of date. long: with how it was measured (the Details list); short: one line (the hover card).
 function speedText(e: LiveBus, long: boolean) {
   const s = e.speed; if (!s || e.b.recv - s.at > 60 || !isLive(e.b)) return "";
-  const k = Math.round(s.kmh), avg = s.dt > 45, over = avg ? `${Math.round(s.dt / 60)} min` : `${Math.round(s.dt)} s`;
-  if (k < 2) return e.b.cur ? "At a stop" : "Not moving";
-  return long ? `${avg ? "~" : ""}${k} km/h<small>${avg ? "average over the last " : "from how far it moved in the last "}${over}</small>`
-              : `<b>${avg ? "~" : ""}${k} km/h</b>${avg ? `, ${over} average` : ""}`;
+  const k = Math.round(s.kmh), avg = s.dt > 45, over = avg ? min(Math.round(s.dt / 60)) : sec(Math.round(s.dt)), speed = `${avg ? "~" : ""}${k} ${tr("km/h", "km/jam")}`;
+  if (k < 2) return e.b.cur ? tr("At a stop", "Di halte") : tr("Not moving", "Tidak bergerak");
+  return long ? `${speed}<small>${avg ? tr(`average over the last ${over}`, `rata-rata ${over} terakhir`) : tr(`from how far it moved in the last ${over}`, `dari jarak yang ditempuh ${over} terakhir`)}</small>`
+              : `<b>${speed}</b>${avg ? tr(`, ${over} average`, `, rata-rata ${over}`) : ""}`;
 }
-const busTip = (e: LiveBus) => { const b = e.b, r = routeById.get(b.route), sp = speedText(e, false); return routeBand(r, b.route) + tipBody(MODELS[e.kind], `<b>${esc(b.id)}</b> to ${esc(b.head || "–")}${b.next ? `<small>Next: ${esc(b.next)}${b.eta != null ? `, ${b.eta} min` : ""}</small>` : ""}${sp ? `<small>${sp}</small>` : ""}<small>${VEHICLE[MODELS[e.kind]]}</small>`); };
-const lineTip = (r: Route) => routeBand(r) + tipBody(usualModel(r), `<b>${!live ? "No live data" : liveByRoute.get(r.id) ? plural(liveByRoute.get(r.id)!, "bus", "buses") + " live" : lite() ? "Open it to see its buses" : "No bus live right now"}</b><small>${esc(r.type)}</small>`);
+const busTip = (e: LiveBus) => { const b = e.b, r = routeById.get(b.route), sp = speedText(e, false); return routeBand(r, b.route) + tipBody(MODELS[e.kind], `<b>${esc(b.id)}</b> ${tr("to", "ke")} ${esc(b.head || "–")}${b.next ? `<small>${tr("Next", "Berikutnya")}: ${esc(b.next)}${b.eta != null ? `, ${min(b.eta)}` : ""}</small>` : ""}${sp ? `<small>${sp}</small>` : ""}<small>${vehicleName(MODELS[e.kind])}</small>`); };
+const lineTip = (r: Route) => routeBand(r) + tipBody(usualModel(r), `<b>${!live ? tr("No live data", "Data langsung tidak tersedia") : liveByRoute.get(r.id) ? buses(liveByRoute.get(r.id)!) + tr(" live", " beroperasi") : lite() ? tr("Open it to see its buses", "Buka untuk melihat busnya") : tr("No bus live right now", "Tidak ada bus saat ini")}</b><small>${esc(r.type)}</small>`);
 const TIP_ROUTES = 6;      // badges shown on a stop before "+n"
 const stopTip = (s: StopMark) => { const rs = routesAt.get(s.id) || [];
-  return band(null, `${glyph(s.kind, 16)}<span>${KIND[s.kind]}</span>`) +
+  return band(null, `${glyph(s.kind, 16)}<span>${kindName(s.kind)}</span>`) +
     tipBody(null, `<b>${esc(s.name)}</b>${rs.length ? `<span class="routes">${rs.slice(0, TIP_ROUTES).map(badge).join("")}${rs.length > TIP_ROUTES ? `<small>+${rs.length - TIP_ROUTES}</small>` : ""}</span>` : ""}`); };
 const camTip = (sp: CamSpot) => { const rs = (sp.r.map(id => routeById.get(id)).filter(Boolean) as Route[]).sort(byShort);
-  return band(null, `${camGlyph(16)}<span>Traffic camera${sp.v.length > 1 ? ` · ${sp.v.length} views` : ""}</span>`) +
+  return band(null, `${camGlyph(16)}<span>${tr("Traffic camera", "Kamera lalu lintas")}${sp.v.length > 1 ? ` · ${sp.v.length} ${tr("views", "sudut")}` : ""}</span>`) +
     tipBody(null, `<b>${esc(sp.n)}</b><small>${esc(sp.src)}</small>${rs.length ? `<span class="routes">${rs.slice(0, TIP_ROUTES).map(badge).join("")}${rs.length > TIP_ROUTES ? `<small>+${rs.length - TIP_ROUTES}</small>` : ""}</span>` : ""}`); };
 function hover() {
   hoverRaf = 0;
@@ -891,7 +896,7 @@ $("c-home").onclick = () => { endChase(false); if (follow) setFollow(false); fit
 $("c-route").onclick = () => { endChase(false); if (follow) setFollow(false); route ? fitRoute() : fitTrip(); };
 // 2D / 3D. In 3D the compass shows north: drag it to turn and tilt the map, click it to face north again.
 const north = $("c-north"); north.innerHTML = ICON.north;
-const paintTilt = () => { $("c-3d").textContent = tilted ? "2D" : "3D"; $("c-3d").title = tilted ? "Back to the flat map" : "Tilt the map and raise the buildings"; $("c-3d").setAttribute("aria-label", tilted ? "Switch to 2D" : "Switch to 3D"); paintFollow(); };
+const paintTilt = () => { $("c-3d").textContent = tilted ? "2D" : "3D"; $("c-3d").title = tilted ? tr("Back to the flat map", "Kembali ke peta datar") : tr("Tilt the map and raise the buildings", "Miringkan peta dan munculkan gedung"); $("c-3d").setAttribute("aria-label", tilted ? tr("Switch to 2D", "Ganti ke 2D") : tr("Switch to 3D", "Ganti ke 3D")); paintFollow(); };
 paintTilt();
 $("c-3d").onclick = () => {                               // zoomed out, frame the same thing again for the new angle; close up, stay where you are
   const far = map.getZoom() < 12.5 || (route && !bus && map.getZoom() < 14);
@@ -918,21 +923,34 @@ const paintTheme = () => $("theme").querySelectorAll("button").forEach(b => { b.
 $("theme").onclick = e => { const b = (e.target as Element).closest("button"); if (!b) return; setTheme(b.dataset.v === "dark"); paintTheme(); colourBuses(); uploadBuses(); redrawLine(); };
 paintTheme();
 $("showall").onchange = e => setShow((e.target as HTMLInputElement).checked ? "all" : "lite");
+// The other language: every text is written again, and what is open stays open
+const paintLang = () => { $("lang").innerHTML = langSwitch(); };
+$("lang").onclick = e => { const l = (e.target as Element).closest<HTMLElement>("[data-lang]"); if (l) { setLang(l.dataset.lang as Lang); $("lang").querySelector<HTMLElement>(".on")!.focus({ preventScroll: true }); } };
+paintLang();
+onLang(() => {
+  paintLang(); paintTilt(); if (!D || !current) return;
+  const old = current, { all, view, ride, cam } = old, watch = !!cam?.watch, top = old.scroller.scrollTop;
+  old.leave?.(); if (ride && bus && camOpen == null) aside = { id: bus, ride, watch };
+  kept.forEach((v, k) => v.top != null && tops.set(k, v.top)); kept.clear(); old.el.remove(); current = null; showView(0);
+  const v = current as unknown as Panel; v.all = all; v.view = view; if (v.cam && camOpen != null) v.cam.watch = watch;
+  if (listKey() === v.key) v.fill!(); v.update(); v.scroller.scrollTop = top;
+  syncMap(); if (planning()) paintSide(); redrawLine(); updateLine(bus); paintMode(); if (image && route) $<HTMLImageElement>("routeimg").alt = mapAlt(route); layout(false);
+});
 // "How live is this?": what the line under the title means
 let behindAsked = 0, behindMin = 1;
 function behindText() {                                   // worked out again every 10 s
   if (performance.now() - behindAsked > 10000) { behindAsked = performance.now(); behindMin = minutesBehind(); }
-  return behindMin === 1 ? "a minute" : behindMin + " minutes";
+  return behindMin === 1 ? tr("a minute", "1 menit") : `${behindMin} ${tr("minutes", "menit")}`;
 }
 const howBox = $("howlive") as HTMLDialogElement;
 function howLive() {
   const row = (icon: string, b: string, t: string) => `<li>${svg(icon, 22)}<span><b>${b}</b><small>${t}</small></span></li>`;
-  howBox.innerHTML = `<h2 id="howtitle">How live is this?</h2><ul>${
-    row('<circle cx="10" cy="10" r="7.500"/><path d="M10 6v4l2.500 1.700"/>', `Map: about ${behindText()} behind`, "Positions are collected in rounds, then each bus glides to its newest spot instead of jumping.") +
-    row('<circle cx="10" cy="10" r="6"/><circle cx="10" cy="10" r="1.800"/><path d="M10 1.500V4m0 12v2.500M1.500 10H4m12 0h2.500"/>', `Opened bus: ${BEHIND} seconds behind`, "It is checked every 3 seconds.") +
-    row('<path d="m3.500 3.500 13 13M8.300 5.200A7.500 7.500 0 0 1 17.500 10a10 10 0 0 1-1.700 2.500M5.500 6.200A10 10 0 0 0 2.500 10a8 8 0 0 0 10.300 4.300"/>', "Quiet buses are hidden", `After ${QUIET} without a position, such as when parked.`) +
-    row('<path d="M3.700 14.500a7.500 7.500 0 1 1 12.600 0M10 12l3.200-4"/>', "Speeds are measured", "Worked out from how far each bus moved.")
-  }</ul><button type="button" autofocus>Done</button>`;
+  howBox.innerHTML = `<h2 id="howtitle">${tr("How live is this?", "Seberapa langsung ini?")}</h2><ul>${
+    row('<circle cx="10" cy="10" r="7.500"/><path d="M10 6v4l2.500 1.700"/>', tr(`Map: about ${behindText()} behind`, `Peta: tertinggal sekitar ${behindText()}`), tr("Positions are collected in rounds, then each bus glides to its newest spot instead of jumping.", "Posisi dikumpulkan bergiliran, lalu tiap bus bergeser mulus ke posisi terbarunya, tidak melompat.")) +
+    row('<circle cx="10" cy="10" r="6"/><circle cx="10" cy="10" r="1.800"/><path d="M10 1.500V4m0 12v2.500M1.500 10H4m12 0h2.500"/>', tr(`Opened bus: ${BEHIND} seconds behind`, `Bus yang dibuka: tertinggal ${BEHIND} detik`), tr("It is checked every 3 seconds.", "Dicek setiap 3 detik.")) +
+    row('<path d="m3.500 3.500 13 13M8.300 5.200A7.500 7.500 0 0 1 17.500 10a10 10 0 0 1-1.700 2.500M5.500 6.200A10 10 0 0 0 2.500 10a8 8 0 0 0 10.300 4.300"/>', tr("Quiet buses are hidden", "Bus tanpa kabar disembunyikan"), tr(`After ${quiet()} without a position, such as when parked.`, `Setelah ${quiet()} tanpa posisi, misalnya saat parkir.`)) +
+    row('<path d="M3.700 14.500a7.500 7.500 0 1 1 12.600 0M10 12l3.200-4"/>', tr("Speeds are measured", "Kecepatan diukur"), tr("Worked out from how far each bus moved.", "Dihitung dari jarak yang ditempuh tiap bus."))
+  }</ul><button type="button" autofocus>${tr("Done", "Selesai")}</button>`;
   howBox.showModal(); howBox.scrollTop = 0;               // on a phone held sideways, focusing Done would scroll past the title
 }
 howBox.onclick = e => { if (e.target === howBox || (e.target as Element).closest("button")) howBox.close(); };      // Done, or a click outside the card
@@ -978,7 +996,7 @@ async function showMe(what: Feature) {
     if (what === "follow" && !follow) setFollow(true);
   } else {                                               // on the first page
     home();
-    if (what === "options" || what === "weather" && !$<HTMLInputElement>("showwx").checked) opts(true);
+    if (what === "options" || what === "language" || what === "weather" && !$<HTMLInputElement>("showwx").checked) opts(true);
   }
 }
 function putBack() {
@@ -997,7 +1015,7 @@ const guide = (first: boolean) => startGuide({
     if (what === "trip") openTrip(); else if (what === "all") { closeAll(); go({ service: null }, { cam: () => fitList() }); }
   },
   open: showMe, back: putBack, stay: () => { turnNo++; before = null; example = false; if (near && (near.example || !near.name && !watching)) openNear(); },      // the example place is not yours: now really look
-  example: () => example || near?.example ? "Here is an example. " : "",
+  example: () => example || near?.example ? tr("Here is an example. ", "Ini contohnya. ") : "",
 }, first);
 $("again").onclick = () => { opts(false); guide(false); };
 $("allstops").onchange = () => D && syncMap();
@@ -1115,7 +1133,7 @@ Promise.all([fetch("data.json").then(r => r.json()), fetch("route_images.json").
   if (!start) guide(true);
   initWeather(D, { onChange: () => current?.update(), state: () => ({ follow, hide1 }) });
   setTimeout(warm, 3000);                                // fetch the video player early, so the first camera only waits for its video
-}).catch(e => { console.error(e); $("side").innerHTML = `<div class="view"><div class="head" style="padding-top:28px"><h1><b>Transjakarta.</b> The route data could not be loaded.</h1><div class="warn">Open this page through the server: uv run live_server.py</div></div></div>`; });
+}).catch(e => { console.error(e); $("side").innerHTML = `<div class="view"><div class="head" style="padding-top:28px"><h1><b>Transjakarta.</b> ${tr("The route data could not be loaded.", "Data rute gagal dimuat.")}</h1><div class="warn">${tr("Open this page through the server", "Buka halaman ini lewat server")}: uv run live_server.py</div></div></div>`; });
 
 // For poking around in the browser console (and for tests)
-window.tj = { player, camsAhead, openCam, lineInfo, headingAt, posAt, map, setTilt, fleet, openRoute, openBus, openTrip, openStop, openNear, get near() { return near; }, trip, chosen, setEnd, setHide2, lngLatOf, viewNow, screenOf, get state() { return { service, route, bus, tripOn, camOpen, follow, turning, hide1, hide2, inset, view: current, liveByRoute }; } };
+window.tj = { setLang, player, camsAhead, openCam, lineInfo, headingAt, posAt, map, setTilt, fleet, openRoute, openBus, openTrip, openStop, openNear, get near() { return near; }, trip, chosen, setEnd, setHide2, lngLatOf, viewNow, screenOf, get state() { return { service, route, bus, tripOn, camOpen, follow, turning, hide1, hide2, inset, view: current, liveByRoute }; } };

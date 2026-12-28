@@ -6,10 +6,12 @@ import { ORIGIN, geo, pointAt } from "./road.js";
 import { ask, ownFare, initPlan, placeStops, retime, rideStops, search, stationOf, stopId, routesFrom, stopsNear, stopsOf, walkLine } from "./plan.js";
 import { find, loose, pasted, plain } from "./find.js";
 import { fareFor } from "./fare.js";
+import { many, min, num, onLang, tr } from "./lang.js";
 import { metres, readWalk } from "./walk.js";
+const MINE = "My location", POINT = "Point on the map";
 let D, H, asked = null, live = { ts: 0, full: false, at: new Map(), on: new Set() };
-let ready = null, loaded = false, failed = "", entries = [], areas = [];
-export const trip = { from: null, to: null, options: [], key: null, busy: false, note: "", editing: null };
+let ready = null, loaded = false, failed = false, entries = [], areas = [];
+export const trip = { from: null, to: null, options: [], key: null, busy: false, note: null, editing: null };
 export const initTrip = (data, host) => { D = data; H = host; };
 export const chosen = () => trip.options.find(o => o.key === trip.key) || null;
 const ridesOf = (o) => o.legs.filter((l) => l.kind === "ride");
@@ -19,11 +21,12 @@ export const tripRoutes = () => { const o = chosen(), m = new Map(); if (o)
 // The bus you would be waiting for first, once it is known
 export const tripBus = () => { const o = chosen(), l = o && ridesOf(o)[0]; return l && l.live && fleet.has(l.bus) ? l.bus : null; };
 // ============================== the files it needs, fetched the first time ==============================
-const KIND = { station: "Station", mall: "Mall or shops", area: "Area", hospital: "Hospital or clinic", campus: "Campus", sight: "Place to visit", stadium: "Sports", hotel: "Hotel",
-    office: "Office", market: "Market", school: "School", worship: "Place of worship", park: "Park", home: "Housing", street: "Street", other: "Place", brt: "BRT station", stop: "Bus stop" };
+const KIND = { station: ["Station", "Stasiun"], mall: ["Mall or shops", "Mal atau pertokoan"], area: ["Area", "Kawasan"], hospital: ["Hospital or clinic", "Rumah sakit atau klinik"], campus: ["Campus", "Kampus"],
+    sight: ["Place to visit", "Tempat wisata"], stadium: ["Sports", "Olahraga"], hotel: ["Hotel", "Hotel"], office: ["Office", "Kantor"], market: ["Market", "Pasar"], school: ["School", "Sekolah"], worship: ["Place of worship", "Tempat ibadah"],
+    park: ["Park", "Taman"], home: ["Housing", "Perumahan"], street: ["Street", "Jalan"], other: ["Place", "Tempat"], brt: ["BRT station", "Halte BRT"], stop: ["Bus stop", "Halte bus"] };
 export function loadTrip() {
     if (!ready)
-        failed = "";
+        failed = false;
     return ready ||= (async () => {
         const get = async (f) => { const r = await fetch(f); if (!r.ok)
             throw new Error(f); return r; };
@@ -43,7 +46,7 @@ export function loadTrip() {
         });
         places.n.forEach((name, i) => entries.push({ name, low: plain(name), kind: places.kinds[places.k[i]], at: [places.p[2 * i] / 1e5, places.p[2 * i + 1] / 1e5], rank: places.k[i] + 1 }));
         loaded = true;
-    })().catch(e => { ready = null; failed = "The trip planner's files could not be loaded."; console.error(e); H.changed("options"); });
+    })().catch(e => { ready = null; failed = true; console.error(e); H.changed("options"); });
 }
 // ============================== finding a place by name ==============================
 const areaOf = (p) => { let best = "", d = 4000; for (const a of areas) {
@@ -66,7 +69,8 @@ async function follow(link) {
     }
     return links.get(link);
 }
-// What to call a point clicked on the map
+// What to call a point clicked on the map. Kept in English, also in the list of recent places; placeName() says it in the page's language
+export const placeName = (name) => name === MINE ? tr(MINE, "Lokasi saya") : name === POINT ? tr(POINT, "Titik di peta") : name.startsWith("Near ") ? tr("Near ", "Dekat ") + name.slice(5) : name;
 export function nameAt(p) {
     let near = null, d = 500;
     for (const e of entries) {
@@ -78,10 +82,10 @@ export function nameAt(p) {
             near = e;
         }
     }
-    return near ? (d < 60 ? "" : "Near ") + near.name : areaOf(p) || "Point on the map";
+    return near ? (d < 60 ? "" : "Near ") + near.name : areaOf(p) || POINT;
 }
 // What is typed, as places (for Stops near me)
-export const placesLike = (text) => { const l = find(entries, text); return (l.length ? l : loose(entries, areas, text)).map(e => { const a = areaOf(e.at); return { name: e.name, sub: KIND[e.kind] + (a && plain(a) !== e.low ? " · " + a : ""), at: e.at }; }); };
+export const placesLike = (text) => { const l = find(entries, text); return (l.length ? l : loose(entries, areas, text)).map(e => { const a = areaOf(e.at); return { name: e.name, sub: tr(...KIND[e.kind]) + (a && plain(a) !== e.low ? " · " + a : ""), at: e.at }; }); };
 let recent = [];
 try {
     recent = JSON.parse(localStorage.getItem("tj.places") || "[]").filter((p) => p?.name && p.at?.length === 2);
@@ -100,13 +104,15 @@ export function setEnd(which, p, remember = true) {
     }
     trip.options = [];
     trip.key = null;
-    trip.note = "";
+    trip.note = null;
     trip.editing = !trip.from ? "from" : !trip.to ? "to" : null;
     H.changed("options");
     draw();
     compute();
 }
-export function clearTrip() { trip.from = trip.to = null; trip.options = []; trip.key = null; trip.note = ""; trip.editing = null; trip.busy = false; asked = null; run++; }
+onLang(() => { if (shownKey)
+    marks(); });
+export function clearTrip() { trip.from = trip.to = null; trip.options = []; trip.key = null; trip.note = null; trip.editing = null; trip.busy = false; asked = null; run++; }
 export const wantsPoint = () => trip.editing || (!trip.from ? "from" : !trip.to ? "to" : null);
 export async function pickPoint(p, name) {
     const which = wantsPoint();
@@ -115,16 +121,15 @@ export async function pickPoint(p, name) {
     await loadTrip();
     setEnd(which, { name: name || nameAt(p), at: p });
 }
-const MINE = "My location";
 function locate(which) {
     if (!navigator.geolocation) {
-        trip.note = "This browser can't tell your location.";
+        trip.note = ["This browser can't tell your location.", "Browser ini tidak bisa mengetahui lokasi kamu."];
         H.changed("options");
         return;
     }
-    trip.note = "Finding you…";
+    trip.note = ["Finding you…", "Mencari lokasi kamu…"];
     H.changed("options");
-    navigator.geolocation.getCurrentPosition(g => setEnd(which, { name: MINE, at: [g.coords.latitude, g.coords.longitude] }), () => { trip.note = "Your location isn't available. Allow it in the browser, or type a place."; H.changed("options"); }, { enableHighAccuracy: true, timeout: 12000, maximumAge: 30000 });
+    navigator.geolocation.getCurrentPosition(g => setEnd(which, { name: MINE, at: [g.coords.latitude, g.coords.longitude] }), () => { trip.note = ["Your location isn't available. Allow it in the browser, or type a place.", "Lokasi kamu tidak tersedia. Izinkan di browser, atau ketik tempatnya."]; H.changed("options"); }, { enableHighAccuracy: true, timeout: 12000, maximumAge: 30000 });
 }
 // ============================== working it out, and keeping it up to date ==============================
 let run = 0, timer = 0, searchedAt = 0, open = false, sure = false; // sure: the way that is open was picked by you, or found with every bus known; else a better one may still take its place
@@ -152,7 +157,7 @@ async function compute(quiet = false) {
         return;
     if (metres(from.at, to.at) < 40) {
         trip.options = [];
-        trip.note = "You are already there.";
+        trip.note = ["You are already there.", "Kamu sudah di sana."];
         H.changed("options");
         return;
     }
@@ -173,8 +178,10 @@ async function compute(quiet = false) {
     let more = false;
     if (!q.a || !q.b || !stopsNear(q.a).length || !stopsNear(q.b).length) {
         trip.options = q.a && q.b ? search(q, now(), live) : [];
-        if (!trip.options.length)
-            trip.note = `No Transjakarta stop within 2 km of ${!q.a || !stopsNear(q.a).length ? from.name : to.name}.`;
+        if (!trip.options.length) {
+            const p = placeName((!q.a || !stopsNear(q.a).length ? from : to).name);
+            trip.note = [`No Transjakarta stop within 2 km of ${p}.`, `Tidak ada halte Transjakarta dalam 2 km dari ${p}.`];
+        }
     }
     else {
         // Which buses are coming? First for the stops near the start, then also for the places to change that the search came up with.
@@ -206,7 +213,7 @@ async function compute(quiet = false) {
                 found = [...found, o].sort((x, y) => x.end - y.end);
         }
         trip.options = found;
-        trip.note = found.length ? "" : "No way to go by bus right now. Few routes run at this hour.";
+        trip.note = found.length ? null : ["No way to go by bus right now. Few routes run at this hour.", "Tidak ada bus ke sana saat ini. Hanya sedikit rute yang beroperasi pada jam ini."];
     }
     const was = trip.key;
     if (!chosen() || !sure)
@@ -265,23 +272,22 @@ export function choose(key) { sure = true; if (trip.key !== key) {
 } H.changed("picked"); }
 // ============================== how times are written ==============================
 const hhmm = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }), clock = (t) => hhmm.format(new Date(t * 1000));
-const mins = (s) => Math.max(1, Math.round(s / 60)), total = (s) => { const m = mins(s); return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ""}`; };
-const far = (m) => m < 1000 ? `${Math.max(10, Math.round(m / 10) * 10)} m` : `${(m / 1000).toFixed(1)} km`;
-const LIVE = '<span class="lv">Live</span>', EST = '<span class="es">Estimated</span>';
+const mins = (s) => Math.max(1, Math.round(s / 60)), total = (s) => { const m = mins(s); return m < 60 ? min(m) : `${Math.floor(m / 60)} ${tr("h", "jam")}${m % 60 ? " " + min(m % 60) : ""}`; };
+const far = (m) => m < 1000 ? `${Math.max(10, Math.round(m / 10) * 10)} m` : `${num(m / 1000, 1, 1)} km`;
+const LIVE = () => `<span class="lv">${tr("Live", "Langsung")}</span>`, EST = () => `<span class="es">${tr("Estimated", "Perkiraan")}</span>`;
 const nameOf = (s) => D.stops[stopId(s)]?.[0] || stopId(s);
 const walkIcon = (s = 18) => H.svg('<circle cx="11" cy="3.6" r="1.5" fill="currentColor" stroke="none"/><path d="M8.2 17.500l1.600-4.600M12.800 17.500l-.900-3.700-2.200-2.300.800-4.200-2.900 1.500-.600 2.600M10.500 7.300l1.500 2.500 2.500.800"/>', s);
-const count = (k, w) => `${k} ${w}${k === 1 ? "" : "s"}`;
 // ============================== the left panel ==============================
 export const tripHead = () => `<h1></h1>`;
-export const tripBody = () => `<div class="ab">${["from", "to"].map(w => `<label class="f"><i class="pt ${w === "from" ? "a" : "b"}"></i><span><small>${w === "from" ? "From" : "To"}</small>
-  <input type="search" data-end="${w}" autocomplete="off" spellcheck="false" placeholder="Place, address or map link" aria-label="${w === "from" ? "From" : "To"}" role="combobox" aria-expanded="false" aria-controls="tripsug"></span></label>`).join("")}
-  <button class="round swap" type="button" data-act="swap" aria-label="Swap from and to" title="Swap from and to">${H.svg('<path d="M6.500 4v12M3.500 13l3 3 3-3M13.500 16V4M10.500 7l3-3 3 3"/>', 18)}</button></div><div class="sug" id="tripsug" role="listbox"></div><div class="ways"></div>`;
+export const tripBody = () => `<div class="ab">${["from", "to"].map(w => `<label class="f"><i class="pt ${w === "from" ? "a" : "b"}"></i><span><small>${w === "from" ? tr("From", "Dari") : tr("To", "Ke")}</small>
+  <input type="search" data-end="${w}" autocomplete="off" spellcheck="false" placeholder="${tr("Place, address or map link", "Tempat, alamat, atau tautan peta")}" aria-label="${w === "from" ? tr("From", "Dari") : tr("To", "Ke")}" role="combobox" aria-expanded="false" aria-controls="tripsug"></span></label>`).join("")}
+  <button class="round swap" type="button" data-act="swap" aria-label="${tr("Swap from and to", "Tukar asal dan tujuan")}" title="${tr("Swap from and to", "Tukar asal dan tujuan")}">${H.svg('<path d="M6.500 4v12M3.500 13l3 3 3-3M13.500 16V4M10.500 7l3-3 3 3"/>', 18)}</button></div><div class="sug" id="tripsug" role="listbox"></div><div class="ways"></div>`;
 export function wireTrip(el) {
     const inputs = [...el.querySelectorAll("input[data-end]")], sug = el.querySelector(".sug");
     let list = [], sel = -1;
     const paint = (i) => {
-        const which = i.dataset.end, text = i.value.trim(), typed = text && text !== trip[which]?.name;
-        const rows = [], put = (e) => { const a = areaOf(e.at); rows.push({ name: e.name, sub: KIND[e.kind] + (a && plain(a) !== e.low ? " · " + a : ""), p: { name: e.name, at: e.at } }); };
+        const which = i.dataset.end, text = i.value.trim(), typed = text && text !== placeName(trip[which]?.name || "");
+        const rows = [], put = (e) => { const a = areaOf(e.at); rows.push({ name: e.name, sub: tr(...KIND[e.kind]) + (a && plain(a) !== e.low ? " · " + a : ""), p: { name: e.name, at: e.at } }); };
         let say = "", hint = "", bad = false, x = typed ? pasted(text) : null;
         const link = !!x && /[a-z]\.[a-z]/i.test(text);
         if (x?.ask) { // a short link: ask, then look again
@@ -289,8 +295,8 @@ export function wireTrip(el) {
             if (to != null)
                 x = to ? pasted(to) : {};
             else {
-                say = "Opening the link…";
-                follow(x.ask).catch(e => { say = e.message === "old" ? "Links need the newest version. Close the map's Terminal window, start it again and reload this page." : "The link couldn't be opened. Check your internet, then paste it again."; bad = true; }).then(() => { if (field !== i || i.value.trim() !== text)
+                say = tr("Opening the link…", "Membuka tautan…");
+                follow(x.ask).catch(e => { say = e.message === "old" ? tr("Links need the newest version. Close the map's Terminal window, start it again and reload this page.", "Tautan butuh versi terbaru. Tutup jendela Terminal peta ini, jalankan lagi, lalu muat ulang halaman ini.") : tr("The link couldn't be opened. Check your internet, then paste it again.", "Tautan tidak bisa dibuka. Cek internet kamu, lalu tempel lagi."); bad = true; }).then(() => { if (field !== i || i.value.trim() !== text)
                     return; if (bad) {
                     H.put(sug, `<div class="empty">${say}</div>`);
                 }
@@ -302,12 +308,12 @@ export function wireTrip(el) {
         else if (x) {
             if (x.at) {
                 const a = areaOf(x.at), name = x.name || nameAt(x.at);
-                rows.push({ name, sub: (link ? "From your link" : "From your coordinates") + (a && a !== name ? " · " + a : ""), p: { name, at: x.at } });
+                rows.push({ name, sub: (link ? tr("From your link", "Dari tautan kamu") : tr("From your coordinates", "Dari koordinat kamu")) + (a && a !== name ? " · " + a : ""), p: { name, at: x.at } });
             }
             else if (x.name && (loose(entries, areas, x.name).forEach(put), rows.length))
-                hint = "This link only has a name. The closest places we know:";
+                hint = tr("This link only has a name. The closest places we know:", "Tautan ini hanya berisi nama. Tempat paling mirip yang ada:");
             else
-                say = "This link doesn't say where the place is. In Google Maps, right-click the spot (on a phone, hold it), copy the coordinates and paste them here.";
+                say = tr("This link doesn't say where the place is. In Google Maps, right-click the spot (on a phone, hold it), copy the coordinates and paste them here.", "Tautan ini tidak menyebutkan letak tempatnya. Di Google Maps, klik kanan titiknya (di ponsel, tekan lama), salin koordinatnya, lalu tempel di sini.");
         }
         else if (typed) {
             find(entries, text).forEach(put);
@@ -315,23 +321,23 @@ export function wireTrip(el) {
                 const l = loose(entries, areas, text);
                 l.forEach(put);
                 if (l.length)
-                    hint = l[0].kind === "street" && /\d/.test(text) ? "No house numbers here, so this is the middle of the street:" : "No exact match. The closest:";
+                    hint = l[0].kind === "street" && /\d/.test(text) ? tr("No house numbers here, so this is the middle of the street:", "Tidak ada nomor rumah di sini, jadi ini bagian tengah jalannya:") : tr("No exact match. The closest:", "Tidak ada yang persis. Yang paling mirip:");
             }
         }
         else
-            recent.filter(p => p.name !== trip[which === "from" ? "to" : "from"]?.name).forEach(p => rows.push({ name: p.name, sub: "Recent", p }));
+            recent.filter(p => p.name !== trip[which === "from" ? "to" : "from"]?.name).forEach(p => rows.push({ name: p.name, sub: tr("Recent", "Terakhir dipakai"), p }));
         list = rows.map(r => r.p);
         sel = typed && rows.length ? 0 : -1;
-        H.put(sug, (typed ? "" : `<button class="row mine" type="button" data-mine="${which}"><span class="main"><b>${MINE}</b><small>Stays in your browser</small></span></button>`) + (hint ? `<div class="hint">${hint}</div>` : "") +
-            rows.map((r, k) => `<button class="row" type="button" role="option" data-k="${k}"><span class="main"><b>${H.esc(r.name)}</b><small>${H.esc(r.sub)}</small></span></button>`).join("") +
-            (!typed && rows.length ? `<button class="row clear" type="button" data-clear="1">Clear recent places</button>` : "") +
-            (typed && !rows.length ? `<div class="empty">${say || (!loaded ? "Loading the places…" : text.length < 2 ? "Keep typing." : `Nothing called “${H.esc(text)}”. Try another name, click it on the map, or paste its Google Maps link or coordinates here.`)}</div>` : ""));
+        H.put(sug, (typed ? "" : `<button class="row mine" type="button" data-mine="${which}"><span class="main"><b>${placeName(MINE)}</b><small>${tr("Stays in your browser", "Tetap di browser kamu")}</small></span></button>`) + (hint ? `<div class="hint">${hint}</div>` : "") +
+            rows.map((r, k) => `<button class="row" type="button" role="option" data-k="${k}"><span class="main"><b>${H.esc(placeName(r.name))}</b><small>${H.esc(r.sub)}</small></span></button>`).join("") +
+            (!typed && rows.length ? `<button class="row clear" type="button" data-clear="1">${tr("Clear recent places", "Hapus tempat terakhir")}</button>` : "") +
+            (typed && !rows.length ? `<div class="empty">${say || (!loaded ? tr("Loading the places…", "Memuat daftar tempat…") : text.length < 2 ? tr("Keep typing.", "Lanjutkan mengetik.") : tr(`Nothing called “${H.esc(text)}”. Try another name, click it on the map, or paste its Google Maps link or coordinates here.`, `Tidak ada yang bernama “${H.esc(text)}”. Coba nama lain, klik di peta, atau tempel tautan Google Maps atau koordinatnya di sini.`))}</div>` : ""));
         mark();
         if (typed && !loaded)
             loadTrip().then(() => document.activeElement === i && paint(i));
     };
     const mark = () => sug.querySelectorAll("[data-k]").forEach((b, k) => { b.classList.toggle("on", k === sel); b.setAttribute("aria-selected", String(k === sel)); });
-    const shut = () => { el.classList.remove("typing"); inputs.forEach(i => { i.value = trip[i.dataset.end]?.name || ""; i.setAttribute("aria-expanded", "false"); }); H.put(sug, ""); };
+    const shut = () => { el.classList.remove("typing"); inputs.forEach(i => { i.value = placeName(trip[i.dataset.end]?.name || ""); i.setAttribute("aria-expanded", "false"); }); H.put(sug, ""); };
     let field = null;
     const take = (p) => { const which = field.dataset.end, i = field; field = null; i.blur(); setEnd(which, p); shut(); const next = !trip.to ? inputs[1] : !trip.from ? inputs[0] : null; next?.focus({ preventScroll: true }); };
     inputs.forEach(i => {
@@ -392,7 +398,7 @@ export function wireTrip(el) {
             asked = null;
             trip.options = [];
             trip.key = null;
-            trip.note = "";
+            trip.note = null;
             trip.editing = !trip.from ? "from" : !trip.to ? "to" : null;
             shut();
             H.changed("options");
@@ -411,21 +417,21 @@ function bar(o, scale) {
 const firstWait = (o) => {
     const l = ridesOf(o)[0];
     if (!l)
-        return `<small class="nwt">${far(o.m)} on foot</small>`;
+        return `<small class="nwt">${tr(`${far(o.m)} on foot`, `jalan kaki ${far(o.m)}`)}</small>`;
     const m = Math.round((l.start - now()) / 60);
-    return `<small class="nwt">${H.esc(l.route.short)} ${l.live ? `arrives ${m < 1 ? "<b>now</b>" : `in ${m > 12 ? "about " : ""}<b>${m} min</b>`} ${LIVE}` : `in about ${Math.max(1, m)} min ${EST}`}</small>`;
+    return `<small class="nwt">${H.esc(l.route.short)} ${l.live ? `${m < 1 ? tr("arrives <b>now</b>", "tiba <b>sekarang</b>") : tr(`arrives in ${m > 12 ? "about " : ""}<b>${m} min</b>`, `tiba ${m > 12 ? "sekitar " : ""}<b>${m} mnt</b> lagi`)} ${LIVE()}` : `${tr(`in about ${Math.max(1, m)} min`, `sekitar ${Math.max(1, m)} mnt lagi`)} ${EST()}`}</small>`;
 };
 const fareOf = (o) => fareFor(ridesOf(o).map(l => ({ route: l.route, also: l.also, start: l.start, end: l.end, brt: [l.from, l.to].every(s => /^[GH]/.test(stopId(s))) })), ownFare);
 const fareTotal = (o) => { const f = fareOf(o); return f ? `<b class="fare">${f.total}</b>` : ""; };
 export function paintTrip(el) {
     const os = trip.options, both = trip.from && trip.to, ways = os.filter(o => o.key !== "walk").length;
-    H.put(el.querySelector("h1"), `<b>Plan a trip.</b> ${!both ? "Where to?" : trip.busy ? "Looking…" : os.length ? `${count(os.length, "way")} to go.` : "No way found."}`);
+    H.put(el.querySelector("h1"), `<b>${tr("Plan a trip", "Rencanakan perjalanan")}.</b> ${!both ? tr("Where to?", "Mau ke mana?") : trip.busy ? tr("Looking…", "Mencari…") : os.length ? many(os.length, "way to go.", "ways to go.", "pilihan.") : tr("No way found.", "Tidak ketemu.")}`);
     const scale = Math.max(...os.map(o => o.end - o.start), 1), held = document.activeElement?.closest?.("[data-way]")?.dataset.way;
-    H.put(el.querySelector(".ways"), failed ? `<div class="group empty">${H.esc(failed)}</div>` : (trip.note ? `<div class="group empty">${H.esc(trip.note)}</div>` : "") + (os.length
-        ? `<h2>Leaving now</h2><div class="group">${os.map(o => `<button class="opt${o.key === trip.key ? " on" : ""}" type="button" data-way="${H.esc(o.key)}" aria-pressed="${o.key === trip.key}"><span class="t"><b>${total(o.end - o.start)}</b><small>${clock(o.start)} – ${clock(o.end)}</small></span>${bar(o, scale)}<span class="nf">${firstWait(o)}${fareTotal(o)}</span></button>`).join("")}</div>
-      <div class="key"><span><i class="w"></i>Walk</span>${ways ? `<span><i class="q"></i>Wait</span><span><i class="r"></i>Bus, in its route's colour</span>` : ""}</div>
-      <p class="note">${tripFilling() && ways ? "Still finding buses, so more waits may turn live soon.<br>" : ""}Live waits come from buses on the road. Estimated ones come from the timetable, and so can be off by some minutes.</p>`
-        : !both ? `<p class="note">Type a place or an address, paste a Google Maps link, or tap the map. Your trip is worked out on your own device.</p>` : ""));
+    H.put(el.querySelector(".ways"), failed ? `<div class="group empty">${tr("The trip planner's files could not be loaded.", "Berkas perencana perjalanan gagal dimuat.")}</div>` : (trip.note ? `<div class="group empty">${H.esc(tr(...trip.note))}</div>` : "") + (os.length
+        ? `<h2>${tr("Leaving now", "Berangkat sekarang")}</h2><div class="group">${os.map(o => `<button class="opt${o.key === trip.key ? " on" : ""}" type="button" data-way="${H.esc(o.key)}" aria-pressed="${o.key === trip.key}"><span class="t"><b>${total(o.end - o.start)}</b><small>${clock(o.start)} – ${clock(o.end)}</small></span>${bar(o, scale)}<span class="nf">${firstWait(o)}${fareTotal(o)}</span></button>`).join("")}</div>
+      <div class="key"><span><i class="w"></i>${tr("Walk", "Jalan kaki")}</span>${ways ? `<span><i class="q"></i>${tr("Wait", "Tunggu")}</span><span><i class="r"></i>${tr("Bus, in its route's colour", "Bus, sesuai warna rutenya")}</span>` : ""}</div>
+      <p class="note">${tripFilling() && ways ? tr("Still finding buses, so more waits may turn live soon.", "Masih mencari bus, jadi waktu tunggu lain mungkin segera berubah menjadi langsung.") + "<br>" : ""}${tr("Live waits come from buses on the road. Estimated ones come from the timetable, and so can be off by some minutes.", "Waktu tunggu langsung berasal dari bus yang sedang jalan. Yang perkiraan berasal dari jadwal, jadi bisa meleset beberapa menit.")}</p>`
+        : !both ? `<p class="note">${tr("Type a place or an address, paste a Google Maps link, or tap the map. Your trip is worked out on your own device.", "Ketik tempat atau alamat, tempel tautan Google Maps, atau ketuk peta. Perjalanan kamu dihitung di perangkat kamu sendiri.")}</p>` : ""));
     light();
     if (held && !document.activeElement?.closest("[data-way]"))
         [...el.querySelectorAll("[data-way]")].find(b => b.dataset.way === held)?.focus({ preventScroll: true }); // the keyboard stays where it was
@@ -470,14 +476,14 @@ document.addEventListener("pointermove", pointAtStep, { passive: true });
 document.documentElement.addEventListener("pointerleave", pointAtStep);
 // ============================== the steps ==============================
 const row = (step, cls, time, node, body, c = "") => `<li class="${cls}"${step ? ` data-step="${step}"` : ""}${c ? ` style="--c:${c}"` : ""}><time>${time}</time><i class="n ${node}"></i><div>${body}</div></li>`;
-export const stepsHead = (o) => `<b>${total(o.end - o.start)}.</b> Arrive at ${clock(o.end)}.`;
+export const stepsHead = (o) => `<b>${total(o.end - o.start)}.</b> ${tr("Arrive at", "Tiba pukul")} ${clock(o.end)}.`;
 // What each bus costs, then the total
 function fareCard(o) {
     const f = fareOf(o), rides = ridesOf(o);
     if (!f)
         return "";
-    const free = rides.some(l => [l.route, ...l.also].some(r => r.type === "Royaltrans" || ownFare(r))) ? "" : " Free with a free-travel card (KLG).";
-    return `<section class="group fares"><h3>Fare</h3>${rides.map((l, i) => `<p>${H.badge(l.route)}<span>${l.also.length ? `or ${l.also.slice(0, 5).map(r => H.esc(r.short)).join(", ")}` : `to ${H.esc(l.trip.head)}`}</span><b>${f.rides[i]}</b></p>`).join("")}${rides.length > 1 ? `<p class="sum"><span>Total</span><b>${f.total}</b></p>` : ""}<small>${f.notes.join(" ")}${free}</small></section>`;
+    const free = rides.some(l => [l.route, ...l.also].some(r => r.type === "Royaltrans" || ownFare(r))) ? "" : tr(" Free with a free-travel card (KLG).", " Gratis dengan Kartu Layanan Gratis (KLG).");
+    return `<section class="group fares"><h3>${tr("Fare", "Tarif")}</h3>${rides.map((l, i) => `<p>${H.badge(l.route)}<span>${l.also.length ? `${tr("or", "atau")} ${l.also.slice(0, 5).map(r => H.esc(r.short)).join(", ")}` : `${tr("to", "ke")} ${H.esc(l.trip.head)}`}</span><b>${f.rides[i]}</b></p>`).join("")}${rides.length > 1 ? `<p class="sum"><span>Total</span><b>${f.total}</b></p>` : ""}<small>${f.notes.join(" ")}${free}</small></section>`;
 }
 export function stepsHtml(o) {
     const L = o.legs, out = [], rides = ridesOf(o);
@@ -485,27 +491,27 @@ export function stepsHtml(o) {
         const prev = L[i - 1], next = L[i + 1];
         if (l.kind === "walk") {
             if (l.from < 0)
-                out.push(row(i + "w", "w", clock(l.start), "a", `<b>${H.esc(trip.from.name)}</b>`));
+                out.push(row(i + "w", "w", clock(l.start), "a", `<b>${H.esc(placeName(trip.from.name))}</b>`));
             const inside = l.from >= 0 && l.to >= 0 && stationOf(l.from) === stationOf(l.to);
             const at = out.pop().slice(0, -"</div></li>".length); // in the row of the place it starts from, so its dotted line is one piece with even dots
-            out.push(at + `<p class="wk">${walkIcon()}${inside ? "Change platform" : "Walk"} ${mins(l.secs)} min ${inside ? "" : `<small>${far(l.m)}</small>`}</p></div></li>`);
+            out.push(at + `<p class="wk">${walkIcon()}${inside ? tr("Change platform", "Pindah peron") : tr("Walk", "Jalan kaki")} ${min(mins(l.secs))} ${inside ? "" : `<small>${far(l.m)}</small>`}</p></div></li>`);
             if (l.to < 0)
-                out.push(row("", "", clock(l.end), "b", `<b>${H.esc(trip.to.name)}</b>`));
+                out.push(row("", "", clock(l.end), "b", `<b>${H.esc(placeName(trip.to.name))}</b>`));
             return;
         }
         const w = l.start - l.ready, c = l.route.color, same = prev?.kind === "ride";
         if (!same)
             out.push(row(i + "q", "wt", clock(l.ready), "s", `<b>${H.esc(nameOf(l.from))}</b>`));
         const bus = l.bus && fleet.get(l.bus);
-        out.push(row(i + "q", "wt gap", "", "", `<div class="wait"><b>Wait ${l.live ? "" : "about "}${w < 45 ? "under 1" : Math.round(w / 60)} min</b> ${l.live ? LIVE : EST}<small>${l.live ? (bus ? `<button type="button" class="see" data-bus="${H.esc(l.bus)}">Bus ${H.esc(l.bus)}</button> is on its way` : `Bus ${H.esc(l.bus)} is on its way`)
-            : `From the timetable: every ${Math.max(1, Math.round(l.every / 60))} min`}</small></div>`));
-        out.push(row(i + "r", "rd", clock(l.start), "s", `<p><button type="button" class="see" data-route="${H.esc(l.route.id)}" title="See this route">${H.badge(l.route)}</button><span>to ${H.esc(l.trip.head)}</span></p>${l.also.length ? `<small>or ${l.also.slice(0, 5).map(r => H.esc(r.short)).join(", ")}, whichever comes first</small>` : ""}`, c));
+        out.push(row(i + "q", "wt gap", "", "", `<div class="wait"><b>${tr("Wait", "Tunggu")} ${l.live ? "" : tr("about ", "sekitar ")}${min(w < 45 ? tr("under 1", "kurang dari 1") : Math.round(w / 60))}</b> ${l.live ? LIVE() : EST()}<small>${l.live ? (bus ? `<button type="button" class="see" data-bus="${H.esc(l.bus)}">Bus ${H.esc(l.bus)}</button> ${tr("is on its way", "sedang menuju ke sini")}` : `Bus ${H.esc(l.bus)} ${tr("is on its way", "sedang menuju ke sini")}`)
+            : `${tr("From the timetable: every", "Dari jadwal: setiap")} ${min(Math.max(1, Math.round(l.every / 60)))}`}</small></div>`));
+        out.push(row(i + "r", "rd", clock(l.start), "s", `<p><button type="button" class="see" data-route="${H.esc(l.route.id)}" title="${tr("See this route", "Lihat rute ini")}">${H.badge(l.route)}</button><span>${tr("to", "ke")} ${H.esc(l.trip.head)}</span></p>${l.also.length ? `<small>${tr("or", "atau")} ${l.also.slice(0, 5).map(r => H.esc(r.short)).join(", ")}, ${tr("whichever comes first", "mana yang datang duluan")}</small>` : ""}`, c));
         const st = rideStops(l), k = st.length - 1;
-        out.push(row(i + "r", "rd gap", "", "", `<details data-leg="${i}"><summary>${total(l.end - l.start)} · ${count(k, "stop")} ${H.icon.chev}</summary><ol>${st.slice(1, -1).map(s => `<li>${H.esc(D.stops[s]?.[0] || s)}</li>`).join("")}</ol></details>`, c));
-        out.push(row(next ? i + 1 + (next.kind === "walk" ? "w" : "q") : "", next?.kind === "walk" ? "w" : "wt", clock(l.end), "s", `<b>${H.esc(nameOf(l.to))}</b><small>Get off here${next?.kind === "ride" ? " and wait for the next bus" : ""}</small>`));
+        out.push(row(i + "r", "rd gap", "", "", `<details data-leg="${i}"><summary>${total(l.end - l.start)} · ${many(k, "stop", "stops", "halte")} ${H.icon.chev}</summary><ol>${st.slice(1, -1).map(s => `<li>${H.esc(D.stops[s]?.[0] || s)}</li>`).join("")}</ol></details>`, c));
+        out.push(row(next ? i + 1 + (next.kind === "walk" ? "w" : "q") : "", next?.kind === "walk" ? "w" : "wt", clock(l.end), "s", `<b>${H.esc(nameOf(l.to))}</b><small>${tr("Get off here", "Turun di sini")}${next?.kind === "ride" ? tr(" and wait for the next bus", ", lalu tunggu bus berikutnya") : ""}</small>`));
     });
     const warn = [...new Set(rides.map(l => H.warning(l.route)).filter(Boolean))];
-    return warn.map(x => `<div class="warn">${x}</div>`).join("") + `<div class="tot"><span><b>${mins(o.walk)}</b>min walk</span>${rides.length ? `<span><b>${Math.round(o.wait / 60)}</b>min wait</span><span><b>${mins(o.ride)}</b>min on the bus</span>` : `<span><b>${far(o.m)}</b>on foot</span>`}</div>${fareCard(o)}<div class="group box"><ol class="steps">${out.join("")}</ol></div>`;
+    return warn.map(x => `<div class="warn">${x}</div>`).join("") + `<div class="tot"><span><b>${mins(o.walk)}</b>${tr("min walk", "mnt jalan kaki")}</span>${rides.length ? `<span><b>${Math.round(o.wait / 60)}</b>${tr("min wait", "mnt menunggu")}</span><span><b>${mins(o.ride)}</b>${tr("min on the bus", "mnt di bus")}</span>` : `<span><b>${far(o.m)}</b>${tr("on foot", "jalan kaki")}</span>`}</div>${fareCard(o)}<div class="group box"><ol class="steps">${out.join("")}</ol></div>`;
 }
 let memo = "";
 export function paintSteps(el) {
@@ -584,7 +590,7 @@ function marks() {
                 want.push({ p: [q[2], q[1]], name: n, cls: "" });
             } }));
     }
-    H.put(box, want.map(w => `<span class="${w.cls}">${H.esc(w.name)}</span>`).join(""));
+    H.put(box, want.map(w => `<span class="${w.cls}">${H.esc(placeName(w.name))}</span>`).join(""));
     tags = want.map((w, i) => ({ p: w.p, el: box.children[i], gapPx: w.cls ? 15 : 12 }));
     place();
 }
@@ -629,7 +635,7 @@ export function tagBus(show) {
     if (busTag.hidden)
         return;
     const l = ridesOf(chosen())[0], m = Math.round((l.start - now()) / 60), [bx, y] = screenOf(e, viewNow(), performance.now()), edge = innerWidth - inset.right, x = bx < edge ? Math.min(bx, edge - 108) : bx; // beside the map buttons, not under them
-    H.put(busTag, `<b>${H.esc(l.route.short)}</b> · ${m < 1 ? "now" : m + " min"}`);
+    H.put(busTag, `<b>${H.esc(l.route.short)}</b> · ${m < 1 ? tr("now", "sekarang") : min(m)}`);
     busTag.dataset.bus = id;
     busTag.style.transform = `translate3d(${x.toFixed(1)}px,${y.toFixed(1)}px,0) translate(-50%,-34px)`;
 }

@@ -1,3 +1,6 @@
+// The phone's bottom panel: low (mostly map), half, or full (mostly details). Drag it by its handle or anywhere on it, or tap the handle.
+// In low and half the panel's own content doesn't scroll: dragging up makes the panel bigger first, like other map apps.
+import { tr } from "./lang.js";
 export const sheet = matchMedia("(max-width: 760px)");
 const side = document.getElementById("side"), grab = document.getElementById("grab"), TOP = 52; // TOP: the map left above a full panel
 let stage = "half", changed = (s) => { };
@@ -18,7 +21,7 @@ export function paintSheet() {
         return;
     document.documentElement.style.setProperty("--sheet", height(stage) + "px");
     side.classList.toggle("full", stage === "full");
-    grab.setAttribute("aria-label", stage === "full" ? "Make the panel smaller" : "Make the panel bigger");
+    grab.setAttribute("aria-label", stage === "full" ? tr("Make the panel smaller", "Perkecil panel") : tr("Make the panel bigger", "Perbesar panel"));
     grab.title = grab.getAttribute("aria-label");
 }
 export function setStage(s) { if (!sheet.matches || s === stage)

@@ -7,7 +7,8 @@
 import { map, dark, mapColour } from "./map.js";
 import { fleet, isLive, lngLatOf } from "./buses.js";
 import { glyph, stopKind } from "./icons.js";
-import { MODELS, VEHICLE } from "./vehicles.js";
+import { MODELS, vehicleName } from "./vehicles.js";
+import { many, min, tr } from "./lang.js";
 import { X, Y, at, dist, nearest, geo } from "./road.js";
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 let D;
@@ -16,7 +17,7 @@ const nameOf = (id) => D.stops[id]?.[0] || id;
 // Arrival time: the feed's whole minutes added to when the bus reported them (not to our clock, so a late report doesn't shift it)
 const hhmm = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 export const clock = (recv, eta) => hhmm.format(new Date((recv + eta * 60) * 1000));
-const when = (eta, recv) => eta < 1 ? "Now" : `<b>${clock(recv, eta)}</b> · ${eta} min`;
+const when = (eta, recv) => eta < 1 ? tr("Now", "Sekarang") : `<b>${clock(recv, eta)}</b> · ${min(eta)}`;
 // The full list of upcoming stops of the selected bus ({ id, recv, ups }); other buses only bring their first few
 let full = null;
 export const setFull = (f) => { full = f; };
@@ -163,14 +164,14 @@ let cur = null, tokens = new Map(), tipKey = null, tipTimer = 0;
 // The key above the diagram. Built from the diagram's own parts, so the two always look the same.
 const legend = document.getElementById("legend");
 const legendItems = (kind) => [
-    [`<b class="st ${kind}"><i></i></b>`, "Stop", "A stop"],
-    [`<b class="cap">${glyph("terminal", 16)}</b>`, "Terminal", "The end of the line"],
-    [`<b class="st ${kind} left"><i></i></b>`, "Just left", "The stop a bus has just left"],
-    [`<b class="st ${kind} next"><i></i></b>`, "Next stop", "The stop a bus reaches next, with the minutes left"],
-    [`<b class="tok"><span>${BUS}</span></b>`, "Bus", "A live bus. The pointer shows which way it is going"],
-    [`<b class="tok at"><i class="rip"></i><span>${BUS}</span></b>`, "At a stop", "A bus standing at a stop or terminal"],
-    ['<b class="flow"><b></b></b>', "On its way", "The stretch a bus is driving now, from its last stop to its next one"],
-    [`<b class="tok"><span>${BUS}</span><em>2</em></b>`, "2 buses", "Buses too close together to draw apart, with how many"],
+    [`<b class="st ${kind}"><i></i></b>`, tr("Stop", "Halte"), tr("A stop", "Sebuah halte")],
+    [`<b class="cap">${glyph("terminal", 16)}</b>`, "Terminal", tr("The end of the line", "Ujung rute")],
+    [`<b class="st ${kind} left"><i></i></b>`, tr("Just left", "Dilewati"), tr("The stop a bus has just left", "Halte yang baru saja ditinggalkan bus")],
+    [`<b class="st ${kind} next"><i></i></b>`, tr("Next stop", "Berikutnya"), tr("The stop a bus reaches next, with the minutes left", "Halte yang dicapai bus berikutnya, dengan sisa menitnya")],
+    [`<b class="tok"><span>${BUS}</span></b>`, "Bus", tr("A live bus. The pointer shows which way it is going", "Bus yang sedang jalan. Penunjuknya menunjukkan arah bus")],
+    [`<b class="tok at"><i class="rip"></i><span>${BUS}</span></b>`, tr("At a stop", "Di halte"), tr("A bus standing at a stop or terminal", "Bus yang berhenti di halte atau terminal")],
+    ['<b class="flow"><b></b></b>', tr("On its way", "Di jalan"), tr("The stretch a bus is driving now, from its last stop to its next one", "Ruas yang sedang dilalui bus, dari halte terakhir ke halte berikutnya")],
+    [`<b class="tok"><span>${BUS}</span><em>2</em></b>`, tr("2 buses", "2 bus"), tr("Buses too close together to draw apart, with how many", "Bus yang terlalu berdekatan untuk digambar terpisah, dengan jumlahnya")],
 ].map(([pic, text, title]) => `<li title="${title}"><span aria-hidden="true">${pic}</span>${text}</li>`).join("");
 function draw() {
     const p = cur.p, one = !p.up, last = (a) => a.length - 1, n = Math.max(p.down.ids.length, p.up ? p.up.ids.length : 0);
@@ -298,8 +299,8 @@ export function updateLine(selected = null) {
         const count = g.group.length, em = k.el.querySelector("em");
         em.textContent = (count > 1 ? count : "");
         em.hidden = count < 2;
-        const when = b.done ? `finished at ${nameOf(b.lane.ids[b.next])}` : b.at ? `at ${nameOf(b.lane.ids[b.next])}` : `next ${nameOf(b.lane.ids[b.next])}${b.eta == null ? "" : b.eta < 1 ? ", now" : `, ${b.eta} min`}`;
-        k.el.title = count > 1 ? `${count} buses here: ${g.group.map(x => x.id).join(", ")}` : `${b.id}, ${when}`;
+        const when = b.done ? `${tr("finished at", "selesai di")} ${nameOf(b.lane.ids[b.next])}` : b.at ? `${tr("at", "di")} ${nameOf(b.lane.ids[b.next])}` : `${tr("next", "berikutnya")} ${nameOf(b.lane.ids[b.next])}${b.eta == null ? "" : b.eta < 1 ? tr(", now", ", sekarang") : `, ${min(b.eta)}`}`;
+        k.el.title = count > 1 ? `${tr(`${count} buses here`, `${count} bus di sini`)}: ${g.group.map(x => x.id).join(", ")}` : `${b.id}, ${when}`;
         k.el.setAttribute("aria-label", k.el.title);
         k.ids = g.group.map(x => x.id);
     });
@@ -323,12 +324,12 @@ export function updateLine(selected = null) {
         el.classList.add("off");
         setTimeout(() => el.remove(), 500);
     } });
-    const label = (h, t) => h ? "Here" : !t ? "" : t.eta == null ? "Next" : when(t.eta, t.recv);
+    const label = (h, t) => h ? tr("Here", "Di sini") : !t ? "" : t.eta == null ? tr("Next", "Berikutnya") : when(t.eta, t.recv);
     const set = (em, txt) => { if (em._h !== txt) {
         em._h = txt;
         em.innerHTML = txt;
     } };
-    const more = (a) => a && a.length > 1 ? ` <span class="plus" title="${a.length} buses on their way">+${a.length - 1}</span>` : ""; // more buses coming: listed on hover
+    const more = (a) => a && a.length > 1 ? ` <span class="plus" title="${tr(`${a.length} buses on their way`, `${a.length} bus sedang menuju ke sini`)}">+${a.length - 1}</span>` : ""; // more buses coming: listed on hover
     cur.st.forEach((el, key) => {
         const h = here.has(key), nx = !h && next.has(key), a = ahead && !h && !nx && ahead.get(key);
         el.classList.toggle("here", h);
@@ -345,9 +346,9 @@ export function updateLine(selected = null) {
         el.classList.toggle("next", !!nx.length);
         set(em, label(h, nx[0] || a) + (h ? "" : more(nx)));
     });
-    const lost = silent + odd, buses = (n) => n + (n === 1 ? " bus" : " buses"), why = [silent && `${buses(silent)} with no next stop reported`, odd && `${buses(odd)} whose data doesn’t match this line`].filter(Boolean).join(", ");
+    const lost = silent + odd, buses = (n) => many(n, "bus", "buses", "bus"), why = [silent && `${buses(silent)} ${tr("with no next stop reported", "tanpa kabar halte berikutnya")}`, odd && `${buses(odd)} ${tr("whose data doesn’t match this line", "yang datanya tidak cocok dengan rute ini")}`].filter(Boolean).join(", ");
     cur.note.hidden = !lost;
-    cur.note.textContent = `Not shown: ${why}.`;
+    cur.note.textContent = `${tr("Not shown", "Tidak ditampilkan")}: ${why}.`;
     cur.stats = { drawn: list.length, lost, silent, odd };
     renderTip();
     if (jump && tokens.has(selected))
@@ -370,13 +371,13 @@ function renderTip() {
         cur.dia.append(el);
     }
     const lane = (tipKey[0] === "d" ? cur.p.down : cur.p.up), to = !cap && nameOf(lane.ids[lane.ids.length - 1]);
-    const html = `<div class="band">${glyph(cap ? "terminal" : stopKind(anchor.dataset.stop, ""), 15)}<span>${esc(nameOf(anchor.dataset.stop))}</span>${to ? `<small>to ${esc(to)}</small>` : ""}</div>` +
+    const html = `<div class="band">${glyph(cap ? "terminal" : stopKind(anchor.dataset.stop, ""), 15)}<span>${esc(nameOf(anchor.dataset.stop))}</span>${to ? `<small>${tr("to", "ke")} ${esc(to)}</small>` : ""}</div>` +
         list.map(b => {
             const e = fleet.get(b.id), m = e && MODELS[e.kind];
-            return `<button type="button" data-pick="${esc(b.id)}">${m ? `<i class="veh" style="background-image:url(buses/${m}.webp)"></i>` : ""}<span><b>${esc(b.id)}</b><small>${m ? VEHICLE[m] : ""}</small></span>` +
-                `<span class="t"><b>${b.eta == null ? "Next" : b.eta < 1 ? "Now" : clock(b.recv, b.eta)}</b><small>${b.eta >= 1 ? b.eta + " min" : ""}</small></span></button>`;
+            return `<button type="button" data-pick="${esc(b.id)}">${m ? `<i class="veh" style="background-image:url(buses/${m}.webp)"></i>` : ""}<span><b>${esc(b.id)}</b><small>${m ? vehicleName(m) : ""}</small></span>` +
+                `<span class="t"><b>${b.eta == null ? tr("Next", "Berikutnya") : b.eta < 1 ? tr("Now", "Sekarang") : clock(b.recv, b.eta)}</b><small>${b.eta >= 1 ? min(b.eta) : ""}</small></span></button>`;
         }).join("") +
-        `<p>Click a bus to select it</p>`;
+        `<p>${tr("Click a bus to select it", "Klik bus untuk memilihnya")}</p>`;
     if (el._h !== html) {
         el._h = html;
         el.innerHTML = html;

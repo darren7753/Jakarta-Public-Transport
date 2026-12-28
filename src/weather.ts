@@ -4,6 +4,7 @@
 //  - forecast chips on the map, per city, kecamatan or kelurahan depending on the zoom, for now or one of the next 3-hour steps.
 // BMKG's terms ask that BMKG is shown as the source: the banner, the chip cards and the map credits do that.
 import { map, inset, setWarnings, fit, join } from "./map.js";
+import { lang, onLang, tr } from "./lang.js";
 import type { Box, Forecasts, ForecastSlot, Pt, Route, Schedule, Trip, Warning, WarningJson, WeatherPlaces } from "./types.js";
 
 type Icon = "sun" | "moon" | "pcloud" | "pmoon" | "cloud" | "haze" | "rain" | "storm";
@@ -44,7 +45,10 @@ function kind(code: number, night: boolean): Icon {
 }
 const tint: Partial<Record<Icon, string>> = { sun: "sun", pcloud: "sun", rain: "rain", storm: "storm" };
 const wxIcon = (k: Icon, s: number, w: number) => `<span class="wi ${tint[k] || ""}">${ico(SHAPES[k], s, w)}</span>`;
-const label = (desc: string | undefined, night: boolean) => night && /^(sunny|clear)/i.test(desc || "") ? "Clear" : desc || "–";
+// BMKG's own Indonesian names for its codes; the server only passes on the English ones
+const CUACA: Record<number, string> = { 0: "Cerah", 1: "Cerah", 2: "Cerah berawan", 3: "Berawan", 4: "Berawan tebal", 5: "Udara kabur", 10: "Asap/kabut", 17: "Petir", 45: "Kabut", 60: "Hujan ringan", 61: "Hujan ringan", 63: "Hujan sedang", 65: "Hujan lebat", 80: "Hujan lokal", 95: "Hujan petir", 97: "Hujan petir" };
+const descOf = (code: number) => lang === "id" ? CUACA[code] || F!.desc[code] || "" : F!.desc[code] || "";
+const label = (code: number, night: boolean) => night && /^(sunny|clear)/i.test(F!.desc[code] || "") ? tr("Clear", "Cerah") : descOf(code) || "–";
 
 // ============================== state ==============================
 let D = null as unknown as Schedule, onChange = () => {}, state = (): AppState => ({ follow: false, hide1: false });
@@ -90,9 +94,13 @@ async function pollWarnings() {
     if (j.ok) setList(j.warnings || []);
   } catch (e) {}                                         // server without weather, or offline: keep what we have
 }
-const span = (w: Warning) => w.effective && w.effective * 1000 > Date.now() + 60e3 ? `from ${hhmm(w.effective)} to ${hhmm(w.expires!)}` : w.expires ? `until ${hhmm(w.expires)}` : "now";
+const span = (w: Warning) => w.effective && w.effective * 1000 > Date.now() + 60e3 ? tr(`from ${hhmm(w.effective)} to ${hhmm(w.expires!)}`, `pukul ${hhmm(w.effective)} sampai ${hhmm(w.expires!)}`) : w.expires ? tr(`until ${hhmm(w.expires)}`, `sampai ${hhmm(w.expires)}`) : tr("now", "sekarang");
 const eventName = (w: Warning) => (w.event || "Weather").replace(/^./, c => c.toUpperCase());
-const sevName = (w: Warning) => w.severity in RANK ? w.severity : "Moderate";
+const sevName = (w: Warning) => w.severity in RANK ? w.severity : "Moderate", SEVERITY: Record<string, string> = { Extreme: "Ekstrem", Severe: "Parah", Moderate: "Sedang", Minor: "Ringan" };
+// BMKG's warnings come in English: the kinds it has, in Indonesian; one we don't know is just bad weather
+const EVENTS: [RegExp, string][] = [[/thunder/i, "hujan petir"], [/heavy rain/i, "hujan lebat"], [/rain/i, "hujan"], [/wind/i, "angin kencang"], [/flood/i, "banjir"]];
+const eventId = (w: Warning) => EVENTS.find(([re]) => re.test(w.event || ""))?.[1] || "cuaca buruk";
+const warningText = (w: Warning) => tr(`${eventName(w)} warning ${span(w)}`, `${eventId(w).replace(/^./, c => c.toUpperCase())} ${span(w)}`);      // no "Peringatan": two lines on a phone, and the bolt and the severity already say it
 
 // The line in the route panel: where on the route the warning is, by the route's own stops. It looks at the busiest trip that
 // enters the area (most departures a day: on route 1 the main corridor, not a morning variant), and of its unbroken runs of stops
@@ -102,7 +110,7 @@ const toMin = (s: string) => +s.slice(0, 2) * 60 + +s.slice(3, 5);
 const runs = (t: Trip) => t.freq.reduce((n, [a, b, h]) => n + Math.max(0, toMin(b) - toMin(a)) / (h || 60), 0);
 const routeText = new Map<string, { text: string; sev: string } | null>();
 function routeWarning(r: Route) {
-  const k = r.id + "|" + version + "|" + Math.floor(Date.now() / 60e3);
+  const k = r.id + "|" + lang + version + "|" + Math.floor(Date.now() / 60e3);
   if (routeText.has(k)) return routeText.get(k)!;
   let out: { text: string; sev: string } | null = null;
   for (const w of active()) {
@@ -123,9 +131,9 @@ function routeWarning(r: Route) {
       }
     }
     const name = (t: Trip, i: number) => D.stops[t.stops[i]][0];
-    let where = whole ? "on this whole route" : best ? (name(best[0], best[1]) === name(best[0], best[2]) ? `at ${name(best[0], best[1])}` : `between ${name(best[0], best[1])} and ${name(best[0], best[2])}`) : "";
-    if (!where && r.trips.some(t => (D.shapes?.[t.shape] || []).some(([y, x]) => inWarn(w, x, y)))) where = "on part of this route";
-    if (where) { out = { text: `${sevName(w) === "Moderate" ? eventName(w) : sevName(w) + " " + eventName(w).toLowerCase()} warning ${span(w)} ${where}.`, sev: sevName(w) }; break; }
+    let where = whole ? tr("on this whole route", "di seluruh rute ini") : best ? (name(best[0], best[1]) === name(best[0], best[2]) ? `${tr("at", "di")} ${name(best[0], best[1])}` : tr(`between ${name(best[0], best[1])} and ${name(best[0], best[2])}`, `antara ${name(best[0], best[1])} dan ${name(best[0], best[2])}`)) : "";
+    if (!where && r.trips.some(t => (D.shapes?.[t.shape] || []).some(([y, x]) => inWarn(w, x, y)))) where = tr("on part of this route", "di sebagian rute ini");
+    if (where) { out = { text: tr(`${sevName(w) === "Moderate" ? eventName(w) : sevName(w) + " " + eventName(w).toLowerCase()} warning ${span(w)} ${where}.`, `Peringatan ${eventId(w)}${sevName(w) === "Moderate" ? "" : ` (${SEVERITY[sevName(w)].toLowerCase()})`} ${span(w)} ${where}.`), sev: sevName(w) }; break; }
   }
   if (D.shapes) routeText.set(k, out);                   // without the roads "on part of this route" can be missed
   return out;
@@ -134,8 +142,8 @@ const bolted = (wx: { text: string } | null) => wx ? `${bolt(15)}<span>${esc(wx.
 
 // The banner over the map: always there while a warning is on. One warning at a time, the worst first; the arrows step through them.
 const bar = $("wxbar");
-bar.innerHTML = `<button class="wxgo" type="button" title="Show the area on the map"><span class="bolt">${bolt(18)}</span><span class="txt"><b></b><small></small></span></button>
-  <span class="pager" hidden><button class="round" type="button" data-p="-1" aria-label="Previous warning">‹</button><span></span><button class="round" type="button" data-p="1" aria-label="Next warning">›</button></span>`;
+bar.innerHTML = `<button class="wxgo" type="button" title=""><span class="bolt">${bolt(18)}</span><span class="txt"><b></b><small></small></span></button>
+  <span class="pager" hidden><button class="round" type="button" data-p="-1" aria-label="">‹</button><span></span><button class="round" type="button" data-p="1" aria-label="">›</button></span>`;
 function paintBar() {
   const list = active();
   bar.hidden = !list.length;
@@ -143,13 +151,14 @@ function paintBar() {
   const at = list.findIndex(w => w.id === pageId);      // stay on the same warning when the list changes
   page = at >= 0 ? at : Math.min(page, list.length - 1);
   const w = list[page]; pageId = w.id;
-  const rs = w.routes, sub = !rs.length ? "Close to the network; no stop is inside the area" :
-    `Over route${rs.length > 1 ? "s" : ""} ${rs.slice(0, 4).join(", ")}${rs.length > 4 ? ` and ${rs.length - 4} more` : ""}`;
+  const rs = w.routes, sub = !rs.length ? tr("Close to the network; no stop is inside the area", "Dekat jaringan; tidak ada halte di dalam area ini") :
+    `${tr(`Over route${rs.length > 1 ? "s" : ""}`, "Di atas rute")} ${rs.slice(0, 4).join(", ")}${rs.length > 4 ? tr(` and ${rs.length - 4} more`, ` dan ${rs.length - 4} lainnya`) : ""}`;
   bar.dataset.sev = sevName(w);
-  put(bar.querySelector("b")!, `<span class="sev">${esc(sevName(w))}</span>${esc(eventName(w))} warning ${esc(span(w))}`);
+  put(bar.querySelector("b")!, `<span class="sev">${esc(tr(sevName(w), SEVERITY[sevName(w)]))}</span>${esc(warningText(w))}`);
   put(bar.querySelector("small")!, esc(sub));
-  const pg = bar.querySelector<HTMLElement>(".pager")!; pg.hidden = list.length < 2; put(pg.querySelector("span")!, `${page + 1} of ${list.length}`);
-  bar.querySelector<HTMLElement>(".wxgo")!.title = `Show the area on the map. ${w.headline || ""}`;
+  const pg = bar.querySelector<HTMLElement>(".pager")!; pg.hidden = list.length < 2; put(pg.querySelector("span")!, `${page + 1} ${tr("of", "dari")} ${list.length}`);
+  bar.querySelector<HTMLElement>(".wxgo")!.title = tr(`Show the area on the map. ${w.headline || ""}`, "Tampilkan area ini di peta");      // its headline comes in English only
+  bar.querySelector('[data-p="-1"]')!.setAttribute("aria-label", tr("Previous warning", "Peringatan sebelumnya")); bar.querySelector('[data-p="1"]')!.setAttribute("aria-label", tr("Next warning", "Peringatan berikutnya"));
   drawAreas(list, w);
   place();
 }
@@ -206,9 +215,9 @@ function add(g: Group, s: number): Sum | null {
   return out;
 }
 const range = (a: Sum) => a.lo === a.hi ? `${a.lo}°` : `${a.lo}–${a.hi}°`;
-const rainWord = (a: Sum) => { const d = (F!.desc[a.wetCode!] || "").toLowerCase(); return /rain|shower|thunder/.test(d) ? d : "rain"; };
+const rainWord = (a: Sum) => { const d = descOf(a.wetCode!).toLowerCase(); return /rain|shower|thunder|hujan|petir/.test(d) ? d : tr("rain", "hujan"); };
 function chipHtml(g: Group, a: Sum) {
-  const badge = a.n! > 1 && a.rain ? `<span class="rb" title="Rain expected in ${a.rain} of its ${a.n} ${LEVELS[g.lv].kids}">${ico(DROP, 11, 2.2)}${a.rain}/${a.n}</span>` : "";
+  const badge = a.n! > 1 && a.rain ? `<span class="rb" title="${tr(`Rain expected in ${a.rain} of its ${a.n} ${LEVELS[g.lv].kids}`, `Hujan diperkirakan di ${a.rain} dari ${a.n} ${LEVELS[g.lv].kids}`)}">${ico(DROP, 11, 2.2)}${a.rain}/${a.n}</span>` : "";
   return `${wxIcon(a.icon, 18, 1.9)}<b>${range(a)}</b><span class="nm">${esc(g.name)}</span>${badge}`;
 }
 const DROP = '<path d="M12 3.5c3 4 5 6.6 5 9.3a5 5 0 0 1-10 0c0-2.7 2-5.3 5-9.3z"/>';
@@ -236,7 +245,7 @@ function draw() {
     let el = drawn.get(g.id);
     if (!el) { el = document.createElement("button"); el.type = "button"; el.className = "chip"; el.dataset.g = g.id; layer.append(el); drawn.set(g.id, el); }
     put(el, chipHtml(g, a)); el.hidden = false; el.classList.toggle("sel", open === g.id);
-    el.setAttribute("aria-label", `${g.name}: ${range(a)}, ${F!.desc[a.code] || ""}`);
+    el.setAttribute("aria-label", `${g.name}: ${range(a)}, ${descOf(a.code)}`);
     el.style.transform = `translate3d(${Math.round(p.x)}px,${Math.round(p.y)}px,0) translate(-50%,-50%)`;
   }
   drawn.forEach((el, id) => { if (!seen.has(id)) el.hidden = true; });
@@ -250,13 +259,13 @@ function paintPop() {
   pop.hidden = !g || !el || el.hidden;
   if (pop.hidden) return;
   const a = sum(g, step)!, kids = LEVELS[g.lv].kids;
-  const what = g.lv === 2 ? esc(label(F!.desc[a.code], night(step))) : a.rain ? `${esc(rainWord(a).replace(/^./, c => c.toUpperCase()))} in ${a.rain} of ${a.n} ${kids}` : `No rain expected in its ${a.n} ${kids}`;
-  const wet = g.lv < 2 && a.rain ? `<p>${esc(a.wet!.slice(0, 8).join(", "))}${a.wet!.length > 8 ? ` and ${a.wet!.length - 8} more` : ""}</p>` : "";
+  const what = g.lv === 2 ? esc(label(a.code, night(step))) : a.rain ? `${esc(rainWord(a).replace(/^./, c => c.toUpperCase()))} ${tr(`in ${a.rain} of ${a.n}`, `di ${a.rain} dari ${a.n}`)} ${kids}` : tr(`No rain expected in its ${a.n} ${kids}`, `Tidak ada hujan di ${a.n} ${kids}-nya`);
+  const wet = g.lv < 2 && a.rain ? `<p>${esc(a.wet!.slice(0, 8).join(", "))}${a.wet!.length > 8 ? tr(` and ${a.wet!.length - 8} more`, ` dan ${a.wet!.length - 8} lainnya`) : ""}</p>` : "";
   const made = F!.made ? new Date(Date.parse(F!.made + "Z") + WIB).toISOString().slice(11, 16) : "";
-  put(pop, `<div class="band">${wxIcon(a.icon, 16, 1.9)}<span>${esc(g.name)}</span><small>${step ? hhmm(F!.steps[step]) : "Now"}</small></div>
+  put(pop, `<div class="band">${wxIcon(a.icon, 16, 1.9)}<span>${esc(g.name)}</span><small>${step ? hhmm(F!.steps[step]) : tr("Now", "Sekarang")}</small></div>
     <div class="body"><div class="big">${wxIcon(a.icon, 26, 1.7)}<b>${range(a)}</b><span>${what}</span></div>${wet}
-    <div class="strip">${F!.steps.map((t, s) => { const q = sum(g, s); return q ? `<button type="button" data-step="${s}" class="${s === step ? "on" : ""}">${s ? hhmm(t) : "Now"}${wxIcon(q.icon, 18, 1.8)}<b>${range(q)}</b></button>` : ""; }).join("")}</div></div>
-    <div class="foot"><span>Forecast by BMKG${made ? ", made " + made : ""}</span>${g.lv < 2 ? `<button type="button" data-zoom>Zoom in</button>` : ""}</div>`);
+    <div class="strip">${F!.steps.map((t, s) => { const q = sum(g, s); return q ? `<button type="button" data-step="${s}" class="${s === step ? "on" : ""}">${s ? hhmm(t) : tr("Now", "Kini")}${wxIcon(q.icon, 18, 1.8)}<b>${range(q)}</b></button>` : ""; }).join("")}</div></div>
+    <div class="foot"><span>${tr("Forecast by BMKG", "Prakiraan BMKG")}${made ? tr(", made ", ", dibuat ") + made : ""}</span>${g.lv < 2 ? `<button type="button" data-zoom>${tr("Zoom in", "Perbesar")}</button>` : ""}</div>`);
   const r = el.getBoundingClientRect(), w = pop.offsetWidth, h = pop.offsetHeight;
   const x = Math.max(inset.left + 8, Math.min(innerWidth - inset.right - 68 - w, r.left + r.width / 2 - w / 2));
   const y = r.bottom + 8 + h > innerHeight - inset.bottom - 8 ? r.top - 8 - h : r.bottom + 8;
@@ -279,7 +288,7 @@ addEventListener("keydown", e => { if (e.key === "Escape" && open) { open = null
 function setStep(s: number) { step = s; stepAt = Date.now(); paintTime(); redraw(); }
 function paintTime() {
   timeBar.hidden = !chipsOn || !F || F.steps.length < 2 || state().follow;
-  if (!timeBar.hidden) put(timeBar, `<span class="lead">${wxIcon("pcloud", 18, 1.9)}<span>Weather</span></span>` + F!.steps.map((t, s) => `<button type="button" data-step="${s}" class="${s === step ? "on" : ""}" aria-pressed="${s === step}">${s ? hhmm(t) : `Now <em>${hhmm(t)}</em>`}</button>`).join(""));
+  if (!timeBar.hidden) put(timeBar, `<span class="lead">${wxIcon("pcloud", 18, 1.9)}<span>${tr("Weather", "Cuaca")}</span></span>` + F!.steps.map((t, s) => `<button type="button" data-step="${s}" class="${s === step ? "on" : ""}" aria-pressed="${s === step}">${s ? hhmm(t) : `${tr("Now", "Kini")} <em>${hhmm(t)}</em>`}</button>`).join(""));
   place();
 }
 timeBar.addEventListener("click", e => { const b = (e.target as Element).closest<HTMLElement>("[data-step]"); if (b) setStep(+b.dataset.step!); });
@@ -292,6 +301,7 @@ async function pollForecasts() {
     paintTime(); redraw();
   } catch (e) {}
 }
+onLang(() => { paintBar(); paintTime(); redraw(); });
 function showChips(v: boolean) {
   chipsOn = v; try { localStorage.setItem("tj.wxChips", v ? "1" : "0"); } catch (e) {}
   if (!v) open = null;

@@ -1,3 +1,5 @@
+// Which vehicle is this bus, and how big to draw it. The models themselves are made in bus_models/ and drawn by buses.ts.
+import { tr } from "./lang.js";
 // From the hull number where we know it, otherwise the usual vehicle of its service type. Ranges from
 // id.wikipedia.org/wiki/Armada_Transjakarta, checked bus by bus on 17 Dec 2026 against en.wikipedia "Transjakarta" and
 // "Perum DAMRI", older versions of both articles, Wikimedia Commons photos that name the hull number, and Damri's and the
@@ -18,9 +20,10 @@ const RANGES = {
 const BY_SERVICE = { "Mikrotrans": "van", "BRT": "single-blue", "Angkutan Umum Integrasi": "single-red",
     "Transjabodetabek": "single-red", "Royaltrans": "royal-purple", "Bus Wisata": "double-decker" };
 const VAN_OPERATORS = new Set(["KWK", "KMJ", "KPM", "BDL", "PUS", "LSG", "KMK", "PRM", "KJG", "KLM", "KST"]); // small-bus operators (they also run some Rusun routes)
-const VEHICLE = { "artic-blue": "Articulated bus, 18 m", "maxi-blue": "Extra-long bus, 14 m", "single-blue": "Single bus, 12 m",
-    "single-red": "Metrotrans, 12 m", "single-orange": "Metrotrans, 12 m", "medium-red": "Minitrans, 7 m",
-    "royal-purple": "Royaltrans", "double-decker": "Double-decker", "van": "Mikrotrans van" };
+const VEHICLE = { "artic-blue": ["Articulated bus, 18 m", "Bus gandeng, 18 m"], "maxi-blue": ["Extra-long bus, 14 m", "Bus ekstra panjang, 14 m"], "single-blue": ["Single bus, 12 m", "Bus tunggal, 12 m"],
+    "single-red": ["Metrotrans, 12 m", "Metrotrans, 12 m"], "single-orange": ["Metrotrans, 12 m", "Metrotrans, 12 m"], "medium-red": ["Minitrans, 7 m", "Minitrans, 7 m"],
+    "royal-purple": ["Royaltrans", "Royaltrans"], "double-decker": ["Double-decker", "Bus tingkat"], "van": ["Mikrotrans van", "Angkot Mikrotrans"] };
+const vehicleName = (m) => tr(...VEHICLE[m]);
 const MODELS = Object.keys(VEHICLE);
 const ranges = {}; // operator -> [[from, to, model]]
 for (const [model, txt] of Object.entries(RANGES))
@@ -50,4 +53,4 @@ function px12(z) {
 }
 // px per metre for a vehicle `len` metres long. Length differences are close to real up close and softened when zoomed out, or a 4 m van would be a speck.
 const pxPerMetre = (len, z) => { const p = px12(z); return p * (len / 12) ** (.55 + .35 * Math.min(1, Math.max(0, (p - 17) / 45))) / len; };
-export { MODELS, VEHICLE, vehicleOf, pxPerMetre };
+export { MODELS, vehicleName, vehicleOf, pxPerMetre };
