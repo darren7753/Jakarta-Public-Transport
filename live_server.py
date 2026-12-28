@@ -63,6 +63,8 @@ full = {}   # bus_body_no -> every upcoming stop [stop_id, name, eta], sent only
 _timetable = json.loads((WEB / "data.json").read_text(encoding="utf-8"))
 TIMETABLE_NAMES = {k: v[0] for k, v in _timetable["stops"].items()}
 TIMETABLE_TRIPS = {t["id"] for r in _timetable["routes"] for t in r["trips"]}
+STOP_AT = {i: (s[1], s[2]) for i, s in _timetable["stops"].items()}
+ROUTE_STOPS = {r["id"]: {i for t in r["trips"] for i in t["stops"] if i in STOP_AT} for r in _timetable["routes"]}
 del _timetable
 renamed = {}  # stop_id -> live name, only where it differs from the timetable
 lock = threading.Lock()
@@ -128,19 +130,19 @@ def store(p, from_rest=False):
 
 
 SHARE_S = 2                                                            # one answer to /api/live serves every page for this long
-shared, share_lock, look_lock = {}, threading.Lock(), threading.Lock()      # shared: (since, which SHARE_S) -> (the answer, the same compressed)
+shared, share_lock, look_lock = {}, threading.Lock(), threading.Lock()      # shared: (since, which SHARE_S, routes) -> (the answer, the same compressed)
 
 
-def live_answer(since):
-    """The answer to /api/live: every bus stored after `since`. Stop names the page already knows are sent as 0."""
+def live_answer(since, routes, filling):
+    """The answer to /api/live: every bus (or only those of `routes`) stored after `since`. Stop names the page already knows are sent as 0."""
     now = time.time()
     with lock:
-        out, names = [b for b in buses.values() if b["seen"] > since], dict(renamed)
+        out, names = [b for b in buses.values() if b["seen"] > since and (routes is None or b["route"] in routes)], dict(renamed)
     known = {**TIMETABLE_NAMES, **names}
     lean = [{**b, "ups": [[i, 0 if n and known.get(i) == n else n, eta] for i, n, eta in b["ups"]]} for b in out]
     data = json.dumps({"ts": now, "connected": stats["mqtt"] or now - stats["rest_at"] < 60, "msgs": stats["msgs"],
                        "last_msg_age": round(now - stats["last_msg"], 1) if stats["last_msg"] else None,
-                       "total": len(buses), "buses": lean, "names": names, "filling": sweep["first"]}, separators=(",", ":")).encode()
+                       "total": len(buses), "buses": lean, "names": names, "filling": filling}, separators=(",", ":")).encode()
     return data, gzip.compress(data, 6)
 
 
@@ -153,36 +155,45 @@ def number(query, key):
         return 0.0
 
 
+def listed(query, key):
+    """The ids in the address's ?key=a,b,c; None if it isn't there."""
+    v = next((kv[len(key) + 1:] for kv in query.split("&") if kv.startswith(key + "=")), None)
+    return None if v is None else [x for x in unquote(v).split(",") if x]
+
+
 FRESH_S = 240                                                          # a bus quiet for longer isn't live any more (the page's LIVE_AGE)
 
 
-def arrivals(stops):
+def arrivals(stops, routes=None):
     """For the trip planner: which buses are on their way to these stops, and when they get there (epoch seconds, from
     the feed's own minutes, the same as Transjakarta's app). A bus still standing at its first stop is left out: its times count
     from now, but nobody knows when it leaves. A bus on a trip newer than our timetable (most of route 1, Dec 2026) also gets its
-    route and the stops after this one, so the page can still tell whether it goes your way."""
-    now, at, routes = time.time(), {s: [] for s in stops}, set()
+    route and the stops after this one, so the page can still tell whether it goes your way.
+    routes: None for a page that shows every bus. Otherwise the routes the trip could use: only their buses are looked for, from end
+    to end, and only they are listed under "routes"."""
+    filling = need(None if routes is None else tiles_for(routes))
+    now, at, on = time.time(), {s: [] for s in stops}, set()
     with lock:
         live = [(b, full.get(k) or []) for k, b in buses.items() if now - b["recv"] <= FRESH_S]
     for b, ups in live:
         if not ups or not b["trip"]:
             continue
-        routes.add(b["route"])
+        on.add(b["route"])
         if not b["prev"] and (ups[0][2] or 0) == 0:                    # hasn't left yet
             continue
         for k, (sid, _, eta) in enumerate(ups):
             if sid in at:
                 at[sid].append([b["id"], b["trip"], int(b["recv"] + (eta or 0) * 60), k]
                                + ([] if b["trip"] in TIMETABLE_TRIPS else [[b["route"], *(u[0] for u in ups[k + 1:])]]))
-    return {"ts": now, "filling": sweep["first"], "routes": sorted(r for r in routes if r), "at": at}
+    return {"ts": now, "filling": filling, "routes": sorted(r for r in on if r and (routes is None or r in routes)), "at": at}
 
 
 # ============================== live feed, primary: the TiJe app's REST API ==============================
 # Transjakarta's MQTT broker vanished from DNS on 2026-12-17. The TiJe app's own API still serves live positions: a guest
 # login, then one request returns every bus in a circle with its upcoming stops. The addresses come from live_feed.json. The stops make it heavy (~29 MB for the whole city
 # at once, slow), so we ask small circles: the bus being looked at and the area on screen often (see BUS_S below), and the
-# rest of the network in a steady sweep of TILE_KM circles (one pass ~CITY_S s). Nothing is asked while no page
-# is open (no /api/live or /api/look request for IDLE_S s). The API's `speed` field is always 0, so the page works out speeds itself.
+# rest of the network in a steady sweep of TILE_KM circles (one pass ~CITY_S s). A page that only plans a
+# trip or shows one route needs only the circles along it. Nothing is asked while no page is open. The API's `speed` field is always 0, so the page works out speeds itself.
 FEED_FILE = Path(__file__).parent / "live_feed.json"                    # addresses of the live feed; local only, gitignored
 
 
@@ -215,11 +226,12 @@ TILE_KM, REACH_KM, SWEEPERS = 2, 1.95, 8
 tije = {"did": "", "token": "", "until": 0.0}
 tije_lock = threading.Lock()
 BUS_WAIT, VIEW_WAIT, SWEEP_WAIT = 6, 20, 20                                            # seconds before such a request is given up (one hung answer would stop the bus)
-want = {"views": {}, "buses": {}, "asked": 0.0}                        # what the open pages look at: views {page: (lat, lon, km, when)}, buses {id of an opened bus: when}
-# The pass over the city. k: the next circle; due: when it is asked; pace: seconds for a whole pass; bad: failed requests in this one;
-# took: how long the last pass took; first: the first pass since a page opened is still running
-sweep = {"k": 0, "due": 0.0, "pace": CITY_S, "bad": 0, "began": 0.0, "took": 0.0, "first": True}
-quiet = {}                                                             # circle -> had no buses last time: asked every third pass only
+want = {"views": {}, "buses": {}}                                      # what the open pages look at: views {page: (lat, lon, km, when)}, buses {id of an opened bus: when}
+# The pass over the city, circle by circle. Pages that show every bus need all of them ("all": when one last asked); a page that only
+# plans a trip or shows one route needs those around it ("tiles": circle -> when it was last needed).
+# pace: seconds between two visits to a circle; last: the latest request; tried, bad: the last few and how many of them failed
+sweep = {"all": 0.0, "tiles": {}, "pace": CITY_S, "tried": 0, "bad": 0, "last": 0.0}
+visits, reached, quiet = {}, {}, {}                                     # per circle: when it was last asked, when it last answered, whether it had no buses (then asked every third time only)
 sweep_lock = threading.Lock()
 
 
@@ -251,7 +263,7 @@ def tije_buses(lat, lon, km, wait=60):
 
 def sweep_tiles():
     """Circle centres covering every stop in the schedule, row by row, in a honeycomb."""
-    pts = [(v[1], v[2]) for v in json.loads((WEB / "data.json").read_text(encoding="utf-8"))["stops"].values()]
+    pts = list(STOP_AT.values())
     lat0, lon0 = min(p[0] for p in pts), min(p[1] for p in pts)
     dx, dy, cells = math.sqrt(3) * REACH_KM, 1.5 * REACH_KM, set()
     at = lambda i, j: ((i + j % 2 / 2) * dx + 1.5, j * dy + 1)         # km from the corner; 1.5 and 1: the shift that needs the fewest circles for our stops
@@ -260,6 +272,30 @@ def sweep_tiles():
         near = round((y - 1) / dy)
         cells.add(min(((round((x - 1.5) / dx - j % 2 / 2), j) for j in (near - 1, near, near + 1)), key=lambda c: math.dist(at(*c), (x, y))))
     return [(lat0 + y / 110.9, lon0 + x / 110.6) for x, y in (at(i, j) for i, j in sorted(cells, key=lambda c: (c[1], c[0])))]
+
+
+def km_apart(a, b):
+    return math.hypot((a[0] - b[0]) * 110.9, (a[1] - b[1]) * 110.6)
+
+
+TILES = sweep_tiles()
+STOP_TILE = {i: min(range(len(TILES)), key=lambda k: km_apart(TILES[k], p)) for i, p in STOP_AT.items()}
+ROUTE_TILES = {r: {STOP_TILE[i] for i in stops} for r, stops in ROUTE_STOPS.items()}
+
+def tiles_for(routes):
+    """The circles with the buses of these routes."""
+    return set().union(*(ROUTE_TILES.get(r, ()) for r in routes))
+
+
+def need(tiles=None, spare=0):
+    """A page needs these circles now (None: the whole city). Returns whether more than `spare` of them haven't answered yet."""
+    now = time.time()
+    with sweep_lock:
+        if tiles is None:
+            sweep["all"] = now
+        else:
+            sweep["tiles"].update(dict.fromkeys(tiles, now))
+        return sum(k not in reached for k in (range(len(TILES)) if tiles is None else tiles)) > spare
 
 
 rest_err = {"at": 0.0}
@@ -281,41 +317,45 @@ def rest_ask(lat, lon, km, wait=60):
         return None
 
 
-def next_tile(n):
-    """The next circle of the city pass and when to ask it. The first pass after a page opens runs straight through; later ones are
-    spread evenly over sweep["pace"], so every bus has a new position about that often."""
+def next_tile():
+    """The circle to ask now: of those that are needed, the one asked longest ago, once its time has come. None: nothing to do yet."""
+    now = time.time()
     with sweep_lock:
-        now, k = time.time(), sweep["k"]
-        if k % n == 0:
-            if k:
-                # Many failures: the API is struggling, so ask half as often. All well again: back to CITY_S, step by step.
-                sweep["pace"] = min(SLOWEST_S, sweep["pace"] * 2) if sweep["bad"] > n * .1 else max(CITY_S, sweep["pace"] / 1.5)
-                sweep["took"], sweep["first"] = now - sweep["began"], False
-            sweep["began"], sweep["bad"] = now, 0
-        sweep["k"] = k + 1
-        due = max(now, sweep["due"])
-        sweep["due"] = due + (.05 if sweep["first"] else sweep["pace"] / n)
-        return k % n, due, bool(quiet.get(k % n)) and k // n % 3 != 0
+        sweep["tiles"] = {k: t for k, t in sweep["tiles"].items() if now - t < IDLE_S}
+        wanted = range(len(TILES)) if now - sweep["all"] < IDLE_S else sweep["tiles"]
+        for k in [k for k in reached if now - reached[k] > FRESH_S]:   # nobody needed it for a while (or it keeps failing): its buses are out of date
+            del reached[k]
+        if not wanted:
+            sweep.update(pace=CITY_S, tried=0, bad=0)
+            return None
+        k = min(wanted, key=lambda k: visits.get(k, 0) + (2 * sweep["pace"] if quiet.get(k) else 0))
+        if now - visits.get(k, 0) < sweep["pace"] * (3 if quiet.get(k) else 1):
+            return None
+        if k in reached and now - sweep["last"] < sweep["pace"] / len(wanted):      # evenly spread, not all at once; circles we know nothing of go first
+            return None
+        visits[k] = sweep["last"] = now
+        return k
 
 
-def sweep_worker(tiles):
-    """One of SWEEPERS threads walking the circles in turn."""
+def sweep_worker():
+    """One of SWEEPERS threads asking the circles in turn."""
     while True:
-        if time.time() - want["asked"] > IDLE_S:                       # nobody is looking: ask nothing
-            with sweep_lock:
-                sweep.update(k=0, due=0.0, pace=CITY_S, bad=0, first=True)
-            quiet.clear()
-            time.sleep(1)
+        k = next_tile()
+        if k is None:
+            time.sleep(.2)
             continue
-        i, due, skip = next_tile(len(tiles))
-        if skip:
-            continue
-        time.sleep(max(0, due - time.time()))
-        got = rest_ask(*tiles[i], TILE_KM, SWEEP_WAIT)
-        quiet[i] = got == 0
-        if got is None:
-            with sweep_lock:
+        got = rest_ask(*TILES[k], TILE_KM, SWEEP_WAIT)
+        with sweep_lock:
+            sweep["tried"] += 1
+            if got is None:
                 sweep["bad"] += 1
+            else:
+                quiet[k], reached[k] = got == 0, time.time()
+            if sweep["tried"] >= 40:
+                # Many failures: the API is struggling, so ask half as often. All well again: back to CITY_S, step by step.
+                sweep["pace"] = min(SLOWEST_S, sweep["pace"] * 2) if sweep["bad"] > 4 else max(CITY_S, sweep["pace"] / 1.5)
+                sweep["tried"] = sweep["bad"] = 0
+        if got is None:
             time.sleep(5)
 
 
@@ -357,11 +397,10 @@ def view_worker():
 def rest_worker():
     if not FEED:
         return
-    tiles = sweep_tiles()
-    print(f"live feed: TiJe REST, {len(tiles)} circles of {TILE_KM} km (at most {SWEEPERS} at a time), a pass every ~{CITY_S} s "
+    print(f"live feed: TiJe REST, {len(TILES)} circles of {TILE_KM} km (at most {SWEEPERS} at a time), a pass every ~{CITY_S} s "
           "while a page is open; the opened bus every ~3 s, the area on screen every 5-10 s", flush=True)
     for _ in range(SWEEPERS):
-        threading.Thread(target=sweep_worker, args=(tiles,), daemon=True).start()
+        threading.Thread(target=sweep_worker, daemon=True).start()
     threading.Thread(target=view_worker, daemon=True).start()
     bus_worker()
 
@@ -800,15 +839,13 @@ class Handler(SimpleHTTPRequestHandler):
     def do_GET(self):
         path, _, query = self.path.partition("?")
         if path == "/api/live":                                        # ?since=<epoch seconds>: only buses stored after that moment (all if omitted)
-            want["asked"] = time.time()
-            self.send_live(number(query, "since"))
+            self.send_live(number(query, "since"), listed(query, "routes"))      # &routes=<id>,<id>: only these routes' buses (none if empty)
             return
         if path == "/api/look":
             # What this page looks at, so it is refreshed more often: &page=<any id the page keeps>&view=<lat>,<lon>,<km from the
             # centre to a corner>&bus=<id of the opened bus>. Returns that bus's latest report, and all its upcoming stops as "full".
             q = {k: unquote(v) for k, _, v in (kv.partition("=") for kv in query.split("&"))}
             now, bus_id = time.time(), q.get("bus", "")
-            want["asked"] = now
             try:
                 view = tuple(float(x) for x in q.get("view", "").split(","))
             except ValueError:
@@ -827,10 +864,8 @@ class Handler(SimpleHTTPRequestHandler):
                     body["full"] = {"id": bus_id, "recv": buses[bus_id]["recv"], "ups": full.get(bus_id, [])}
             self.send_json(body)
             return
-        if path == "/api/arrivals":                                    # ?stops=<id>,<id>,...
-            ids = unquote(query.partition("stops=")[2].partition("&")[0]).split(",")
-            want["asked"] = time.time()
-            self.send_json(arrivals([s for s in ids if s][:400]))
+        if path == "/api/arrivals":                                    # ?stops=<id>,<id>,...  &routes=<id>,...: from a page that doesn't show every bus
+            self.send_json(arrivals((listed(query, "stops") or [])[:400], listed(query, "routes")))
             return
         if path == "/api/maplink":                                     # ?u=<a short Google Maps link>
             try:
@@ -936,15 +971,17 @@ class Handler(SimpleHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(data)
 
-    def send_live(self, since):
-        """The buses stored after `since`. Every page asks with the same few moments (it rounds them), so an answer is made once every
+    def send_live(self, since, routes):
+        """The buses stored after `since`, of these routes (None: all). Every page asks with the same few moments (it rounds them), so an answer is made once every
         SHARE_S and the same bytes go to everyone."""
-        key = (since, int(time.time() / SHARE_S))
+        # the whole city counts as found at 90%: on a slow connection a few circles are always out of date, and the page would never stop "finding"
+        filling = need(None, len(TILES) // 10) if routes is None else need(tiles_for(routes))
+        key = (since, int(time.time() / SHARE_S), None if routes is None else tuple(sorted(routes)))
         with share_lock:
             if key not in shared:
                 for old in [k for k in shared if k[1] != key[1]]:
                     del shared[old]
-                shared[key] = live_answer(since)
+                shared[key] = live_answer(since, routes, filling)
             plain, small = shared[key]
         zip_it = self.takes_gzip()
         data = small if zip_it else plain

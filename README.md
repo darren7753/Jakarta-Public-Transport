@@ -58,6 +58,12 @@ So I built a dashboard that puts all of that on one map. The long-term goal is t
   </tr>
 </table>
 
+### Every bus, or just your trip
+
+The first visit asks one question: plan a trip, or see every bus? Three short tips follow, and all of it can be skipped. Planning a trip loads only the buses that could take you there, which used about a seventh of the data in my test (10 MB an hour instead of 67). **All buses** in Map options switches between the two at any time, and the choice is remembered.
+
+On a phone the panel sits at the bottom. Drag it down to see the map, or up to read the list.
+
 ### From the whole network down to one bus
 
 The panel works in four levels: all services → one service → one route → one bus. Back, Esc or a click on empty map goes up one level.
@@ -213,6 +219,7 @@ A few things I learned while building it:
 - **A light first load.** The page's files are sent compressed, and the roads (`shapes.json`, most of the schedule data) load after the map, the list and the first buses. That cut a first visit from 9.6 MB to 4.1 MB, and on a 10 Mbps line the panel shows after 3 seconds instead of 8.
 - **Incremental polling.** `/api/live?since=<time>` returns only the buses that reported since the last poll, so each answer stays small even with 3,800 buses.
 - **More visitors, same load on the feed.** Everyone reads one shared copy of the city, and an answer is made and compressed once every 2 seconds, however many pages ask for it. What a single page looks at goes through `/api/look`, and those extra requests have a fixed limit that open pages share.
+- **Only the buses you need.** With `routes=` in the request, `/api/live` and `/api/arrivals` answer for those routes alone, and the server asks the feed only for the circles those routes run through. In 16 test trips the planner's best way was the same as with every bus loaded.
 - **No bus stands still between reports.** Each one glides to its newest position over about the time until its next report, so the whole city keeps moving. The price is that a bus outside the area on screen is shown a minute or two behind.
 - **The GPS heading can't be trusted.** 18% of buses reported a heading more than 20° off their road, some pointing backwards. So every bus is snapped onto its trip's GTFS shape, glides *along the road* between reports, and points from the road under its back to the road under its front. Drawn direction now matches real movement within 5° for 95% of samples.
 - **Messy shapes.** Some GTFS shapes fold back over themselves, and some buses drive their listed trip the other way round. Both are detected and handled.
@@ -341,6 +348,8 @@ src/                  the page's code in TypeScript
   line.ts             the live route diagram
   cctv.ts             camera spots along the road, the video players (mpegts.js for Molecool, hls.js for the rest)
   weather.ts          warnings, forecast chips, time bar
+  sheet.ts            the panel you drag up and down on a phone
+  guide.ts            the first-visit question and tips
   trip.ts             plan a trip: the boxes, the ways to go, the steps
   find.ts             finding a place by name, address or Google Maps link
   plan.ts             finds the ways to go and works out their times

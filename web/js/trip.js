@@ -3,7 +3,7 @@
 import { map, inset, mapColour, showTrip } from "./map.js";
 import { fleet, isLive, screenOf, viewNow } from "./buses.js";
 import { ORIGIN, geo, pointAt } from "./road.js";
-import { ask, fareOf, initPlan, placeStops, retime, rideStops, search, stationOf, stopId, stopsNear, stopsOf, walkLine } from "./plan.js";
+import { ask, fareOf, initPlan, placeStops, retime, rideStops, search, stationOf, stopId, routesFrom, stopsNear, stopsOf, walkLine } from "./plan.js";
 import { find, loose, pasted, plain } from "./find.js";
 import { metres, readWalk } from "./walk.js";
 let D, H, asked = null, live = { ts: 0, full: false, at: new Map(), on: new Set() };
@@ -87,6 +87,7 @@ catch (e) { }
 export function setEnd(which, p) {
     trip[which] = p;
     asked = null;
+    sure = false;
     if (p && p.name !== MINE) {
         recent = [p, ...recent.filter(x => x.name !== p.name)].slice(0, 5);
         try {
@@ -123,11 +124,15 @@ function locate(which) {
     navigator.geolocation.getCurrentPosition(g => setEnd(which, { name: MINE, at: [g.coords.latitude, g.coords.longitude] }), () => { trip.note = "Your location isn't available. Allow it in the browser, or type a place."; H.changed("options"); }, { enableHighAccuracy: true, timeout: 12000, maximumAge: 30000 });
 }
 // ============================== working it out, and keeping it up to date ==============================
-let run = 0, timer = 0, searchedAt = 0, open = false;
+let run = 0, timer = 0, searchedAt = 0, open = false, sure = false; // sure: the way that is open was picked by you, or found with every bus known; else a better one may still take its place
 const now = () => Date.now() / 1000;
+// The lighter view: the server follows only the routes this trip could use, from end to end: all those near the start, and any the search came up with.
+// (Only the buses close by isn't enough: a route whose next bus is far away would look as if it could come any minute.)
+let follows = new Set();
+const addWays = (ways) => { const n = follows.size; ways.flatMap(o => ridesOf(o)).forEach(l => [l.route, ...l.also].forEach(r => follows.add(r.id))); return follows.size > n; };
 async function arrivals(ids) {
     try {
-        const j = await fetch("/api/arrivals?stops=" + ids.map(encodeURIComponent).join(",")).then(r => { if (!r.ok)
+        const j = await fetch("/api/arrivals?stops=" + ids.map(encodeURIComponent).join(",") + (H.lite() ? "&routes=" + [...follows].map(encodeURIComponent).join(",") : "")).then(r => { if (!r.ok)
             throw new Error(String(r.status)); return r.json(); });
         live = { ts: j.ts, full: !j.filling, on: new Set(j.routes), at: new Map(Object.entries(j.at).map(([s, l]) => [s, l.map(([bus, t, at, k, newer]) => ({ bus, trip: t, t: at, k, newer }))])) };
     }
@@ -160,7 +165,8 @@ async function compute(quiet = false) {
         return;
     }
     await new Promise(r => setTimeout(r)); // let the page paint "Looking…" first
-    const q = asked ||= ask(from.at, to.at);
+    const fresh = !asked, q = asked ||= ask(from.at, to.at);
+    let more = false;
     if (!q.a || !q.b || !stopsNear(q.a).length || !stopsNear(q.b).length) {
         trip.options = q.a && q.b ? search(q, now(), live) : [];
         if (!trip.options.length)
@@ -168,16 +174,28 @@ async function compute(quiet = false) {
     }
     else {
         // Which buses are coming? First for the stops near the start, then also for the places to change that the search came up with.
-        const near = stopsNear(q.a).sort((a, b) => a[1] - b[1]).slice(0, 250).map(x => stopId(x[0]));
+        const by = stopsNear(q.a).sort((a, b) => a[1] - b[1]).slice(0, 250).map(x => x[0]), near = by.map(stopId);
+        if (fresh)
+            follows = routesFrom(by);
         await arrivals(near);
         if (mine !== run)
             return;
         let found = search(q, now(), live);
-        await arrivals([...new Set([...stopsOf(found), ...near])]);
-        if (mine !== run)
-            return;
-        found = search(q, now(), live);
-        const mineNow = quiet && chosen(); // the way you are reading stays, also when a faster one pushed it out
+        const mineNow = quiet && sure ? chosen() : null; // the way you are reading stays, also when a faster one pushed it out
+        if (mineNow)
+            addWays([mineNow]);
+        for (let i = 0, had = new Set(); i < 3; i++) { // again while it comes up with routes or places to change whose buses we didn't ask about yet
+            addWays(found);
+            const ids = stopsOf(mineNow ? [...found, mineNow] : found);
+            ids.forEach(x => had.add(x));
+            await arrivals([...new Set([...had, ...near])]);
+            if (mine !== run)
+                return;
+            found = search(q, now(), live);
+            more = addWays(found);
+            if (!more && stopsOf(found).every(x => had.has(x)))
+                break;
+        }
         if (mineNow && !found.some(o => o.key === mineNow.key)) {
             const o = retime(mineNow, now(), live);
             if (isFinite(o.end))
@@ -187,10 +205,13 @@ async function compute(quiet = false) {
         trip.note = found.length ? "" : "No way to go by bus right now. Few routes run at this hour.";
     }
     const was = trip.key;
-    if (!chosen())
+    if (!chosen() || !sure)
         trip.key = trip.options[0]?.key ?? null;
+    const known = live.full && !(more && H.lite());
+    if (known)
+        sure = true;
     trip.busy = false;
-    searchedAt = now();
+    searchedAt = known ? now() : now() - 27; // not every bus found yet: look again soon
     H.changed(quiet && was === trip.key ? "options" : "picked");
     if (!quiet || was !== trip.key)
         draw();
@@ -234,7 +255,7 @@ export function setOpen(v) {
     else
         run++;
 }
-export function choose(key) { if (trip.key !== key) {
+export function choose(key) { sure = true; if (trip.key !== key) {
     trip.key = key;
     draw();
 } H.changed("picked"); }
@@ -397,8 +418,8 @@ export function paintTrip(el) {
     H.put(el.querySelector(".ways"), failed ? `<div class="group empty">${H.esc(failed)}</div>` : (trip.note ? `<div class="group empty">${H.esc(trip.note)}</div>` : "") + (os.length
         ? `<h2>Leaving now</h2><div class="group">${os.map(o => `<button class="opt${o.key === trip.key ? " on" : ""}" type="button" data-way="${H.esc(o.key)}" aria-pressed="${o.key === trip.key}"><span class="t"><b>${total(o.end - o.start)}</b><small>${clock(o.start)} – ${clock(o.end)}</small></span>${bar(o, scale)}${firstWait(o)}</button>`).join("")}</div>
       <div class="key"><span><i class="w"></i>Walk</span>${ways ? `<span><i class="q"></i>Wait</span><span><i class="r"></i>Bus, in its route's colour</span>` : ""}</div>
-      <p class="note">${tripFilling() && ways ? "Still finding buses across the city, so more waits may turn live soon.<br>" : ""}Live waits come from buses on the road. Estimated ones come from the timetable, and so can be off by some minutes.</p>`
-        : !both ? `<p class="note">Type a place or an address, paste a Google Maps link, or click the map. Your trip is worked out on this computer.</p>` : ""));
+      <p class="note">${tripFilling() && ways ? "Still finding buses, so more waits may turn live soon.<br>" : ""}Live waits come from buses on the road. Estimated ones come from the timetable, and so can be off by some minutes.</p>`
+        : !both ? `<p class="note">Type a place or an address, paste a Google Maps link, or tap the map. Your trip is worked out on your own device.</p>` : ""));
     light();
     if (held && !document.activeElement?.closest("[data-way]"))
         [...el.querySelectorAll("[data-way]")].find(b => b.dataset.way === held)?.focus({ preventScroll: true }); // the keyboard stays where it was

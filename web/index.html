@@ -22,7 +22,7 @@
   <a id="osm" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a>
 </div>
 
-<aside id="side" class="panel" aria-label="Routes and buses"></aside>
+<aside id="side" class="panel" aria-label="Routes and buses"><button id="grab" type="button"></button></aside>
 <button id="show1" class="pill-open" type="button" title="Show the panel"></button>
 
 <section id="side2" class="panel" aria-label="Route map">
@@ -76,17 +76,21 @@
 </section>
 <div id="opts" class="panel" role="group" aria-label="Map options">
   <div class="seg" id="theme"><button type="button" data-v="light">Light</button><button type="button" data-v="dark">Dark</button></div>
-  <label class="sw"><span>Live buses</span><input type="checkbox" id="showlive" checked><i></i></label>
+  <label class="sw"><span>All buses<small>More data and battery</small></span><input type="checkbox" id="showall" checked><i></i></label>
   <label class="sw"><span>All stops</span><input type="checkbox" id="allstops"><i></i></label>
   <label class="sw"><span>Cameras</span><input type="checkbox" id="showcams" checked><i></i></label>
   <label class="sw"><span>Weather</span><input type="checkbox" id="showwx" checked><i></i></label>
+  <button id="again" type="button">Show the guide</button>
 </div>
+
+<dialog id="guide"></dialog>
+<dialog id="howlive" aria-labelledby="howtitle"></dialog>
 
 <script>
 // If something stops the app from starting, say so instead of leaving an empty panel
 addEventListener("error", e => {
   const side = document.getElementById("side");
-  if (side.childElementCount) return;
+  if (side.querySelector(".view, .head")) return;
   const p = document.createElement("div"); p.className = "head"; p.style.paddingTop = "24px";
   p.innerHTML = '<h1><b>Transjakarta.</b> The page could not start.</h1><div class="warn"></div>';
   p.lastChild.textContent = e.message || "A file did not load: " + (e.target.src || e.target.href || "unknown");

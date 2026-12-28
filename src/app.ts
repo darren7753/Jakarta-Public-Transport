@@ -1,6 +1,6 @@
 // Transjakarta Live: what is selected, and the panels around the map. Uses map.ts, buses.ts and viewer.ts.
 import { map, dark, tilted, inset, pose, turn, setChase, endChase, settle, setTilt, calm, ease, hex2rgb, mapColour, setTheme, boundStops, buildLines, boundsOf, join, showLines, setCams, showCams, peek, cameraFor, fit, setInset } from "./map.js";
-import { LIVE_AGE, BEHIND, behindAt, delayMap, watchBus, fleet, busLayer, headingAt, posAt, ageOf, isLive, lngLatOf, ingest, toRoads, styleBuses, uploadBuses, redrawBuses, setServerTime, busAt, viewNow, screenOf } from "./buses.js";
+import { LIVE_AGE, BEHIND, minutesBehind, behindAt, delayMap, watchBus, fleet, busLayer, headingAt, posAt, ageOf, isLive, lngLatOf, ingest, toRoads, styleBuses, uploadBuses, redrawBuses, setServerTime, busAt, viewNow, screenOf } from "./buses.js";
 import { MODELS, VEHICLE, vehicleOf } from "./vehicles.js";
 import { ORIGIN, initRoads } from "./road.js";
 import { viewer } from "./viewer.js";
@@ -9,6 +9,8 @@ import { initCams, spotAt, camsAhead, secondsTo, secondsAtMost, far, soon, playe
 import { initLine, showLine, updateLine, redrawLine, lineWidth, lineInfo, onLineClick, setFull, clock, forgetNames } from "./line.js";
 import { initWeather, routeWarning, bolted, showChips, placeWx } from "./weather.js";
 import { clearTrip, initTrip, trip, chosen, tripBus, tripRoutes, tripHead, tripBody, wireTrip, paintTrip, paintSteps, stepsHead, tripBox, draw as drawTrip, setOpen as setTripOpen, setEnd, wantsPoint, pickPoint, tagBus } from "./trip.js";
+import { startGuide, guiding } from "./guide.js";
+import { sheet, setStage, stageNow, onStage, covers, paintSheet } from "./sheet.js";
 import type { LngLat, PaddingOptions } from "maplibre-gl";
 import type { Box, BusReport, CamAhead, CamSpot, LiveAnswer, LiveBus, LookAnswer, ModelId, Pt, Rgb, Route, RouteImages, Schedule, Shapes, StopKind, Trip } from "./types.js";
 
@@ -62,6 +64,17 @@ let D: Schedule, routeById = new Map<string | null, Route>(), types: Service[] =
 let service: string | null = null, route: string | null = null, bus: string | null = null, follow = false;
 let live: LiveAnswer | null = null, polled = false, liveCount = 0, liveByRoute = new Map<string, number>(), liveByType = new Map<string, number>();
 let hide1 = false, hide2 = false;
+// What to load: every bus in the city, or (lite) only those of the route, bus or trip that is open. "trip": lite, and the page starts in the trip planner. null: never asked (guide.ts)
+let start: "all" | "lite" | "trip" | null = null;
+try { const v = localStorage.getItem("tj.show"); if (v === "all" || v === "lite" || v === "trip") start = v; } catch (e) {}
+const lite = () => start !== "all";
+const wanted = (): string[] | null => lite() ? [...new Set([route, routeOfBus()?.id, ...(tripOn ? tripRoutes().keys() : [])])].filter((x): x is string => !!x).sort() : null;
+const wantedKey = () => wanted()?.join() ?? "*";
+function setShow(v: "all" | "lite" | "trip") {
+  start = v; try { localStorage.setItem("tj.show", v); } catch (e) {}
+  $<HTMLInputElement>("showall").checked = !lite(); if (!D) return;
+  syncMap(); current?.update(); if (polled) { pollNow(); lookNow(); }
+}
 let tripOn = false, stepsOn = false;                     // the trip planner is open (a bus or route opened from it goes back to it); its steps are open (phone: a level of their own)
 let camOpen: number | null = null, camsOn = true, camSel: CamSpot | null = null;      // camOpen: the camera spot shown in the panel (over whatever was there); camSel: the one ringed on the map
 try { camsOn = localStorage.getItem("tj.cams") !== "0"; } catch (e) {}
@@ -150,17 +163,19 @@ function syncMap() {
     } } });
   $("c-route").hidden = !route && !way; $("c-route").title = route ? "Show the whole route" : "Show the whole trip"; $("c-route").setAttribute("aria-label", $("c-route").title);
   syncCams(way); styleAll();
+  if (polled && wantedKey() !== askedFor) pollNow();
 }
 const syncCams = (way = false) => showCams({ on: camsOn && !way, route, sel: camSel });
 
 const selCam = (sp: CamSpot | null) => { if (camSel !== sp) { camSel = sp; syncCams(); } };
 let hoverBus: string | null = null;
 function styleAll() {
-  const mine = tripOn && !route && !bus ? tripRoutes() : null, yours = mine?.size ? tripBus() : null;      // a planned trip: its routes stand out, and your bus most
+  const only = lite() ? new Set(wanted()) : null, mine = tripOn && !route && !bus ? tripRoutes() : null, yours = mine?.size ? tripBus() : null;      // a planned trip: its routes stand out, and your bus most
   styleBuses(e => {
     const r = routeById.get(e.b.route);
     if (!isLive(e.b) || !(r ? visible.has(r.id) : allVisible)) return [0, .4];
     if (e.b.id === bus) return [1, 1.5];
+    if (only && !(r && only.has(r.id))) return [0, .4];
     if (e.b.id === hoverBus || e.b.id === yours) return [1, 1.3];
     if (mine?.size) return r && mine.has(r.id) ? mine.get(r.id) ? [.85, 1] : [.4, .8] : [.14, .6];
     return route && r?.id !== route || bus && !r ? [.22, .62] : bus ? [.8, 1] : [1, 1];
@@ -193,6 +208,7 @@ function showView(dir: number) {
   $("side").append(v.el); v.el.inert = false;
   v.update(); v.scroller.scrollTop = v.top || 0;
   pillText();
+  if (dir > 0 && (bus || route || camOpen != null) || stageNow() === "low" && dir > 0) setStage("half");      // phone: something new was opened, show it and the map
   if (!old) return;
   old.el.inert = true;
   const o = { duration: calm.matches ? 1 : 420, easing: "cubic-bezier(.32,.72,0,1)", fill: "both" as const };
@@ -208,15 +224,17 @@ function shell(backLabel: string | null, head: string, body: string): Panel {
   return { el, scroller: el.querySelector(".scroll")!, $: (s: string) => el.querySelector(s) } as unknown as Panel;      // update() comes from the view itself
 }
 const put = (el: Element | null, html: string) => { if (el && el._h !== html) { el._h = html; el.innerHTML = html; } };    // touch the page only when something changed
+const finding = () => lite() && (loadedFor !== wantedKey() || !!live?.filling);      // the lighter view: this route's buses are still being looked for
 const feedNote = () => !polled ? "" : !live ? "The live feed is offline. Start it with: uv run live_server.py"
+  : lite() ? ""
   : live.last_msg_age == null || live.last_msg_age > 30 ? "Waiting for buses to report in. Reconnecting…"
-  : live.filling ? "Still finding buses across the city. The first pass takes up to a minute." : "";
+  : live.filling ? "Still finding buses across the city. The first pass takes a minute or two." : "";
 
 const routeRow = (r: Route, sub?: string) => `<button class="row" type="button" data-route="${esc(r.id)}">${badge(r)}<span class="main"><span class="name">${esc(dash(r.long))}</span>${sub ? `<small>Stops at ${esc(sub)}</small>` : ""}</span><span class="num" data-n="${esc(r.id)}"></span></button>`;
 
 function listView() {
   const s = service;
-  const v = shell(s && "All services", `<h1></h1><div class="warn" hidden></div><label class="search">${ICON.search}<input type="search" autocomplete="off" spellcheck="false" aria-label="Search" placeholder="${s ? "Search " + esc(s) : "Route number, place or stop"}"></label>`, `<div class="results"></div>`);
+  const v = shell(s && "All services", `<h1></h1><div class="warn" hidden></div>${s ? "" : `<button class="howlive" type="button" data-act="howlive" aria-haspopup="dialog" hidden><i></i><span></span>${ICON.info}</button>`}<label class="search">${ICON.search}<input type="search" autocomplete="off" spellcheck="false" aria-label="Search" placeholder="${s ? "Search " + esc(s) : "Route number, place or stop"}"></label>`, `<div class="results"></div>`);
   const input = v.$<HTMLInputElement>("input"), box = v.$(".results"), k = listKey(); let timer = 0;
   input.value = query[k] || "";
   v.fill = () => {
@@ -224,8 +242,7 @@ function listView() {
     put(box, !q && !s
       ? `<div class="group"><button class="row" type="button" data-act="trip"><span class="tile go">${ICON.route}</span><span class="main"><b>Plan a trip</b><small>Which bus to take, the walk and the wait</small></span><span class="chev">${ICON.chev}</span></button></div>
           <div class="group">${types.map(t => `<button class="row" type="button" data-service="${esc(t.name)}"><span class="tile" style="background:${t.color};color:${t.text}">${ICON.bus}</span>
-          <span class="main"><b>${esc(t.name)}</b><small>${plural(t.routes.length, "route")}</small></span><span class="num" data-t="${esc(t.name)}"></span><span class="chev">${ICON.chev}</span></button>`).join("")}</div>
-          <p class="note">You can also click any line or bus on the map.<br>A bus is live while it keeps sending its position. Buses quiet for over ${QUIET} (parked, end of shift) are hidden.<br>Positions refresh every few seconds for the bus you open and, zoomed in, the buses on screen; elsewhere every 30 to 60 seconds. Speeds are worked out from how far each bus moved, as the feed has none.</p>`
+          <span class="main"><b>${esc(t.name)}</b><small>${plural(t.routes.length, "route")}</small></span><span class="num" data-t="${esc(t.name)}"></span><span class="chev">${ICON.chev}</span></button>`).join("")}</div>`
       : (direct.length ? (q ? `<h2>Routes <span>${direct.length}</span></h2>` : "") + `<div class="group">${(q ? direct : [...direct].sort(byShort)).map(r => routeRow(r)).join("")}</div>` : "") +
         (viaStop.length ? `<h2>By stop <span>${viaStop.length}</span></h2><div class="group">${viaStop.map(([r, st]) => routeRow(r, st)).join("")}</div>` : "") +
         (!direct.length && !viaStop.length ? `<div class="group empty">No route or stop matches “${esc(q)}”.</div>` : ""));
@@ -235,12 +252,14 @@ function listView() {
   v.fill!();
   v.update = () => {
     const on = s ? liveByType.get(s) || 0 : liveCount, note = feedNote();
-    put(v.$("h1"), `<b>${esc(s || "Transjakarta")}.</b> ` + (on ? (s ? `${plural(on, "bus", "buses")} on ${plural(types.find(t => t.name === s)!.routes.length, "route")}.` : `${n(on)} buses on the road right now.`)
+    put(v.$("h1"), `<b>${esc(s || "Transjakarta")}.</b> ` + (lite() && !note ? s ? plural(types.find(t => t.name === s)!.routes.length, "route") + "." : "Plan a trip or open a route." : on ? (s ? `${plural(on, "bus", "buses")} on ${plural(types.find(t => t.name === s)!.routes.length, "route")}.` : `${n(on)} buses on the road right now.`)
       : note ? "Live map of every route." : polled ? "No buses on the road right now." : "Finding buses…"));
     v.$(".warn").hidden = !note; v.$(".warn").textContent = note;
+    if (!s) { v.$(".howlive").hidden = !!note || !(on || lite()); put(v.$(".howlive span"), `Live, about ${behindText()} behind`); }      // hidden while the feed is away: then nothing is live
     box.querySelectorAll<HTMLElement>("[data-n],[data-t]").forEach(x => {
-      const c = x.dataset.n ? liveByRoute.get(x.dataset.n) || 0 : liveByType.get(x.dataset.t!) || 0;
+      const c = lite() ? -1 : x.dataset.n ? liveByRoute.get(x.dataset.n) || 0 : liveByType.get(x.dataset.t!) || 0;
       if (x._n === c) return; x._n = c;
+      if (c < 0) { x.textContent = x.title = ""; x.classList.remove("on"); return; }
       x.textContent = c ? n(c) : "–"; x.classList.toggle("on", !!c); x.title = c ? plural(c, "live bus", "live buses") : "No live bus right now";
     });
   };
@@ -263,7 +282,7 @@ function tripChanged(what: "picked" | "options" | "times") {
   if (stepsOn && !chosen()) { stepsOn = false; showView(-1); }
   current?.update(); paintSide(); if (route || bus) return;
   if (what === "times") { styleAll(); return; }
-  syncMap(); layout(false); if (what === "picked") fitTrip();
+  syncMap(); if (what === "picked" && chosen()) { (document.activeElement as HTMLElement | null)?.blur(); setStage("half"); } layout(false); if (what === "picked") fitTrip();
 }
 const paintSide = () => { const o = chosen(), s = $("steps"); if (!o || tight.matches) return; if (!s.firstChild) s.innerHTML = `<div class="head"><h1></h1></div><div class="scroll"></div>`; put(s.querySelector("h1"), stepsHead(o)); paintSteps(s.querySelector(".scroll")!); };
 
@@ -282,7 +301,7 @@ function routeView(r: Route) {
   }, true);
   v.update = () => {
     const rows = [...fleet.values()].filter(e => e.b.route === r.id && isLive(e.b)).sort((a, b) => (a.b.head || "").localeCompare(b.b.head || "") || a.b.id.localeCompare(b.b.id));
-    put(v.$("h1"), `${badge(r)} <b>${esc(dash(r.long))}.</b> ${rows.length ? plural(rows.length, "bus", "buses") + " live." : "No live bus right now."}`);
+    put(v.$("h1"), `${badge(r)} <b>${esc(dash(r.long))}.</b> ${rows.length ? plural(rows.length, "bus", "buses") + " live." : finding() ? "Finding its buses…" : "No live bus right now."}`);
     const wx = routeWarning(r), wl = v.$(".wxline"); wl.hidden = !wx; wl.dataset.sev = wx?.sev || ""; put(wl, bolted(wx));      // a BMKG weather warning on this route
     const box = v.$(".live"), some = v.all || rows.length <= FEW + 1 ? rows : rows.slice(0, FEW);
     if (!rows.length) put(box, `<div class="empty">Buses appear here as soon as they start reporting.</div>`);
@@ -321,7 +340,7 @@ function busView(id: string) {
       esc(u[1]) + (u[2] == null ? ", here now" : u[2] < 1 ? ", now" : ` · ${clock(b.recv, u[2])} · ${u[2]} min`);
     const trip = r && r.trips.find(t => t.id === b.trip);
     const plan = trip && trip.freq.length ? trip.freq.map(x => `Every ${hm(x[2])}, ${esc(x[0])}–${esc(x[1])}`).join("<br>") + "<br>" + esc(daysLabel(D.services[trip.svc] || trip.svc)) : "";
-    put(v.$(".info"), [["Next stop", on && nextStop], ["Last heard", ago(age) + " ago" + (on ? `<small>checked every 3 s while open</small><small>hidden after ${LIVE_AGE / 60} min without a report</small>` : "")], ["Speed", on && speedText(e, true)], ["Route", r ? esc(dash(r.long)) : "Not in the schedule"], ["Service", esc(b.type)], ["Vehicle", VEHICLE[vehicleOf(b.id, b.type)]], ["Direction", esc(b.dir ? b.dir[0].toUpperCase() + b.dir.slice(1) : "")], ["Scheduled", plan], ["Passengers", esc(b.pax)],
+    put(v.$(".info"), [["Next stop", on && nextStop], ["Last heard", ago(age) + " ago"], ["Speed", on && speedText(e, true)], ["Route", r ? esc(dash(r.long)) : "Not in the schedule"], ["Service", esc(b.type)], ["Vehicle", VEHICLE[vehicleOf(b.id, b.type)]], ["Direction", esc(b.dir ? b.dir[0].toUpperCase() + b.dir.slice(1) : "")], ["Scheduled", plan], ["Passengers", esc(b.pax)],
       ["Facing", facing(fleet.get(b.id))], ["Position", `${b.lat.toFixed(5)}, ${b.lon.toFixed(5)}`], ["Trip", esc(b.trip)]].filter(x => x[1]).map(([a, c]) => `<div class="kv"><span>${a}</span><span>${c}</span></div>`).join(""));
     const f = v.$('[data-act="follow"]'); f.textContent = follow ? "Following" : "Follow"; f.classList.toggle("on", !follow); f.setAttribute("aria-pressed", String(follow));
     imageButton(v.$('[data-act="image"]'));
@@ -350,7 +369,7 @@ function camCard(pin: boolean): CamCard {
       q(".views").hidden = sp.v.length < 2;
       put(q(".vfoot b"), esc(name)); put(q(".vfoot small"), esc(sub));
       const id = sp.v[view];
-      if (c.watch) { player.bind(v1, v2); if (!document.hidden && !hide1) player.play(id); }
+      if (c.watch) { player.bind(v1, v2); if (!document.hidden && !hide1) { player.play(id); playing(); } }
       else if (player.cam) player.stop();
       if (c.pic?.id !== id && (!c.watch || player.state === "loading")) {      // this camera's picture: one download, not a stream. Also while its first video starts
         c.pic = { id, at: 0 }; img.hidden = true; img.removeAttribute("src");
@@ -456,8 +475,8 @@ function camView(sp: CamSpot) {
 function openCam(i: number) { if (camOpen === i) return; camOpen = i; peek(null); showView(1); }
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden) current?.update();               // first the camera the bus is at now, so the one from before isn't loaded again
-  player.pause(document.hidden || hide1);
-  if (!document.hidden && polled) { lookNow(); if (!polling) { clearTimeout(pollTimer); poll(); } }
+  playing();
+  if (!document.hidden && polled) { lookNow(); pollNow(); }
 });
 
 $("side").addEventListener("click", e => {
@@ -470,6 +489,7 @@ $("side").addEventListener("click", e => {
   if (d.act === "camplay" && current!.cam) { player.tapped(); current!.cam.watch = true; current!.update(); return; }
   if (d.act === "camstop" && current!.cam) { current!.cam.watch = false; current!.cam.pic = null; player.stop(); current!.update(); return; }
   if (d.act === "trip") { openTrip(); return; }
+  if (d.act === "howlive") { howLive(); return; }
   if (d.way && tight.matches) { stepsOn = true; showView(1); return; }      // trip.ts has chosen it already; on a phone or an upright iPad its steps are a level deeper
   if (d.service) openService(d.service);
   else if (d.route) openRoute(d.route, true);
@@ -491,7 +511,6 @@ try { if (localStorage.getItem("tj.mapMode") === "original") mode = "original"; 
 const pictures = () => routeImages[route!] || [];
 const shownMode = () => mode === "original" && pictures().length ? "original" : "live";
 const BAR = 56;
-const sheet = matchMedia("(max-width: 760px)");
 // Not enough width for two panels and a map between them (phones, an upright iPad): the route map stays closed until asked for, then lies over the map
 const tight = matchMedia("(max-width: 1100px)");
 let show2 = false;                                       // asked for, on such a screen; forgotten at the next route
@@ -500,21 +519,21 @@ function layout(move = true) {
   const way = tripOn && !route && !bus && !!chosen() && !tight.matches, m = shownMode(), showImg = way || !!(route && !mapHidden() && (m === "live" ? lineInfo() : image)), side = $("side"), s2 = $("side2"), g = sheet.matches ? 8 : 16;
   document.body.classList.toggle("hide1", hide1); document.body.classList.toggle("img", showImg);
   if (route) s2.dataset.mode = m; else if (way) s2.dataset.mode = "trip";
-  $("side").inert = hide1; s2.inert = !showImg;
+  $("side").inert = hide1; s2.inert = !showImg; paintSheet();
   if (showImg && !sheet.matches) {                        // exactly as wide as the whole image needs, so no empty strip beside it
     s2.style.width = Math.round(Math.max(280, Math.min(520, innerWidth * .36, (innerHeight - 2 * g - BAR) * viewer.ratio))) + "px";
     if (m === "live") s2.style.width = Math.min(lineWidth(), innerWidth * .36) + "px";
     if (way) s2.style.width = Math.min(416, innerWidth * .36) + "px";
     if (tight.matches) s2.style.width = Math.min(420, innerWidth - side.offsetLeft - side.offsetWidth - 2 * g) + "px";
   }
-  const next = { left: hide1 || sheet.matches ? 0 : side.offsetLeft + side.offsetWidth, right: showImg && !tight.matches ? parseInt(s2.style.width) + g : 0, top: tripOn && !route && !bus && chosen() && !$("wxbar").hidden ? $("wxbar").offsetHeight + g : 0, bottom: sheet.matches && !hide1 ? innerHeight - side.offsetTop : 0 };
+  const next = { left: hide1 || sheet.matches ? 0 : side.offsetLeft + side.offsetWidth, right: showImg && !tight.matches ? parseInt(s2.style.width) + g : 0, top: tripOn && !route && !bus && chosen() && !$("wxbar").hidden ? $("wxbar").offsetHeight + g : 0, bottom: sheet.matches && !hide1 ? covers() : 0 };
   const st = document.documentElement.style;
   st.setProperty("--in-l", next.left + "px"); st.setProperty("--in-r", next.right + "px"); st.setProperty("--in-b", next.bottom + "px");
   setInset(next, move);
   placeWx();
 }
 const save = (k: string, v: boolean) => { try { localStorage.setItem(k, v ? "1" : "0"); } catch (e) {} };
-function setHide1(v: boolean) { hide1 = v; save("tj.hideList", v); if (!v) current?.update(); player.pause(v || document.hidden); pillText(); layout(); (v ? $("show1") : current?.$("button"))?.focus({ preventScroll: true }); }
+function setHide1(v: boolean) { hide1 = v; save("tj.hideList", v); if (!v) current?.update(); playing(); pillText(); layout(); (v ? $("show1") : current?.$("button"))?.focus({ preventScroll: true }); }
 function setHide2(v: boolean) { if (tight.matches) show2 = !v; else { hide2 = v; save("tj.hideImage", v); } layout(); current!.update(); }
 function pillText() {
   const r = route && routeById.get(route);
@@ -559,6 +578,8 @@ $("imgtabs").onclick = e => { const b = (e.target as Element).closest<HTMLElemen
 onLineClick(id => openBus(id), center => { if (follow) setFollow(false); map.flyTo({ center, zoom: Math.max(map.getZoom(), 15), ...pose(), duration: 1000, curve: 1.25, easing: ease }); });
 $("hide2").onclick = () => setHide2(true);
 $("show1").onclick = () => setHide1(false);
+onStage(() => { layout(); playing(); });
+const playing = () => player.pause(document.hidden || hide1 || sheet.matches && stageNow() === "low");      // a low panel hides the video
 
 // ============================== follow a bus ==============================
 // Two ways: the map turns so the bus always heads up the screen (like car navigation), or the map stays as it is. Both keep the bus in place.
@@ -650,7 +671,7 @@ function speedText(e: LiveBus, long: boolean) {
               : `<b>${avg ? "~" : ""}${k} km/h</b>${avg ? `, ${over} average` : ""}`;
 }
 const busTip = (e: LiveBus) => { const b = e.b, r = routeById.get(b.route), sp = speedText(e, false); return routeBand(r, b.route) + tipBody(MODELS[e.kind], `<b>${esc(b.id)}</b> to ${esc(b.head || "–")}${b.next ? `<small>Next: ${esc(b.next)}${b.eta != null ? `, ${b.eta} min` : ""}</small>` : ""}${sp ? `<small>${sp}</small>` : ""}<small>${VEHICLE[MODELS[e.kind]]}</small>`); };
-const lineTip = (r: Route) => routeBand(r) + tipBody(usualModel(r), `<b>${!live ? "No live data" : liveByRoute.get(r.id) ? plural(liveByRoute.get(r.id)!, "bus", "buses") + " live" : "No bus live right now"}</b><small>${esc(r.type)}</small>`);
+const lineTip = (r: Route) => routeBand(r) + tipBody(usualModel(r), `<b>${!live ? "No live data" : liveByRoute.get(r.id) ? plural(liveByRoute.get(r.id)!, "bus", "buses") + " live" : lite() ? "Open it to see its buses" : "No bus live right now"}</b><small>${esc(r.type)}</small>`);
 const TIP_ROUTES = 6;      // badges shown on a stop before "+n"
 const stopTip = (s: StopMark) => { const rs = routesAt.get(s.id) || [];
   return band(null, `${glyph(s.kind, 16)}<span>${{ terminal: "Terminus", station: "BRT station", stop: "Bus stop" }[s.kind]}</span>`) +
@@ -751,7 +772,34 @@ document.addEventListener("pointerdown", e => { if (!(e.target as Element).close
 const paintTheme = () => $("theme").querySelectorAll("button").forEach(b => { b.classList.toggle("on", (b.dataset.v === "dark") === dark); b.setAttribute("aria-pressed", String((b.dataset.v === "dark") === dark)); });
 $("theme").onclick = e => { const b = (e.target as Element).closest("button"); if (!b) return; setTheme(b.dataset.v === "dark"); paintTheme(); colourBuses(); uploadBuses(); redrawLine(); };
 paintTheme();
-$("showlive").onchange = e => { busLayer.show = (e.target as HTMLInputElement).checked; redrawBuses(); };
+$("showall").onchange = e => setShow((e.target as HTMLInputElement).checked ? "all" : "lite");
+// "How live is this?": what the line under the title means
+let behindAsked = 0, behindMin = 1;
+function behindText() {                                   // worked out again every 10 s
+  if (performance.now() - behindAsked > 10000) { behindAsked = performance.now(); behindMin = minutesBehind(); }
+  return behindMin === 1 ? "a minute" : behindMin + " minutes";
+}
+const howBox = $("howlive") as HTMLDialogElement;
+function howLive() {
+  const row = (icon: string, b: string, t: string) => `<li>${svg(icon, 22)}<span><b>${b}</b><small>${t}</small></span></li>`;
+  howBox.innerHTML = `<h2 id="howtitle">How live is this?</h2><ul>${
+    row('<circle cx="10" cy="10" r="7.500"/><path d="M10 6v4l2.500 1.700"/>', `Map: about ${behindText()} behind`, "Positions are collected in rounds, then each bus glides to its newest spot instead of jumping.") +
+    row('<circle cx="10" cy="10" r="6"/><circle cx="10" cy="10" r="1.800"/><path d="M10 1.500V4m0 12v2.500M1.500 10H4m12 0h2.500"/>', `Opened bus: ${BEHIND} seconds behind`, "It is checked every 3 seconds.") +
+    row('<path d="m3.500 3.500 13 13M8.300 5.200A7.500 7.500 0 0 1 17.500 10a10 10 0 0 1-1.700 2.500M5.500 6.200A10 10 0 0 0 2.500 10a8 8 0 0 0 10.300 4.300"/>', "Quiet buses are hidden", `After ${QUIET} without a position, such as when parked.`) +
+    row('<path d="M3.700 14.500a7.500 7.500 0 1 1 12.600 0M10 12l3.200-4"/>', "Speeds are measured", "Worked out from how far each bus moved.")
+  }</ul><button type="button" autofocus>Done</button>`;
+  howBox.showModal(); howBox.scrollTop = 0;               // on a phone held sideways, focusing Done would scroll past the title
+}
+howBox.onclick = e => { if (e.target === howBox || (e.target as Element).closest("button")) howBox.close(); };      // Done, or a click outside the card
+const guide = () => startGuide({
+  pick: what => {
+    setShow(what === "skip" ? sheet.matches ? "lite" : "all" : what); if (camOpen != null) up(false);
+    if (what === "trip") openTrip(); else if (what === "all") { tripOn = stepsOn = false; setTripOpen(false); drawTrip(); go({ service: null }, { cam: () => fitList() }); }
+  },
+  ready: () => { opts(false); srcs(false); if (hide1) setHide1(false); setStage("half"); },
+  map: () => { const g = 8, r = innerWidth - inset.right - (sheet.matches ? g : 68); return new DOMRect(inset.left + g, g, r - inset.left - g, innerHeight - inset.bottom - 2 * g); },
+});
+$("again").onclick = () => { opts(false); guide(); };
 $("allstops").onchange = () => D && syncMap();
 $<HTMLInputElement>("showcams").checked = camsOn;
 try { $<HTMLInputElement>("showwx").checked = localStorage.getItem("tj.wxChips") !== "0"; } catch (e) {}
@@ -759,8 +807,8 @@ $("showwx").onchange = e => showChips((e.target as HTMLInputElement).checked);
 $("showcams").onchange = e => { camsOn = (e.target as HTMLInputElement).checked; try { localStorage.setItem("tj.cams", camsOn ? "1" : "0"); } catch (err) {} syncCams(); };
 document.addEventListener("keydown", e => {
   const typing = (e.target as Element).matches("input[type=search]");
-  if (e.key === "/" && !typing && D && !route && !hide1) { e.preventDefault(); current!.$("input").focus(); }
-  if (e.key !== "Escape" || !D) return;
+  if (e.key === "/" && !typing && D && !guiding() && !howBox.open && !route && !hide1) { e.preventDefault(); current!.$("input").focus(); }
+  if (e.key !== "Escape" || !D || guiding() || howBox.open) return;
   if (closeStop()) return;
   if ($("opts").classList.contains("on")) opts(false);
   else if ($("srcs").classList.contains("on")) srcs(false);
@@ -792,14 +840,16 @@ function useLiveNames(names: Record<string, string>) {
 // look: what this page is looking at, so the server refreshes it more often; it brings the opened bus's own reports, every second.
 const POLL_MS = 2000, page = Math.random().toString(36).slice(2);
 const named = (b: BusReport) => { (b.ups as [string, string | 0, number | null][]).forEach(u => { if (u[1] === 0) u[1] = D.stops[u[0]]?.[0] || ""; }); return b; };
-let pollTimer = 0, polling = false;
+let pollTimer = 0, polling = false, askedFor = "", loadedFor = "";      // which buses the last question was about (wantedKey), and the last answer
+const pollNow = () => { if (!polling) { clearTimeout(pollTimer); poll(); } };
 async function poll() {
   polling = true;
+  const only = wanted(), key = wantedKey(); if (key !== askedFor) { askedFor = key; since = 0; }      // other buses than before: from the start
   try {
-    const res = await fetch(`/api/live?since=${since}`, { cache: "no-store" });
+    const res = await fetch(`/api/live?since=${since}${only ? "&routes=" + only.map(encodeURIComponent).join(",") : ""}`, { cache: "no-store" });
     if (!res.ok) throw new Error(String(res.status));
     const j: LiveAnswer = await res.json();
-    live = j; setServerTime(+(res.headers.get("X-Now") || j.ts));
+    live = j; loadedFor = key; setServerTime(+(res.headers.get("X-Now") || j.ts));
     if (j.names) useLiveNames(j.names);
     j.buses.forEach(b => ingest(named(b)));
     since = Math.max(0, Math.floor((j.ts - 3) / 2) * 2);  // small overlap so nothing is missed
@@ -813,17 +863,17 @@ async function poll() {
     liveByRoute.set(r.id, (liveByRoute.get(r.id) || 0) + 1); liveByType.set(r.type, (liveByType.get(r.type) || 0) + 1);
   });
   colourBuses(); styleAll(); refresh();
-  polling = false; pollTimer = setTimeout(poll, document.hidden ? 10000 : POLL_MS);     // rest while the tab is in the background
+  polling = false; pollTimer = setTimeout(poll, wantedKey() !== askedFor ? 0 : document.hidden ? 10000 : POLL_MS);     // rest while the tab is in the background
 }
 const refresh = () => { current!.update(); if (document.body.classList.contains("img")) updateLine(bus); if (hoverKey[0] === "b") queueHover(); };
 let lookTimer = 0, looking = false;
 const lookNow = () => { if (!looking) { clearTimeout(lookTimer); look(); } };      // without waiting for the next turn
 async function look() {
   looking = true;
-  const wanted = bus || (tripOn ? tripBus() : null);       // the bus you would wait for is followed as closely as an opened one
+  const one = bus || (tripOn ? tripBus() : null);       // the bus you would wait for is followed as closely as an opened one
   try {
-    const c = map.getCenter(), view = `${c.lat.toFixed(4)},${c.lng.toFixed(4)},${(c.distanceTo(map.getBounds().getNorthEast()) / 1000).toFixed(1)}`;      // km: from the centre to a corner of the screen
-    const res = await fetch(`/api/look?page=${page}&view=${view}${wanted ? "&bus=" + encodeURIComponent(wanted) : ""}`, { cache: "no-store" });
+    const c = map.getCenter(), view = lite() ? "" : `${c.lat.toFixed(4)},${c.lng.toFixed(4)},${(c.distanceTo(map.getBounds().getNorthEast()) / 1000).toFixed(1)}`;      // km: from the centre to a corner of the screen
+    const res = await fetch(`/api/look?page=${page}&view=${view}${one ? "&bus=" + encodeURIComponent(one) : ""}`, { cache: "no-store" });
     if (!res.ok) throw new Error(String(res.status));
     const j: LookAnswer = await res.json();
     setServerTime(j.ts); setFull(j.full || null);
@@ -842,7 +892,7 @@ async function loadRoads() {
   buildLines(D); toRoads(); syncMap(); redrawLine(); current?.update();
 }
 Promise.all([fetch("data.json").then(r => r.json()), fetch("route_images.json").then(r => r.ok ? r.json() : {}).catch(() => ({})), fetch("cctv.json").then(r => r.ok ? r.json() : null).catch(() => null)]).then(([d, imgs, cams]) => {
-  D = d; routeImages = imgs; initRoads(d); initLine(d); initTrip(d, { esc, badge, put, svg, icon: ICON, changed: tripChanged, warning: r => bolted(routeWarning(r)) }); setCams(initCams(cams));
+  D = d; routeImages = imgs; initRoads(d); initLine(d); initTrip(d, { esc, badge, put, svg, icon: ICON, changed: tripChanged, lite, warning: r => bolted(routeWarning(r)) }); setCams(initCams(cams));
   routeById = new Map(D.routes.map(r => [r.id, r]));
   D.routes.forEach(r => stopText.set(r.id, [...new Set(r.trips.flatMap(t => t.stops.map(s => D.stops[s]?.[0] || "")))]));
   D.routes.forEach(r => new Set(r.trips.flatMap(t => t.stops)).forEach(s => routesAt.has(s) ? routesAt.get(s)!.push(r) : routesAt.set(s, [r])));
@@ -860,7 +910,10 @@ Promise.all([fetch("data.json").then(r => r.json()), fetch("route_images.json").
   map.setMinZoom(cameraFor(network, 24, { pitch: 0, bearing: 0 }).zoom - .6);
   map.setMaxBounds([[network[0] - w, network[1] - h], [network[2] + w, network[3] + h]]);
   syncMap(); showView(1);
+  $<HTMLInputElement>("showall").checked = !lite();
+  if (start === "trip") openTrip();
   poll(); look(); loadRoads();
+  if (!start) guide();
   initWeather(D, { onChange: () => current?.update(), state: () => ({ follow, hide1 }) });
   setTimeout(warm, 3000);                                // fetch the video player early, so the first camera only waits for its video
 }).catch(e => { console.error(e); $("side").innerHTML = `<div class="view"><div class="head" style="padding-top:28px"><h1><b>Transjakarta.</b> The route data could not be loaded.</h1><div class="warn">Open this page through the server: uv run live_server.py</div></div></div>`; });

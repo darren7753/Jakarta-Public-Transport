@@ -62,6 +62,7 @@ svg { display: block; fill: none; stroke: currentColor; stroke-width: 1.8; strok
 .maplibregl-ctrl-bottom-left { left: calc(var(--in-l, 0px) + 6px); bottom: var(--in-b, 0px); transition: left .5s var(--spring); }
 
 /* ---------- panels ---------- */
+#grab { display: none; }
 .panel { position: fixed; z-index: 10; background: var(--glass); -webkit-backdrop-filter: blur(28px) saturate(180%); backdrop-filter: blur(28px) saturate(180%);
          border-radius: 24px; box-shadow: var(--shadow); overflow: hidden; }
 #side { left: calc(var(--gap) + env(safe-area-inset-left, 0px)); top: var(--gap); bottom: var(--gap); width: var(--side); transition: transform .5s var(--spring), opacity .3s; will-change: transform; }
@@ -80,6 +81,8 @@ h1 { margin: 0; font-size: 26px; line-height: 1.13; font-weight: 600; letter-spa
 h1 b { font-weight: 600; color: var(--ink); }
 h1 .badge { vertical-align: 4px; margin-right: 4px; }
 .warn { margin-top: 10px; color: var(--warn); font-size: 13px; }
+.howlive { display: flex; align-items: center; gap: 7px; margin: 6px 0 -4px -8px; padding: 4px 8px; border-radius: 9px; color: var(--ink2); font-size: 13px; } .howlive:hover { background: var(--press); }
+.howlive i { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); } .howlive svg { width: 16px; height: 16px; color: var(--link); }
 .search { position: relative; margin-top: 16px; display: block; }
 .search svg { position: absolute; left: 12px; top: 11px; color: var(--ink2); pointer-events: none; }
 .search input { width: 100%; height: 40px; padding: 0 12px 0 37px; border: 0; border-radius: 12px; background: var(--fill); font-size: 15px; outline-offset: 0; }
@@ -357,10 +360,50 @@ body.img #side2 { opacity: 1; visibility: visible; transform: none; transition: 
 .sw input:checked + i { background: var(--accent); } .sw input:checked + i::after { transform: translateX(18px); }
 .sw input:focus-visible + i { outline: 3px solid color-mix(in srgb, var(--accent) 55%, transparent); outline-offset: 1px; }
 
+.sw small { display: block; margin-top: -2px; font-size: 11.5px; line-height: 14px; color: var(--ink2); }
+#again { width: 100%; height: 40px; margin-top: 2px; border-top: 1px solid var(--line); color: var(--link); font-size: 14px; }
+
+/* ---------- the first visit (guide.ts) ---------- */
+/* the card behind "Live, about a minute behind" */
+#howlive { width: min(372px, calc(100vw - 32px)); max-height: calc(100dvh - 32px); margin: auto; padding: 18px 16px 16px; border: 0; border-radius: 24px; overflow-y: auto; color: var(--ink); background: var(--ground); box-shadow: var(--shadow); }
+#howlive[open] { animation: rise .3s var(--spring); } @keyframes rise { from { opacity: 0; transform: translateY(12px) scale(.98); } }
+#howlive::backdrop { background: rgba(0, 0, 0, .42); animation: dim .3s; }
+#howlive h2 { margin: 0 4px 12px; font-size: 20px; letter-spacing: -.02em; }
+#howlive ul { margin: 0; padding: 0; list-style: none; border-radius: 16px; background: var(--card); }
+#howlive li { position: relative; display: flex; align-items: center; gap: 13px; padding: 10px 14px; } #howlive li + li::before { content: ""; position: absolute; left: 49px; right: 0; top: 0; height: 1px; background: var(--line); }
+#howlive li svg { flex: none; color: var(--accent); } #howlive li b { display: block; font-weight: 600; } #howlive li small { display: block; font-size: 12.5px; color: var(--ink2); }
+#howlive button { display: block; width: 100%; min-height: 44px; margin-top: 14px; border-radius: 99px; background: var(--accent); color: #fff; font-size: 15px; font-weight: 500; }
+@media (max-height: 480px) { #howlive { width: min(460px, calc(100vw - 32px)); padding: 14px 14px 12px; } #howlive h2 { margin-bottom: 8px; font-size: 18px; } #howlive li { padding: 6px 14px; } #howlive button { margin-top: 10px; } }
+@media (pointer: coarse) { .howlive { min-height: 36px; } #howlive button:focus-visible { outline: 0; } }
+#guide { position: fixed; inset: 0; width: 100%; height: 100%; max-width: none; max-height: none; margin: 0; padding: 0; border: 0; overflow: hidden; color: var(--ink); background: none; }
+#guide::backdrop { background: none; }
+#guide.ask { background: rgba(0, 0, 0, .42); animation: dim .3s; } @keyframes dim { from { background: transparent; } }
+.hello { position: absolute; left: 50%; top: 50%; width: min(440px, calc(100% - 32px)); max-height: calc(100% - 16px); overflow-y: auto; transform: translate(-50%, -50%); padding: 26px 22px 12px; border-radius: 28px; background: var(--ground); box-shadow: var(--shadow); }
+.hello h1 { margin-bottom: 18px; } .hello p { margin: 14px 0 4px; text-align: center; font-size: 13px; color: var(--ink2); }
+.pick { display: flex; align-items: center; gap: 14px; width: 100%; margin-bottom: 10px; padding: 15px 16px; border-radius: 18px; background: var(--card); text-align: left; transition: transform .25s var(--spring); }
+.pick:hover { box-shadow: inset 0 0 0 2px var(--accent); } .pick:active { transform: scale(.98); }
+.pick i { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; background: var(--accent); color: #fff; } .pick[data-pick="all"] i { background: var(--ink); color: var(--ground); }
+.pick b { display: block; font-size: 17px; font-weight: 600; letter-spacing: -.02em; } .pick small { display: block; font-size: 13.5px; line-height: 1.35; color: var(--ink2); }
+.hello:focus { outline: 0; } @media (pointer: coarse) { #guide :focus-visible { outline: 0; } }
+#guide .skip { min-height: 44px; padding: 0 14px; color: var(--link); font-size: 15px; font-weight: 500; } .hello .skip { display: block; width: 100%; }
+.hole { position: absolute; box-shadow: 0 0 0 200vmax rgba(0, 0, 0, .5); transition: left .4s var(--spring), top .4s var(--spring), width .4s var(--spring), height .4s var(--spring); }
+.tipcard { position: absolute; width: min(330px, calc(100% - 24px)); padding: 16px 16px 12px 18px; border-radius: 20px; background: var(--card); box-shadow: var(--shadow); transition: left .4s var(--spring), top .4s var(--spring); }
+.tipcard h2 { margin: 0 0 3px; font-size: 17px; font-weight: 600; letter-spacing: -.02em; color: var(--ink); } .tipcard p { margin: 0; font-size: 14.5px; line-height: 1.4; color: var(--ink2); }
+.nav { display: flex; align-items: center; margin-top: 10px; } .dots { flex: 1; display: flex; gap: 6px; } .dots i { width: 7px; height: 7px; border-radius: 4px; background: var(--quiet); transition: width .3s; } .dots i.on { width: 19px; background: var(--accent); }
+.nav .next { min-height: 36px; padding: 0 18px; border-radius: 18px; background: var(--accent); color: #fff; font-size: 15px; font-weight: 500; }
+
 /* ---------- narrow windows: the panel becomes a bottom sheet ---------- */
 @media (max-width: 760px) {
   :root { --gap: 8px; }
-  #side { top: auto; right: 8px; width: auto; height: 50vh; }
+  /* low, half or full height (--sheet, set by sheet.ts); the handle and the rest of the panel can be dragged */
+  #side { top: auto; right: 8px; bottom: max(8px, env(safe-area-inset-bottom, 0px) - 14px); width: auto; height: var(--sheet, 50vh); transition: transform .5s var(--spring), opacity .3s, height .42s var(--spring); }
+  #side.dragging { transition: none; }
+  #side:not(.full) { touch-action: none; } #side:not(.full) .scroll { overflow: hidden; touch-action: none; }
+  #grab { display: block; position: absolute; z-index: 2; left: 50%; top: 0; width: 120px; height: 22px; margin-left: -60px; touch-action: none; cursor: grab; }
+  #grab::before { content: ""; position: absolute; left: 50%; top: 7px; width: 38px; height: 5px; margin-left: -19px; border-radius: 3px; background: var(--quiet); }
+  #side > .view { top: 8px; }
+  .hello { top: auto; bottom: max(8px, env(safe-area-inset-bottom, 0px)); width: calc(100% - 16px); transform: translateX(-50%); }
+  #controls { transition: transform .5s var(--spring), bottom .42s var(--spring); }
   body.hide1 #side { transform: translate3d(0, calc(100% + 16px), 0); }
   .head { padding: 4px 18px 12px; } h1 { font-size: 22px; } .search { margin-top: 12px; }
   #side2 { z-index: 20; left: 8px; width: auto !important; }
@@ -368,7 +411,8 @@ body.img #side2 { opacity: 1; visibility: visible; transform: none; transition: 
   #wxtime button { padding: 5px 9px; }
   #controls { right: 8px; } #opts, #srcs { right: 60px; } #wxbar b { font-size: 14px; } #srcs { width: min(360px, calc(100vw - 76px)); }
 }
-@media (max-width: 380px) { #wxtime .lead { font-size: 0; gap: 0; } }      /* only the icon */
+@media (max-width: 760px) and (max-height: 900px) and (pointer: coarse) { .ctl:has(#c-in) { display: none; } }      /* a short phone: no room for every button, and fingers can pinch */
+#wxtime.slim .lead { font-size: 0; gap: 0; padding-right: 6px; } #wxtime.slim button { padding: 5px 7px; }      /* short of room: only the icon */
 @media (max-width: 1100px) { #side2 { z-index: 20; } }      /* no room beside the list: the route map lies over the map (app.ts, `tight`) */
 /* fingers: a bigger area to hit around the small round buttons, and text fields large enough that iOS doesn't zoom in on them */
 @media (pointer: coarse) {

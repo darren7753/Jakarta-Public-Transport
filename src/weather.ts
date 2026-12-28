@@ -317,6 +317,7 @@ function place() {
   };
   if (!timeBar.hidden) {                                 // no room between two panels: leave it out rather than half behind one
     const ctl = $("controls").getBoundingClientRect(), end = y + 50 > ctl.top ? Math.min(Wd - R - g, Wd - R - ctl.width - g - 8) : Wd - R - g;      // on a low screen the map buttons reach up here
+    timeBar.classList.remove("slim"); if (timeBar.offsetWidth > end - freeL) timeBar.classList.add("slim");      // tighter first: only the icon, less space
     const fits = timeBar.offsetWidth <= end - freeL; timeBar.classList.toggle("nofit", !fits);
     if (fits) centre(timeBar, 9999);
   }

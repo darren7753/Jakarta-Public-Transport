@@ -7,7 +7,7 @@ import { ORIGIN, X, Y, nearest, onRoad, pointAt } from "./road.js";
 import { MODELS, vehicleOf, pxPerMetre } from "./vehicles.js";
 const LIVE_AGE = 240; // a bus counts as "live" if we heard from it within this many seconds (the feed is
 // sometimes slow or away for a few minutes)
-const SILENT = 90; // the whole city is asked every 30-60 s, as fast as the feed answers; after this many seconds without a report a bus is put in its new place at once
+const SILENT = 150; // the whole city is asked every 30-60 s, or about every 100 s when the feed is slow (rush hour); after this many seconds without a report a bus is put in its new place at once
 // id -> { b, kind (which model, a number), t0, dur, gap, rgb, look..., and one of two ways to move:
 //   on its road:  g (the road), s0m -> s1m (metres along it), way (1, or -1 if it is driving its trip's road the other way), off (a small leftover offset that fades away)
 //   off its road: g null, from -> to in a straight line, pointing at h1 }
@@ -175,6 +175,14 @@ function watchBus(id) {
 const alongBehind = (e, behind) => e.track?.g ? trackAt(e, serverNow() - behind) : null;
 const spotBehind = (e, behind) => e.track ? rawAt(e, serverNow() - behind, "m") : null;
 const fade = (e, now) => { const t = Math.min(1, Math.max(0, (now - e.t0) / Math.min(e.dur, 2500))); return 1 - t * t * (3 - 2 * t); };
+/** How many minutes the travelling buses on the map are behind: each glides to its newest report for about as long as the time between its last two. */
+function minutesBehind() {
+    const now = performance.now(), g = [];
+    for (const e of fleet.values())
+        if (e.dur > 1500 && now - e.t0 < e.dur && isLive(e.b))
+            g.push(e.gap);
+    return g.length < 20 ? 1 : Math.max(1, Math.round(g.sort((a, b) => a - b)[g.length >> 1] / 60000));
+}
 function posAt(e, now = performance.now()) {
     if (e.track) {
         const k = e.track, f = left(k, now), p = k.g ? pointAt(k.g, alongAt(e, now)) : rawAt(e, shownAt(now));
@@ -786,4 +794,4 @@ function busAt(pt) {
     });
     return best;
 }
-export { LIVE_AGE, BEHIND, behindAt, delayMap, watchBus, alongBehind, spotBehind, alongAt, fleet, busLayer, headingAt, posAt, ageOf, isLive, lngLatOf, ingest, toRoads, styleBuses, uploadBuses, redrawBuses, setServerTime, busAt, viewNow, screenOf };
+export { LIVE_AGE, BEHIND, minutesBehind, behindAt, delayMap, watchBus, alongBehind, spotBehind, alongAt, fleet, busLayer, headingAt, posAt, ageOf, isLive, lngLatOf, ingest, toRoads, styleBuses, uploadBuses, redrawBuses, setServerTime, busAt, viewNow, screenOf };

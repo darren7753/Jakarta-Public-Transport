@@ -34,6 +34,7 @@ let P: PlanData, runs: Run[] = [], at: [run: number, i: number][][] = [], num = 
 const DAY = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const gate = (s: number) => P.station[s] ? GATE : 0;
 export const stopId = (s: number) => P.stops[s];
+export const routesFrom = (stops: number[]) => new Set(stops.flatMap(s => at[s].map(([k]) => runs[k].r.id)));      // every route that calls at one of these
 export const stationOf = (s: number) => P.station[s] || P.stops[s];
 
 export function initPlan(D: Schedule, plan: PlanData) {
