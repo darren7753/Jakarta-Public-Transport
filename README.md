@@ -5,7 +5,7 @@
 **Where every Transjakarta bus really is, right now: about 3,800 buses at rush hour on one live map, moving on the real roads, in 2D and 3D.**
 
 The positions come live from the buses' own GPS.<br>
-Zoom in and the buses on screen update every 5 to 10 seconds, and the one you open every 3 seconds.
+Every bus in the city updates every 30 to 60 seconds, the ones on screen every 5 to 10 when you zoom in, and the one you open every 3.
 
 ![Status](https://img.shields.io/badge/status-in%20development-orange)
 ![Python](https://img.shields.io/badge/Python-3.14-3776AB?logo=python&logoColor=white)
@@ -143,9 +143,9 @@ flowchart LR
     end
 
     subgraph server["live_server.py"]
-        SUB["REST poller threads<br/>selected bus every 3 s,<br/>screen area every 5-10 s,<br/>whole city every ~2 min"]
+        SUB["REST poller threads<br/>selected bus every 3 s,<br/>screen area every 5-10 s,<br/>whole city every 30-60 s"]
         FW["Forecast worker thread<br/>BMKG, rate-limited"]
-        API["HTTP API<br/>/api/live<br/>/api/arrivals<br/>/api/maplink<br/>/api/weather/*"]
+        API["HTTP API<br/>/api/live, /api/look<br/>/api/arrivals<br/>/api/maplink<br/>/api/weather/*"]
     end
 
     subgraph browser["Browser, plain ES modules"]
@@ -165,7 +165,7 @@ flowchart LR
     F3 --> APP
     OSM --> B4 --> F4 --> APP
     GT --> B4
-    API -- "poll every 1 s<br/>only what changed" --> APP
+    API -- "poll every 2 s<br/>only what changed" --> APP
     CC -. "live video (HLS)" .-> APP
 
     classDef src fill:#f1f1f1,stroke:#777,color:#222
@@ -180,7 +180,7 @@ flowchart LR
 
 ### Streaming: from the TiJe API to a moving bus
 
-The map used to subscribe to Transjakarta's MQTT broker. On 17 December 2026 that broker's address was removed from DNS, so the server now polls the API behind Transjakarta's TiJe app instead. One request returns every bus in a circle with its position, route, trip, next stops and an ETA in minutes for each. Each bus carries its whole list of upcoming stops, so the whole city in one go is ~29 MB and slow. The server asks small circles instead: the bus you have open every 3 s (the API has a new position for a bus about every 3 s), the area on screen every 5–10 s when zoomed in, and the rest of the network in a sweep of 2 km circles, three at a time, every ~2 minutes. The first sweep after opening takes about a minute, and the page says so meanwhile. It asks nothing while no page is open. The MQTT subscriber still runs in case the broker comes back.
+The map used to subscribe to Transjakarta's MQTT broker. On 17 December 2026 that broker's address was removed from DNS, so the server now polls the API behind Transjakarta's TiJe app instead. One request returns every bus in a circle with its position, route, trip, next stops and an ETA in minutes for each. Each bus carries its whole list of upcoming stops, so the whole city in one go is ~29 MB and slow. The server asks small circles instead: the bus you have open every 3 s (the API has a new position for a bus about every 3 s), the area on screen every 5–10 s when zoomed in, and the whole network in a steady pass of 121 circles of 2 km, laid out as a honeycomb, at most eight at a time, every 30 to 60 seconds, depending on how fast the API answers. The first pass after opening takes up to a minute, and the page says so meanwhile. When many requests fail, the passes slow down by themselves. It asks nothing while no page is open. The MQTT subscriber still runs in case the broker comes back.
 
 ```mermaid
 sequenceDiagram
@@ -190,14 +190,14 @@ sequenceDiagram
     participant G as GPU
 
     S->>TJ: log in
-    loop the open bus every 3 s, the screen every 5-10 s, the rest of the city every ~2 min
+    loop the open bus every 3 s, the screen every 5-10 s, the whole city every 30-60 s
         S->>TJ: ask for the buses in a 2 km circle
         TJ-->>S: JSON: bus, route, trip, lat/lon, next stops + ETAs
         S->>S: keep only the latest report per bus (in memory)
     end
-    loop every 1 s (every 10 s while the tab is hidden)
+    loop every 2 s (every 10 s while the tab is hidden)
         B->>S: GET /api/live?since=last poll
-        S-->>B: only the buses that changed since then
+        S-->>B: only the buses that changed since then, one answer for every visitor
         B->>B: place each bus on its trip's road
     end
     loop 4 times a second
@@ -212,11 +212,13 @@ A few things I learned while building it:
 
 - **A light first load.** The page's files are sent compressed, and the roads (`shapes.json`, most of the schedule data) load after the map, the list and the first buses. That cut a first visit from 9.6 MB to 4.1 MB, and on a 10 Mbps line the panel shows after 3 seconds instead of 8.
 - **Incremental polling.** `/api/live?since=<time>` returns only the buses that reported since the last poll, so each answer stays small even with 3,800 buses.
+- **More visitors, same load on the feed.** Everyone reads one shared copy of the city, and an answer is made and compressed once every 2 seconds, however many pages ask for it. What a single page looks at goes through `/api/look`, and those extra requests have a fixed limit that open pages share.
+- **No bus stands still between reports.** Each one glides to its newest position over about the time until its next report, so the whole city keeps moving. The price is that a bus outside the area on screen is shown a minute or two behind.
 - **The GPS heading can't be trusted.** 18% of buses reported a heading more than 20° off their road, some pointing backwards. So every bus is snapped onto its trip's GTFS shape, glides *along the road* between reports, and points from the road under its back to the road under its front. Drawn direction now matches real movement within 5° for 95% of samples.
 - **Messy shapes.** Some GTFS shapes fold back over themselves, and some buses drive their listed trip the other way round. Both are detected and handled.
 - **The GTFS lags behind renamed stops.** In December 2026 the buses already called Grogol "Grogol Grab", while the official GTFS still said "Grogol". The server compares the stop names in every bus message with the schedule's (matched by stop id), and `/api/live` carries the ones that differ, so the page shows the new name everywhere. New stops and route changes still need a new GTFS file.
-- **Speed is measured, not reported.** The API has a `speed` field, but it is always 0. So each bus's speed is how far it moved along its road over its last ~10 seconds of reports (shorter spans are mostly GPS jitter); jumps over 80 km/h are GPS noise and dropped. It shows in the bus's Details and in the hover card. Buses off screen are only refreshed every ~2 minutes, so theirs is marked as an average ("~23 km/h, 2 min average").
-- **Live means live.** The feed has no "in service" flag, so a bus that has been quiet for over 4 minutes is hidden rather than shown at a stale position. (4, not 2, because buses off screen are only refreshed by the ~2 minute sweep.)
+- **Speed is measured, not reported.** The API has a `speed` field, but it is always 0. So each bus's speed is how far it moved along its road over its last ~10 seconds of reports (shorter spans are mostly GPS jitter); jumps over 80 km/h are GPS noise and dropped. It shows in the bus's Details and in the hover card. A span over 45 seconds, when the feed is slow, is marked as an average ("~23 km/h, 2 min average").
+- **Live means live.** The feed has no "in service" flag, so a bus that has been quiet for over 4 minutes is hidden rather than shown at a stale position. (4, because the feed itself is sometimes slow or away for a few minutes.)
 - **Smooth at scale.** JavaScript computes all positions in about 1 ms, four times a second. The shaders only interpolate. That keeps a steady 60 fps on an M2 MacBook with ~3,900 buses, and buses stay on the lines while you zoom (checked to within 0.01 px of the map's own projection).
 
 ### Batch: schedule, cameras, weather places and footpaths

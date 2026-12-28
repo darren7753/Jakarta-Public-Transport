@@ -5,8 +5,9 @@
 import { map, dark, tilted, lens, through, mercX, mercY } from "./map.js";
 import { ORIGIN, X, Y, nearest, onRoad, pointAt } from "./road.js";
 import { MODELS, vehicleOf, pxPerMetre } from "./vehicles.js";
-const LIVE_AGE = 240; // a bus counts as "live" if we heard from it within this many seconds (buses off screen are
-// refreshed by a ~2 min sweep of the city, so their last report can be that old)
+const LIVE_AGE = 240; // a bus counts as "live" if we heard from it within this many seconds (the feed is
+// sometimes slow or away for a few minutes)
+const SILENT = 90; // the whole city is asked every 30-60 s, as fast as the feed answers; after this many seconds without a report a bus is put in its new place at once
 // id -> { b, kind (which model, a number), t0, dur, gap, rgb, look..., and one of two ways to move:
 //   on its road:  g (the road), s0m -> s1m (metres along it), way (1, or -1 if it is driving its trip's road the other way), off (a small leftover offset that fades away)
 //   off its road: g null, from -> to in a straight line, pointing at h1 }
@@ -167,7 +168,7 @@ function watchBus(id) {
     if (!e)
         return;
     const was = { p: posAt(e, now), h: headingAt(e, now), g: e.g, s: e.g ? alongAt(e, now) : 0 }, t = e.b.recv;
-    e.track = { raws: (e.hist || []).filter(h => h.b && h.t < t && t - h.t < 20).map(h => rawOf(h.t, h.b, h.raw)), reps: [], pts: [], g: null, h: was.h, off: 0 };
+    e.track = { raws: (e.hist || []).filter(h => h.b && h.t < t && t - h.t < SILENT).map(h => rawOf(h.t, h.b, h.raw)), reps: [], pts: [], g: null, h: was.h, off: 0 };
     keepTrack(e, was);
 }
 // Where the chosen bus was `behind` seconds ago, for a video that is that far behind: metres along its road, or (spotBehind) a place [x, y]. null when it isn't followed this way.
@@ -269,7 +270,7 @@ function take(b) {
     }
     const gap = (b.recv - e.b.recv) * 1000, still = raw[0] === e.raw[0] && raw[1] === e.raw[1]; // gap: time between this bus's last two reports
     measure(e, b, road, raw);
-    e.gap = e.gap * .6 + Math.min(gap, 20000) * .4;
+    e.gap = gap > e.gap * 1.6 ? gap : e.gap * .6 + gap * .4;
     e.b = b;
     const cur = posAt(e, now), was = headingAt(e, now), along = e.g && alongAt(e, now), to = road ? pointAt(road.g, road.s) : raw, far = apart(cur, to);
     const gone = bearing(e.mark, raw); // which way it went since the mark; the mark moves along with it, and stays put while it wanders back
@@ -277,7 +278,7 @@ function take(b) {
         mark(e, road, raw, !soon);
     const turnFrom = () => { const h = headingAt(e, now); e.lag = 0; if (was !== NONE && h !== NONE)
         e.lag = turnBy(was, h); };
-    if (gap > 20000 || far > 150 + gap * .035) {
+    if (gap > SILENT * 1000 || far > 150 + gap * .035) {
         rest(e, road, raw, road || was === NONE ? said : !sure ? was : said === NONE || against(gone, said) ? gone : said, way);
         return;
     } // long silence, or faster than 35 m/s: jump, don't streak across the map
@@ -304,7 +305,7 @@ function take(b) {
     }
     e.hold = still || back;
     e.t0 = now;
-    e.dur = still ? 1500 : Math.min(Math.max(e.gap * 1.1, 1500), 16000) * (back ? 2.5 : 1); // it had drifted too far: ease back slowly
+    e.dur = still ? 1500 : Math.min(Math.max(e.gap * 1.1, 1500), SILENT * 1000) * (back ? 2.5 : 1); // it had drifted too far: ease back slowly
     if (road) {
         e.seen = road.s;
         e.s1m = back && Math.abs(e.s0m - road.s) < 35 ? e.s0m : road.s; // a little too far ahead: wait there, don't reverse up the road
@@ -345,7 +346,7 @@ function mark(e, road, raw, anew) {
 // Speed: the feed has none (the TiJe API's `speed` is always 0), so it is how far the bus moved over its last ~10 s of reports,
 // along its road when it stayed on one (straight across otherwise). The bus being looked at reports every ~3 s, and over 3 s the
 // GPS jitter is a big part of the distance, so we measure from the newest report at least SPEED_SPAN s old. Buses only seen by the
-// 2-minute sweep get the average since their last report (dt says which).
+// pass over the city get the average since their last report (dt says which).
 const SPEED_SPAN = 10;
 function measure(e, b, road, raw) {
     const now = b.recv, h = e.hist && e.b.trip === b.trip && now - e.b.recv <= 150 ? e.hist : (e.speed = null, []);
@@ -364,7 +365,7 @@ function measure(e, b, road, raw) {
 }
 // Which way along its road the bus drives: 1 with its trip, -1 against it (some buses run their listed trip backwards, e.g. just
 // after turning round, and the TiJe API gives the same trip id both ways). From its movement since a recent report; after a long gap
-// (the 2-minute sweep) from which way it went along the road; else keep what we knew; for a bus new to this road, from its GPS
+// from which way it went along the road; else keep what we knew; for a bus new to this road, from its GPS
 // heading when that says so clearly (it is rough, and useless when the bus stands still, so it never overrides what we know).
 function wayOf(e, road, moved, said) {
     if (!road)

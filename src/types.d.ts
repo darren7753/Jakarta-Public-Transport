@@ -44,7 +44,7 @@ export interface PlacesJson { kinds: string[]; n: string[]; k: number[]; p: numb
 export interface ArrivalsAnswer { ts: number; filling: boolean; routes: string[]; at: Record<string, [bus: string, trip: string, t: number, k: number, newer?: string[]][]> }
 
 // ============================== /api/live ==============================
-export type Upcoming = [id: string, name: string, eta: number | null];      // eta: whole minutes; null at the stop it is standing at
+export type Upcoming = [id: string, name: string, eta: number | null];      // eta: whole minutes; null at the stop it is standing at. /api/live sends 0 for a name the page knows (named() in app.ts puts it back)
 // One bus report. Everything that is passed on from Transjakarta's feed as it is can be missing.
 export interface BusReport {
   id: string; route: string | null; trip: string | null; type: string | null; head: string | null;
@@ -56,8 +56,10 @@ export interface BusReport {
 export interface FullStops { id: string; recv: number; ups: Upcoming[] }
 export interface LiveAnswer {
   ts: number; connected: boolean; msgs: number; last_msg_age: number | null; total: number; filling?: boolean;
-  buses: BusReport[]; names?: Record<string, string>; full?: FullStops;
+  buses: BusReport[]; names?: Record<string, string>;
 }
+// /api/look: the opened bus, asked every second
+export interface LookAnswer { ts: number; bus?: BusReport; full?: FullStops }
 
 // ============================== roads (road.ts) ==============================
 export interface Road { n: number; x: number[]; y: number[]; mx: number[]; my: number[]; s: number[]; stop: number[] }

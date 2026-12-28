@@ -10,7 +10,7 @@ import { initLine, showLine, updateLine, redrawLine, lineWidth, lineInfo, onLine
 import { initWeather, routeWarning, bolted, showChips, placeWx } from "./weather.js";
 import { clearTrip, initTrip, trip, chosen, tripBus, tripRoutes, tripHead, tripBody, wireTrip, paintTrip, paintSteps, stepsHead, tripBox, draw as drawTrip, setOpen as setTripOpen, setEnd, wantsPoint, pickPoint, tagBus } from "./trip.js";
 import type { LngLat, PaddingOptions } from "maplibre-gl";
-import type { Box, CamAhead, CamSpot, LiveAnswer, LiveBus, ModelId, Pt, Rgb, Route, RouteImages, Schedule, Shapes, StopKind, Trip } from "./types.js";
+import type { Box, BusReport, CamAhead, CamSpot, LiveAnswer, LiveBus, LookAnswer, ModelId, Pt, Rgb, Route, RouteImages, Schedule, Shapes, StopKind, Trip } from "./types.js";
 
 // One level of the panel, as made by listView, routeView, busView and camView
 interface Panel {
@@ -111,7 +111,7 @@ function openBus(id: string) {
   const e = fleet.get(id); if (!e) return;
   const r = routeById.get(e.b.route);
   go({ route: r ? r.id : null, bus: id }, { cam: () => bus === id && map.flyTo({ center: lngLatOf(e), zoom: Math.max(map.getZoom(), nearBus()), ...pose(), duration: 1200, curve: 1.25, easing: ease }) });
-  pollNow();                                             // tells the server at once, so the first fresh report comes a second sooner
+  lookNow();                                             // tells the server at once, so the first fresh report comes a second sooner
 }
 function openTrip(which?: "from" | "to", p?: { name: string; at: [number, number] }) {
   if (!tripOn) clearTrip();                              // from the menu it starts empty; back from a bus or route it is as you left it
@@ -210,7 +210,7 @@ function shell(backLabel: string | null, head: string, body: string): Panel {
 const put = (el: Element | null, html: string) => { if (el && el._h !== html) { el._h = html; el.innerHTML = html; } };    // touch the page only when something changed
 const feedNote = () => !polled ? "" : !live ? "The live feed is offline. Start it with: uv run live_server.py"
   : live.last_msg_age == null || live.last_msg_age > 30 ? "Waiting for buses to report in. Reconnecting…"
-  : live.filling ? "Still finding buses across the city. The first pass takes about a minute." : "";
+  : live.filling ? "Still finding buses across the city. The first pass takes up to a minute." : "";
 
 const routeRow = (r: Route, sub?: string) => `<button class="row" type="button" data-route="${esc(r.id)}">${badge(r)}<span class="main"><span class="name">${esc(dash(r.long))}</span>${sub ? `<small>Stops at ${esc(sub)}</small>` : ""}</span><span class="num" data-n="${esc(r.id)}"></span></button>`;
 
@@ -225,7 +225,7 @@ function listView() {
       ? `<div class="group"><button class="row" type="button" data-act="trip"><span class="tile go">${ICON.route}</span><span class="main"><b>Plan a trip</b><small>Which bus to take, the walk and the wait</small></span><span class="chev">${ICON.chev}</span></button></div>
           <div class="group">${types.map(t => `<button class="row" type="button" data-service="${esc(t.name)}"><span class="tile" style="background:${t.color};color:${t.text}">${ICON.bus}</span>
           <span class="main"><b>${esc(t.name)}</b><small>${plural(t.routes.length, "route")}</small></span><span class="num" data-t="${esc(t.name)}"></span><span class="chev">${ICON.chev}</span></button>`).join("")}</div>
-          <p class="note">You can also click any line or bus on the map.<br>A bus is live while it keeps sending its position. Buses quiet for over ${QUIET} (parked, end of shift) are hidden.<br>Positions refresh every few seconds for the bus you open and, zoomed in, the buses on screen; elsewhere about every 2 minutes. Speeds are worked out from how far each bus moved, as the feed has none.</p>`
+          <p class="note">You can also click any line or bus on the map.<br>A bus is live while it keeps sending its position. Buses quiet for over ${QUIET} (parked, end of shift) are hidden.<br>Positions refresh every few seconds for the bus you open and, zoomed in, the buses on screen; elsewhere every 30 to 60 seconds. Speeds are worked out from how far each bus moved, as the feed has none.</p>`
       : (direct.length ? (q ? `<h2>Routes <span>${direct.length}</span></h2>` : "") + `<div class="group">${(q ? direct : [...direct].sort(byShort)).map(r => routeRow(r)).join("")}</div>` : "") +
         (viaStop.length ? `<h2>By stop <span>${viaStop.length}</span></h2><div class="group">${viaStop.map(([r, st]) => routeRow(r, st)).join("")}</div>` : "") +
         (!direct.length && !viaStop.length ? `<div class="group empty">No route or stop matches “${esc(q)}”.</div>` : ""));
@@ -457,7 +457,7 @@ function openCam(i: number) { if (camOpen === i) return; camOpen = i; peek(null)
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden) current?.update();               // first the camera the bus is at now, so the one from before isn't loaded again
   player.pause(document.hidden || hide1);
-  if (!document.hidden && polled) pollNow();
+  if (!document.hidden && polled) { lookNow(); if (!polling) { clearTimeout(pollTimer); poll(); } }
 });
 
 $("side").addEventListener("click", e => {
@@ -640,7 +640,7 @@ const band = (r: Route | null | undefined, txt: string) => `<div class="band"${r
 const routeBand = (r: Route | undefined, id?: string | null) => band(r, r ? `<b class="code">${esc(r.short)}</b><span>${esc(dash(r.long))}</span>` : `<b class="code">${esc(id || "?")}</b>`);
 const tipBody = (model: ModelId | null, txt: string) => `<div class="body">${model ? `<i class="veh" style="background-image:url(buses/${model}.webp)"></i>` : ""}<span>${txt}</span></div>`;
 // How fast a bus is going: buses.ts measures it from how far it moved between its last two reports (the feed has no speed).
-// Buses on screen report every ~10 s; elsewhere the server only sweeps every ~2 min, so those are an average over that time.
+// Buses on screen report every ~5-10 s, elsewhere every 30-60 s, or minutes when the feed is slow, so those are an average over that time.
 // "" when unknown or out of date. long: with how it was measured (the Details list); short: one line (the hover card).
 function speedText(e: LiveBus, long: boolean) {
   const s = e.speed; if (!s || e.b.recv - s.at > 60 || !isLive(e.b)) return "";
@@ -788,21 +788,21 @@ function useLiveNames(names: Record<string, string>) {
   D.routes.forEach(r => stopText.set(r.id, [...new Set(r.trips.flatMap(t => t.stops.map(s => D.stops[s]?.[0] || "")))]));
   syncMap(); redrawLine();
 }
+// Two questions to our server. poll: the whole city, the same answer for every visitor (so `since` is rounded: pages then ask for the same thing).
+// look: what this page is looking at, so the server refreshes it more often; it brings the opened bus's own reports, every second.
+const POLL_MS = 2000, page = Math.random().toString(36).slice(2);
+const named = (b: BusReport) => { (b.ups as [string, string | 0, number | null][]).forEach(u => { if (u[1] === 0) u[1] = D.stops[u[0]]?.[0] || ""; }); return b; };
 let pollTimer = 0, polling = false;
-const pollNow = () => { if (!polling) { clearTimeout(pollTimer); poll(); } };      // without waiting for the next turn
 async function poll() {
   polling = true;
   try {
-    // where we are looking, so the server refreshes this area often (km: from the centre to a corner of the screen)
-    const c = map.getCenter(), view = `${c.lat.toFixed(4)},${c.lng.toFixed(4)},${(c.distanceTo(map.getBounds().getNorthEast()) / 1000).toFixed(1)}`;
-    const wanted = tripOn ? tripBus() : null;              // the bus you would wait for is followed as closely as an opened one
-    const res = await fetch(`/api/live?since=${since}&view=${view}${bus || wanted ? "&bus=" + encodeURIComponent((bus || wanted)!) : ""}`, { cache: "no-store" });
+    const res = await fetch(`/api/live?since=${since}`, { cache: "no-store" });
     if (!res.ok) throw new Error(String(res.status));
     const j: LiveAnswer = await res.json();
-    live = j; setServerTime(j.ts); setFull(j.full || null);
+    live = j; setServerTime(+(res.headers.get("X-Now") || j.ts));
     if (j.names) useLiveNames(j.names);
-    j.buses.forEach(ingest);
-    since = Math.max(0, j.ts - 3);                        // small overlap so nothing is missed
+    j.buses.forEach(b => ingest(named(b)));
+    since = Math.max(0, Math.floor((j.ts - 3) / 2) * 2);  // small overlap so nothing is missed
   } catch (e) { live = null; }
   polled = true;
   liveCount = 0; liveByRoute = new Map(); liveByType = new Map();
@@ -812,9 +812,24 @@ async function poll() {
     const r = routeById.get(e.b.route); if (!r) return;
     liveByRoute.set(r.id, (liveByRoute.get(r.id) || 0) + 1); liveByType.set(r.type, (liveByType.get(r.type) || 0) + 1);
   });
-  colourBuses(); styleAll(); current!.update(); if (document.body.classList.contains("img")) updateLine(bus);
-  if (hoverKey[0] === "b") queueHover();
-  polling = false; pollTimer = setTimeout(poll, document.hidden ? 10000 : 1000);      // rest while the tab is in the background
+  colourBuses(); styleAll(); refresh();
+  polling = false; pollTimer = setTimeout(poll, document.hidden ? 10000 : POLL_MS);     // rest while the tab is in the background
+}
+const refresh = () => { current!.update(); if (document.body.classList.contains("img")) updateLine(bus); if (hoverKey[0] === "b") queueHover(); };
+let lookTimer = 0, looking = false;
+const lookNow = () => { if (!looking) { clearTimeout(lookTimer); look(); } };      // without waiting for the next turn
+async function look() {
+  looking = true;
+  const wanted = bus || (tripOn ? tripBus() : null);       // the bus you would wait for is followed as closely as an opened one
+  try {
+    const c = map.getCenter(), view = `${c.lat.toFixed(4)},${c.lng.toFixed(4)},${(c.distanceTo(map.getBounds().getNorthEast()) / 1000).toFixed(1)}`;      // km: from the centre to a corner of the screen
+    const res = await fetch(`/api/look?page=${page}&view=${view}${wanted ? "&bus=" + encodeURIComponent(wanted) : ""}`, { cache: "no-store" });
+    if (!res.ok) throw new Error(String(res.status));
+    const j: LookAnswer = await res.json();
+    setServerTime(j.ts); setFull(j.full || null);
+    if (j.bus) { ingest(j.bus); refresh(); }
+  } catch (e) { /* poll says so when the server is gone */ }
+  looking = false; lookTimer = setTimeout(look, document.hidden ? 10000 : bus || tripOn ? 1000 : 4000);
 }
 
 // ============================== start ==============================
@@ -845,7 +860,7 @@ Promise.all([fetch("data.json").then(r => r.json()), fetch("route_images.json").
   map.setMinZoom(cameraFor(network, 24, { pitch: 0, bearing: 0 }).zoom - .6);
   map.setMaxBounds([[network[0] - w, network[1] - h], [network[2] + w, network[3] + h]]);
   syncMap(); showView(1);
-  poll(); loadRoads();
+  poll(); look(); loadRoads();
   initWeather(D, { onChange: () => current?.update(), state: () => ({ follow, hide1 }) });
   setTimeout(warm, 3000);                                // fetch the video player early, so the first camera only waits for its video
 }).catch(e => { console.error(e); $("side").innerHTML = `<div class="view"><div class="head" style="padding-top:28px"><h1><b>Transjakarta.</b> The route data could not be loaded.</h1><div class="warn">Open this page through the server: uv run live_server.py</div></div></div>`; });
