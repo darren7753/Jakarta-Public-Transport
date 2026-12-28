@@ -1,4 +1,4 @@
-const phone = matchMedia("(max-width: 760px)"), tight = matchMedia("(max-width: 1100px)");
+const phone = matchMedia("(max-width: 760px)"), tight = matchMedia("(max-width: 1100px)"), mouse = matchMedia("(hover: hover)");
 const GO = '<circle cx="5" cy="15" r="2"/><circle cx="15" cy="5" r="2"/><path d="M7 15h5.500a2.500 2.500 0 0 0 0-5h-5a2.500 2.500 0 0 1 0-5H13"/>', BUS = '<path d="M4 14.500V5.500A2 2 0 0 1 6 3.500h8a2 2 0 0 1 2 2v9zM4 10h12M6.500 14.500v2m7-2v2"/>';
 const A = "Getting there", B = "Buses and routes", C = "The map", E = "Good to know", LIVE = ["#side .live"];
 const ITEMS = [
@@ -6,6 +6,8 @@ const ITEMS = [
         text: () => H.example() + "Type a place, paste a Google Maps link, tap the map or use your location. Each way shows the walk, the wait and when you arrive." },
     { id: "fare", group: A, icon: '<rect x="2.500" y="5" width="15" height="10" rx="2"/><circle cx="10" cy="10" r="2.200"/>', name: "See the fare", line: "The whole trip, and what each bus adds", at: [[".fares"], ["#side .ab"]], scroll: true,
         text: () => "Tap a way to go to see its steps and its price, bus by bus. If a price isn't certain, it says so." },
+    { id: "near", group: A, icon: '<path d="m16.500 3.500-5.700 13-2-5.300-5.300-2z"/>', name: "Stops near me", line: "The next buses around you", at: [["#side .cards .group:first-child"]],
+        text: () => H.example() + "See the closest stops, the walk there and the next buses. A crossed-out bus leaves before you get there." + (mouse.matches ? " Point at a stop in the list to find it on the map, or the other way round." : "") },
     { id: "stop", group: A, icon: '<circle cx="10" cy="10" r="7.500"/><path d="M10 5.500V10l3 2"/>', name: "Next buses at a stop", line: "How many minutes until your bus", at: [["#side .board"]],
         text: () => "Tap a stop on the map, or search for its name. A green dot means a real bus is on its way." },
     { id: "search", group: A, icon: '<circle cx="8.500" cy="8.500" r="5.500"/><path d="m13 13 4 4"/>', name: "Search", line: "A route number, a place or a stop", at: [["#side .search"]], text: () => "Type 6A, Ragunan or the name of your stop." },
@@ -165,7 +167,7 @@ else {
         H.pick("skip");
     end();
 } }); // Esc, or Android's back: one level up
-box.addEventListener("close", () => { if (box.innerHTML)
+box.addEventListener("close", () => { if (box.innerHTML && !box.open)
     end(); }); // the browser may close it itself on a second Esc
 addEventListener("resize", place);
 export function startGuide(host, first) { H = host; top = 0; k = -1; first ? ask() : list(); if (!box.open)

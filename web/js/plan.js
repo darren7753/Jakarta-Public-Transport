@@ -16,6 +16,7 @@ const SURE = 25 * 60; // seconds ahead that an arrival time is worth calling liv
 let P, runs = [], at = [], num = new Map(), days = {};
 const DAY = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const gate = (s) => P.station[s] ? GATE : 0;
+export const walkSecs = (s, m) => m / WALK + gate(s); // m metres to stop s, and into it
 export const stopId = (s) => P.stops[s];
 export const routesFrom = (stops) => new Set(stops.flatMap(s => at[s].map(([k]) => runs[k].r.id))); // every route that calls at one of these
 export const stationOf = (s) => P.station[s] || P.stops[s];
@@ -296,5 +297,6 @@ export function walkLine(q, l) {
     const r = reach(where[l.from], 700);
     return r && isFinite(metresTo(r, { ...spot(l.to), gap: 0 })) ? pathTo(r, spot(l.to), where[l.to]) : [where[l.from], where[l.to]];
 }
+export const walkThere = (r, s) => pathTo(r, { edge: P.at[s][0], off: P.at[s][1] }, where[s]);
 export const ownFare = (r) => P.dear[r.id] || 0; // rupiah, for a route outside the usual fares; 0: not published
 export function rideStops(l) { return l.trip.stops.slice(l.i, l.j + 1); }

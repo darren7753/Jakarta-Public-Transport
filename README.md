@@ -62,7 +62,7 @@ So I built a dashboard that puts all of that on one map. The long-term goal is t
 
 The first visit asks one question: plan a trip, or see every bus? Planning a trip loads only the buses that could take you there, which used about a seventh of the data in my test (10 MB an hour instead of 67). **All buses** in Map options switches between the two at any time, and the choice is remembered.
 
-Then comes a list of everything the map can do, 15 things on one page. Tap one and the map opens it for real, with a short tip pointing at it. Going back to the list puts everything back as you left it. **Show the guide** in Map options opens the list again.
+Then comes a list of everything the map can do, 16 things on one page. Tap one and the map opens it for real, with a short tip pointing at it. Going back to the list puts everything back as you left it. **Show the guide** in Map options opens the list again.
 
 On a phone the panel sits at the bottom. Drag it down to see the map, or up to read the list.
 
@@ -77,6 +77,10 @@ The panel works in four levels: all services → one service → one route → o
 ### Next buses at a stop
 
 Tap a stop, or search for its name, to see what comes next: one line per route and direction, with the next three buses. A green dot is a real bus on its way. When none is coming yet, the line shows how often the timetable says one runs. The platforms of a BRT station are shown together. Tap a line to see its next bus on the map, or start a trip from or to the stop.
+
+### Stops near me
+
+Open it to see the closest stops, however far they are, the walk to each and what you can still catch there. Late at night a closed stop says when its buses start again, and the list goes on to the closest stop that still has some. A bus that leaves before you arrive is crossed out. With a mouse, point at a stop in the list to light it up on the map, or the other way round. The walk follows real streets and gets shorter as you go. Each line shows only at its closest stop, so stations in a row don't repeat the same buses. Your location stays in the browser; the server is only asked about the stops around you. If you'd rather not share it, tap the map or type a place.
 
 ### Plan a trip
 
@@ -362,6 +366,7 @@ src/                  the page's code in TypeScript
   plan.ts             finds the ways to go and works out their times
   fare.ts             what a trip costs
   stop.ts             what comes next at a stop
+  near.ts             the stops around you, and what you can still catch
   walk.ts             the shortest way on foot
   vehicles.ts         hull number → bus model
 web/                  what the server sends to the browser
@@ -381,6 +386,7 @@ web/                  what the server sends to the browser
 - [x] BMKG weather warnings and forecasts
 - [x] Plan a trip from A to B, with live waiting times
 - [x] Next buses at every stop
+- [x] Stops near me
 - [ ] **MRT Jakarta**, **LRT Jakarta**, **LRT Jabodebek** and **KRL Commuter Line** on the same map
 - [ ] Store the stream (raw bus reports → Parquet / DuckDB or Postgres) instead of keeping it only in memory
 - [ ] Model it with dbt: GTFS as dimensions, bus positions as a fact table

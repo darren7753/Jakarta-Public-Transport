@@ -64,11 +64,14 @@ async function follow(link: string) {
   return links.get(link)!;
 }
 // What to call a point clicked on the map
-function nameAt(p: Spot) {
+export function nameAt(p: Spot) {
   let near: Entry | null = null, d = 500;
   for (const e of entries) { if (e.kind === "area" || Math.abs(e.at[0] - p[0]) > .005) continue; const m = metres(e.at, p) + (e.kind === "street" ? 60 : 0); if (m < d) { d = m; near = e; } }
   return near ? (d < 60 ? "" : "Near ") + near.name : areaOf(p) || "Point on the map";
 }
+
+// What is typed, as places (for Stops near me)
+export const placesLike = (text: string) => { const l = find(entries, text); return (l.length ? l : loose(entries, areas, text)).map(e => { const a = areaOf(e.at); return { name: e.name, sub: KIND[e.kind] + (a && plain(a) !== e.low ? " · " + a : ""), at: e.at }; }); };
 
 let recent: Place[] = []; try { recent = JSON.parse(localStorage.getItem("tj.places") || "[]").filter((p: Place) => p?.name && p.at?.length === 2); } catch (e) {}
 export function setEnd(which: End, p: Place | null, remember = true) {
@@ -105,6 +108,7 @@ async function arrivals(ids: string[]) {
     live = { ts: j.ts, full: !j.filling, on: new Set(j.routes), at: new Map(Object.entries(j.at).map(([s, l]) => [s, l.map(([bus, t, at, k, newer]) => ({ bus, trip: t, t: at, k, newer }))])) };
   } catch (e) { live = { ts: now(), full: false, at: new Map(), on: new Set() }; }
 }
+export const tripReady = () => loaded;
 export const tripFilling = () => !live.full;
 async function compute(quiet = false) {
   const { from, to } = trip, mine = ++run; clearTimeout(timer); if (!from || !to || !open) return;

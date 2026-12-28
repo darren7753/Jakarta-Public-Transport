@@ -33,6 +33,7 @@ export interface Asked { from: Spot; to: Spot; a: Reach | null; b: Reach | null 
 let P: PlanData, runs: Run[] = [], at: [run: number, i: number][][] = [], num = new Map<string, number>(), days: Record<string, string> = {};
 const DAY = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const gate = (s: number) => P.station[s] ? GATE : 0;
+export const walkSecs = (s: number, m: number) => m / WALK + gate(s);      // m metres to stop s, and into it
 export const stopId = (s: number) => P.stops[s];
 export const routesFrom = (stops: number[]) => new Set(stops.flatMap(s => at[s].map(([k]) => runs[k].r.id)));      // every route that calls at one of these
 export const stationOf = (s: number) => P.station[s] || P.stops[s];
@@ -218,5 +219,6 @@ export function walkLine(q: Asked, l: WalkLeg): Spot[] {
   if (P.station[l.from] && P.station[l.from] === P.station[l.to] || !P.at[l.from] || !P.at[l.to]) return [where[l.from], where[l.to]];
   const r = reach(where[l.from], 700); return r && isFinite(metresTo(r, { ...spot(l.to), gap: 0 })) ? pathTo(r, spot(l.to), where[l.to]) : [where[l.from], where[l.to]];
 }
+export const walkThere = (r: Reach, s: number): Spot[] => pathTo(r, { edge: P.at[s]![0], off: P.at[s]![1] }, where[s]);
 export const ownFare = (r: Route) => P.dear[r.id] || 0;      // rupiah, for a route outside the usual fares; 0: not published
 export function rideStops(l: RideLeg): string[] { return l.trip.stops.slice(l.i, l.j + 1); }

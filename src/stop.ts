@@ -26,6 +26,7 @@ export function initStops(data: Schedule) {
   });
 }
 export const haltOf = (id: string) => halts.get(id);
+export const allHalts = () => halts.values();
 // By name: BRT stations first, then names that start with it
 export function findStops(q: string): Halt[] {
   const rank = (h: Halt) => (h.kind === "stop" ? 2 : 0) + (nameOf(h.key).toLowerCase().startsWith(q) ? 0 : 1);
