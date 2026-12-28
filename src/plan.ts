@@ -48,8 +48,8 @@ export function initPlan(D: Schedule, plan: PlanData) {
 }
 
 // ============================== what runs when ==============================
-const local = (t: number) => { const s = t + 7 * 3600; return { day: DAY[(Math.floor(s / 86400) + 4) % 7], min: (s % 86400) / 60 }; };      // Jakarta is UTC+7 all year
-const clockMin = (s: string) => { const [h, m] = s.split(":"); return +h * 60 + +m; };
+export const local = (t: number) => { const s = t + 7 * 3600; return { day: DAY[(Math.floor(s / 86400) + 4) % 7], min: (s % 86400) / 60 }; };      // Jakarta is UTC+7 all year
+export const clockMin = (s: string) => { const [h, m] = s.split(":"); return +h * 60 + +m; };
 // Seconds between buses of a trip for someone at its i-th stop at time t; 0: it does not run then
 function gap(run: Run, i: number, t: number) {
   const l = local(t - run.off[i]); if (!days[run.t.svc]?.includes(l.day)) return 0;

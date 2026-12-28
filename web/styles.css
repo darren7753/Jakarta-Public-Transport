@@ -122,6 +122,10 @@ h1 .badge { font-size: 14px; }
 .nx { flex: 1; min-width: 0; text-align: right; } .nx b { display: block; min-height: 21px; font-size: 15px; font-weight: 400; font-variant-numeric: tabular-nums; }
 .nx small { display: block; min-height: 17px; font-size: 12px; color: var(--ink2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .row.more { justify-content: center; color: var(--link); min-height: 46px; } h1 .id { white-space: nowrap; }
+/* a stop's board: one line per route and direction */
+.row.next { min-height: 56px; padding: 9px 14px; } .row.next .main .name { font-size: 14.5px; overflow-wrap: anywhere; } .row.next .nx { flex: none; } .row.next .nx b { font-size: 17px; font-weight: 600; letter-spacing: -.02em; } .row.next:not([data-next]) .nx b { font-size: 14.5px; font-weight: 500; letter-spacing: -.01em; }
+.next .nx i, .note i { display: inline-block; width: 7px; height: 7px; margin-right: 7px; border-radius: 50%; background: #2e9d4f; vertical-align: 2px; } :root[data-theme="dark"] :is(.next .nx i, .note i) { background: #30d158; } .note i { vertical-align: 1px; } .note:empty { display: none; }
+.acts.two .pill { flex: 1; } .chips { display: flex; flex-wrap: wrap; gap: 6px; } .off h2 { margin-top: 24px; } .tile.halt { background: var(--fill); color: var(--ink); }
 
 /* schedule + stops */
 .trip { padding: 14px 16px; } .trip + .trip { border-top: 1px solid var(--line); }
@@ -475,8 +479,4 @@ body.img #side2 { opacity: 1; visibility: visible; transform: none; transition: 
 #tripmarks .end { font-size: 13.5px; font-weight: 600; } #tripmarks .off { visibility: hidden; }
 #tripbus { position: absolute; left: 0; top: 0; z-index: 1; padding: 3px 10px; border-radius: 10px; background: var(--ink); color: var(--ground); font-size: 13px; line-height: 18px; white-space: nowrap; font-variant-numeric: tabular-nums; will-change: transform; } #tripbus b { font-weight: 700; }
 body.planning #wxchips, body.planning #wxtime { display: none; }
-#stoppop { position: fixed; left: 0; top: 0; z-index: 8; min-width: 200px; max-width: 300px; border-radius: 13px; overflow: hidden; background: var(--card); box-shadow: var(--shadow); font-size: 13px; }
-#stoppop .band { display: flex; align-items: center; gap: 7px; padding: 6px 12px; background: var(--fill); font-size: 12.5px; font-weight: 600; } #stoppop .body { padding: 8px 12px 9px; } #stoppop b { font-weight: 600; }
-#stoppop .routes { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 5px; } #stoppop .routes .badge { min-width: 32px; padding: 1px 6px; border-radius: 6px; } #stoppop .routes small { color: var(--ink2); }
-#stoppop .foot { display: flex; border-top: 1px solid var(--line); } #stoppop .foot button { flex: 1; padding: 9px; color: var(--link); font-weight: 500; } #stoppop .foot button + button { border-left: 1px solid var(--line); } #stoppop .foot button:hover { background: var(--press); }
 @media (max-width: 760px) { .ab .f { height: 50px; } .ab .swap { top: 34px; } .ab input { font-size: 16px; } }

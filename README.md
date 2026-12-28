@@ -72,6 +72,10 @@ The panel works in four levels: all services → one service → one route → o
 <img src="docs/media/drill.gif" alt="Clicking from the network view to a service, a route and one bus, whose live camera then shows it passing" width="900">
 </div>
 
+### Next buses at a stop
+
+Tap a stop, or search for its name, to see what comes next: one line per route and direction, with the next three buses. A green dot is a real bus on its way. When none is coming yet, the line shows how often the timetable says one runs. The platforms of a BRT station are shown together. Tap a line to see its next bus on the map, or start a trip from or to the stop.
+
 ### Plan a trip
 
 <div align="center">
@@ -355,6 +359,7 @@ src/                  the page's code in TypeScript
   find.ts             finding a place by name, address or Google Maps link
   plan.ts             finds the ways to go and works out their times
   fare.ts             what a trip costs
+  stop.ts             what comes next at a stop
   walk.ts             the shortest way on foot
   vehicles.ts         hull number → bus model
 web/                  what the server sends to the browser
@@ -373,6 +378,7 @@ web/                  what the server sends to the browser
 - [x] Live traffic cameras along the route
 - [x] BMKG weather warnings and forecasts
 - [x] Plan a trip from A to B, with live waiting times
+- [x] Next buses at every stop
 - [ ] **MRT Jakarta**, **LRT Jakarta**, **LRT Jabodebek** and **KRL Commuter Line** on the same map
 - [ ] Store the stream (raw bus reports → Parquet / DuckDB or Postgres) instead of keeping it only in memory
 - [ ] Model it with dbt: GTFS as dimensions, bus positions as a fact table
