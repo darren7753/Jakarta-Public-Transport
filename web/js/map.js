@@ -1,6 +1,7 @@
 // The map itself: a MapLibre (WebGL) vector map, our own minimal basemap style, the route lines and stops, and the camera.
 // Needs vendor/maplibre-gl.js on the page. Knows nothing about the panels; app.ts tells it what to show.
 import { addStopImages, addCamImages } from "./icons.js";
+import { tr, onLang } from "./lang.js";
 // ============================== basemap style ==============================
 // One small style, two palettes. Switching theme only changes colours, so it cross-fades instead of reloading the map.
 const PALETTE = {
@@ -15,11 +16,13 @@ const byZoom = (...s) => ["interpolate", ["exponential", 1.4], ["zoom"], ...s];
 const NAME = ["coalesce", ["get", "name:latin"], ["get", "name"]];
 const cls = (...c) => ["match", ["get", "class"], c, true, false];
 const T = "openmaptiles";
+// MapLibre takes the weight from the first name and the letters from the first font it finds, which is the second one
+const FONT = ["Plus Jakarta Sans Medium", "Plus Jakarta Sans"], FONT_BOLD = ["Plus Jakarta Sans Bold", "Plus Jakarta Sans"];
 const round = { "line-cap": "round", "line-join": "round" };
 function baseLayers(c) {
     const label = (id, src, filter, size, color, extra = {}, layout = {}) => ({
         id, type: "symbol", source: T, "source-layer": src, filter, ...extra,
-        layout: { "text-field": NAME, "text-font": ["Noto Sans Regular"], "text-size": size, "text-max-width": 8, ...layout },
+        layout: { "text-field": NAME, "text-font": FONT, "text-size": size, "text-max-width": 8, ...layout },
         paint: { "text-color": color, "text-halo-color": c.halo, "text-halo-width": 1.4 }
     });
     const road = (id, filter, color, width, minzoom) => ({
@@ -46,7 +49,7 @@ function baseLayers(c) {
             label("t-road", "transportation_name", cls("primary", "secondary", "tertiary", "trunk", "minor", "motorway"), byZoom(13, 10, 17, 13), c.road, { minzoom: 13.5 }, { "symbol-placement": "line" }),
             label("t-area", "place", cls("suburb", "quarter", "neighbourhood", "village"), byZoom(11, 10.5, 15, 13), c.text, { minzoom: 11.5 }),
             label("t-town", "place", cls("town"), byZoom(8, 10.5, 14, 15), c.text, { minzoom: 8 }),
-            label("t-city", "place", cls("city"), byZoom(7, 12, 13, 19), c.strong, { maxzoom: 14 }, { "text-font": ["Noto Sans Bold"] }),
+            label("t-city", "place", cls("city"), byZoom(7, 12, 13, 19), c.strong, { maxzoom: 14 }, { "text-font": FONT_BOLD }),
         ],
     };
 }
@@ -80,7 +83,7 @@ const camImage = (on) => `cam${on ? "-on" : ""}-${dark ? "dark" : "light"}`;
 function fullStyle() {
     const c = PALETTE[dark ? "dark" : "light"], b = baseLayers(c), line = (id, source, paint) => ({ id, type: "line", source, layout: round, paint });
     return {
-        version: 8, glyphs: "https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf",
+        version: 8, // no "glyphs": the names are drawn on the device, in the page's own font
         transition: { duration: 350, delay: 0 },
         light: { anchor: "viewport", color: "#ffffff", intensity: .2, position: [1.3, 210, 35] },
         sources: {
@@ -114,7 +117,7 @@ function fullStyle() {
                     "fill-extrusion-height": ["interpolate", ["linear"], ["zoom"], 14, 0, 15, ["coalesce", ["get", "render_height"], 5]] } },
             ...b.above,
             { id: "trip-stops", type: "circle", source: "tripdots", filter: ["==", ["get", "k"], "stop"], paint: { "circle-radius": byZoom(10, 1.6, 14, 4.4), "circle-color": c.casing, "circle-stroke-width": byZoom(10, 1.2, 14, 2.4), "circle-stroke-color": c.strong } },
-            { id: "trip-ends", type: "circle", source: "tripdots", filter: ["!=", ["get", "k"], "stop"], paint: { "circle-radius": ["match", ["get", "k"], "to", 8, 6.5], "circle-color": ["match", ["get", "k"], "to", dark ? "#0a84ff" : "#007aff", c.casing],
+            { id: "trip-ends", type: "circle", source: "tripdots", filter: ["!=", ["get", "k"], "stop"], paint: { "circle-radius": ["match", ["get", "k"], "to", 8, 6.5], "circle-color": ["match", ["get", "k"], "to", dark ? "#3470ec" : "#1c5ddc", c.casing],
                     "circle-stroke-width": ["match", ["get", "k"], "to", 3, 4.5], "circle-stroke-color": ["match", ["get", "k"], "to", c.casing, c.strong] } },
             // Traffic cameras (cctv.ts): under the stop signs, so a stop always wins where they meet. All of them from zoom 13; the focused route's from 11.5.
             { id: "cam-icons", type: "symbol", source: "cams", minzoom: 13,
@@ -127,16 +130,21 @@ function fullStyle() {
             { id: "stop-ends", type: "symbol", source: "stops", filter: ["==", ["get", "kind"], "terminal"],
                 layout: { "icon-image": stopImage(), "icon-size": ["interpolate", ["linear"], ["zoom"], 10, .72, 14, 1, 17, 1.2], "icon-allow-overlap": true, "icon-ignore-placement": true } },
             { id: "stop-names", type: "symbol", source: "stops", minzoom: 13.2,
-                layout: { "text-field": ["get", "name"], "text-font": ["Noto Sans Regular"], "text-size": 12, "text-anchor": "left", "text-offset": [1.25, 0], "text-max-width": 9, "text-optional": true },
+                layout: { "text-field": ["get", "name"], "text-font": FONT, "text-size": 12, "text-anchor": "left", "text-offset": [1.25, 0], "text-max-width": 9, "text-optional": true },
                 paint: { "text-color": c.strong, "text-halo-color": c.halo, "text-halo-width": 1.6 } },
         ],
     };
 }
+// The map keeps the first letters it draws, so the font has to be there before it starts (index.html loads it early). Never wait long for it.
+await Promise.race([Promise.all(["500", "700"].map(w => document.fonts.load(w + ' 16px "Plus Jakarta Sans"'))), new Promise(r => setTimeout(r, 1500))]).catch(() => { });
 const map = new maplibregl.Map({
     container: "map", style: fullStyle(), center: [106.83, -6.22], zoom: 9.6, maxZoom: 18, maxPitch: 70, pitch: tilted ? TILT : 0,
     dragRotate: false, touchPitch: false, renderWorldCopies: false, fadeDuration: 200,
     pixelRatio: Math.min(devicePixelRatio || 1, 2), attributionControl: false,
 });
+const nameMap = () => map.getCanvas().setAttribute("aria-label", tr("Map", "Peta"));
+nameMap();
+onLang(nameMap); // for screen readers
 // No MapLibre credits line (owner's choice): only "© OpenStreetMap" stays on the map (#osm in index.html); every source is in the Sources card.
 const styleReady = new Promise(r => map.once("style.load", r)).then(() => Promise.all([addStopImages(map), addCamImages(map)]));
 function setTheme(d) {

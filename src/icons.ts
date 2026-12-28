@@ -35,7 +35,7 @@ export const camGlyph = (size = 20) => `<svg width="${size}" height="${size}" vi
 export async function addCamImages(map: MapLibreMap) {
   const jobs: Promise<void>[] = [];
   for (const theme of ["light", "dark"]) for (const on of [false, true]) {
-    const d = theme === "dark", ink = on ? (d ? "#0a84ff" : "#007aff") : d ? "#f5f5f7" : "#1d1d1f", paper = d ? "#2a2a2d" : "#ffffff";
+    const d = theme === "dark", ink = on ? (d ? "#3470ec" : "#1c5ddc") : d ? "#f5f5f7" : "#1d1d1f", paper = d ? "#2a2a2d" : "#ffffff";
     const im = new Image(84, 84);
     im.src = "data:image/svg+xml," + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" width="84" height="84" viewBox="0 0 28 28" color="${ink}">
       <circle cx="14" cy="14" r="${on ? 12 : 12.5}" fill="${paper}" stroke="${ink}" stroke-width="${on ? 2.6 : 1.5}"/><g transform="translate(5 5) scale(.75)">${CAM_GLYPH}</g></svg>`);

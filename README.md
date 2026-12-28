@@ -379,6 +379,7 @@ web/                  what the server sends to the browser
   styles.css          all styles, light and dark tokens
   js/                 src/ compiled by `npm run build`; don't edit
   buses/              baked bus pictures and meshes
+  fonts/              Plus Jakarta Sans, served locally
   vendor/             MapLibre GL JS, hls.js and mpegts.js, served locally
 ```
 
@@ -417,6 +418,7 @@ web/                  what the server sends to the browser
 | Region codes | [cahyadsn/wilayah](https://github.com/cahyadsn/wilayah) (MIT) | Open |
 | Basemap | [OpenFreeMap](https://openfreemap.org), © [OpenMapTiles](https://openmaptiles.org), © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) | Open |
 | Map library, video players | [MapLibre GL JS](https://maplibre.org) (BSD), [hls.js](https://github.com/video-dev/hls.js) (Apache 2.0), [mpegts.js](https://github.com/xqq/mpegts.js) (MIT) | Open |
+| Font | [Plus Jakarta Sans](https://github.com/tokotype/PlusJakartaSans) by Tokotype ([OFL 1.1](web/fonts/PlusJakartaSans-LICENSE.txt)) | Open |
 | Icons | [Material Design Icons](https://pictogrammers.com/library/mdi/), [Temaki](https://github.com/rapideditor/temaki) | Open |
 
 The app shows the same list in its **Sources** card (the ⓘ button, bottom right).
@@ -427,6 +429,6 @@ This is a personal, non-commercial learning project. It is **not affiliated with
 
 ## License
 
-The code is released under the [MIT License](LICENSE), © Mathew Darren Kusuma. It covers the code only, not the data, icons and libraries listed in [Data sources](#data-sources), which belong to their owners and keep their own terms.
+The code is released under the [MIT License](LICENSE), © Mathew Darren Kusuma. It covers the code only, not the data, font, icons and libraries listed in [Data sources](#data-sources), which belong to their owners and keep their own terms.
 
 The schedule is "GTFS Static Transjakarta" © 2026 PT Transportasi Jakarta, licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) as stated on [Transjakarta's PPID page](https://ppid.transjakarta.co.id/informasi/berkala). The files in `gtfs_raw/extracted/` are unchanged; the map uses an adapted version of them, made by `build_web_data.py`.

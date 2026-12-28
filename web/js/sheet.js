@@ -12,7 +12,7 @@ function height(s) {
     if (s !== "low")
         return Math.round(s === "full" ? full : half);
     const heads = side.querySelectorAll(".view:not([inert]) > .head"), h = heads[heads.length - 1];
-    return Math.round(Math.min(half - 40, Math.max(96, h ? h.offsetTop + h.offsetHeight + 8 : 150)));
+    return Math.round(Math.min(half - 40, Math.max(96, h ? h.offsetTop + h.offsetHeight : 150)));
 }
 // How much of the map's bottom it covers. A full panel lies over the map without moving it.
 export const covers = () => height(stage === "full" ? "half" : stage) + margin();

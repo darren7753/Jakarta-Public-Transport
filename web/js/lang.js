@@ -33,7 +33,7 @@ const PAGE = {
     "Royaltrans and airport bus: Transjakarta GTFS, 2026": "Royaltrans dan bus bandara: GTFS Transjakarta, 2026", "Route colours": "Warna rute", "Official route maps": "Peta rute resmi",
     "Bus types": "Jenis bus", "Wikipedia, Commons photos & Damri": "Wikipedia, foto Commons & Damri", "Traffic cameras, DKI": "Kamera lalu lintas, DKI", "Traffic cameras, Bali Tower": "Kamera lalu lintas, Bali Tower", "Traffic cameras, others": "Kamera lalu lintas, lainnya",
     "Region codes": "Kode wilayah", "Map": "Peta", "OpenFreeMap · © OpenMapTiles · © OpenStreetMap contributors": "OpenFreeMap · © OpenMapTiles · © kontributor OpenStreetMap", "Software": "Perangkat lunak",
-    "Footpaths and places": "Jalan kaki dan tempat", "OpenStreetMap, via Geofabrik": "OpenStreetMap, lewat Geofabrik", "Icons": "Ikon",
+    "Footpaths and places": "Jalan kaki dan tempat", "OpenStreetMap, via Geofabrik": "OpenStreetMap, lewat Geofabrik", "Icons": "Ikon", "Font": "Huruf", "Plus Jakarta Sans, by Tokotype": "Plus Jakarta Sans, dari Tokotype",
 };
 // The dates in Sources, so a new date there needs no translating
 const MONTHS = { May: "Mei", Aug: "Agu", Oct: "Okt", Dec: "Des" }, day = (s) => s.replace(/\b(May|Aug|Oct|Dec)\b/g, m => MONTHS[m]);

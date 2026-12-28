@@ -286,8 +286,9 @@ function showView(dir: number) {
   v.el.animate([{ transform: `translate3d(${dir * 120}px,0,0)`, opacity: 0 }, { transform: "none", opacity: 1 }], o).onfinish = e => (e.target as Animation).cancel();
   out.onfinish = () => { if (current !== old) old.el.remove(); out.cancel(); };
 }
-function shell(backLabel: string | null, head: string, body: string): Panel {
-  const el = document.createElement("div"); el.className = "view" + (backLabel ? "" : " top");
+type Art = "home" | "line" | "stop" | "trip";           // which shapes the blue top shows (styles.css)
+function shell(art: Art, backLabel: string | null, head: string, body: string): Panel {
+  const el = document.createElement("div"); el.className = "view" + (backLabel ? "" : " top"); el.dataset.art = art;
   el.innerHTML = `<div class="bar">${backLabel ? `<button class="back" type="button" data-act="up">${ICON.back}<span>${esc(backLabel)}</span></button>` : "<span></span>"}
     <button class="round" type="button" data-act="hide" aria-label="${tr("Hide this panel", "Sembunyikan panel ini")}" title="${tr("Hide this panel", "Sembunyikan panel ini")}">${ICON.side}</button></div>
     <div class="head">${head}</div><div class="scroll">${body}</div>`;
@@ -307,7 +308,7 @@ const stopRow = (h: Halt) => `<button class="row" type="button" data-stop="${esc
 
 function listView() {
   const s = service;
-  const v = shell(s && tr("All services", "Semua layanan"), `<h1></h1><div class="warn" hidden></div>${s ? "" : `<button class="howlive" type="button" data-act="howlive" aria-haspopup="dialog" hidden><i></i><span></span>${ICON.info}</button>`}<label class="search">${ICON.search}<input type="search" autocomplete="off" spellcheck="false" aria-label="${tr("Search", "Cari")}" placeholder="${s ? tr("Search ", "Cari ") + esc(s) : tr("Route number, place or stop", "Nomor rute, tempat, atau halte")}"></label>`, `<div class="results"></div>`);
+  const v = shell(s ? "line" : "home", s && tr("All services", "Semua layanan"), `<h1></h1><div class="warn" hidden></div>${s ? "" : `<button class="howlive" type="button" data-act="howlive" aria-haspopup="dialog" hidden><i></i><span></span>${ICON.info}</button>`}<label class="search">${ICON.search}<input type="search" autocomplete="off" spellcheck="false" aria-label="${tr("Search", "Cari")}" placeholder="${s ? tr("Search ", "Cari ") + esc(s) : tr("Route number, place or stop", "Nomor rute, tempat, atau halte")}"></label>`, `<div class="results"></div>`);
   const input = v.$<HTMLInputElement>("input"), box = v.$(".results"), k = listKey(); let timer = 0;
   input.value = query[k] || "";
   v.fill = () => {
@@ -343,12 +344,12 @@ function listView() {
 
 // The trip planner (trip.ts): the two boxes and the ways to go; on a phone the steps are a level deeper, elsewhere they are the right-hand panel
 function tripView() {
-  const v = shell(service || tr("All services", "Semua layanan"), tripHead(), tripBody()), names = wireTrip(v.el);
+  const v = shell("trip", service || tr("All services", "Semua layanan"), tripHead(), tripBody()), names = wireTrip(v.el);
   v.update = () => { paintTrip(v.el); names(); };
   return v;
 }
 function stepsView() {
-  const v = shell(tr("All ways", "Semua pilihan"), "<h1></h1>", `<div class="stepbox"></div>`);
+  const v = shell("trip", tr("All ways", "Semua pilihan"), "<h1></h1>", `<div class="stepbox"></div>`);
   v.update = () => { const o = chosen(); if (o) { put(v.$("h1"), stepsHead(o)); paintSteps(v.$(".stepbox")); } };
   return v;
 }
@@ -369,7 +370,7 @@ function routeView(r: Route) {
     return `<div class="trip"><b>${tr("To", "Ke")} ${esc(t.head)}</b>${t.freq.length ? t.freq.map(x => `<p>${tr("Every", "Setiap")} ${hm(x[2])}, ${esc(x[0])}–${esc(x[1])} · ${days}</p>`).join("") : `<p>${tr("Departure times not listed", "Jam berangkat tidak tercantum")} · ${days}</p>`}
       ${mins > 0 ? `<p>${tr(`About ${hm(mins)} end to end`, `Sekitar ${hm(mins)} dari ujung ke ujung`)}</p>` : ""}<details data-trip="${esc(t.id)}"><summary>${many(t.stops.length, "stop", "stops", "halte")} ${ICON.chev}</summary></details></div>`;
   }).join("");
-  const v = shell(halt ? halt.h.name : near ? nearName(near) : tripOn ? tr("Your trip", "Perjalanan kamu") : service || (query.home ? tr("Search results", "Hasil pencarian") : tr("All services", "Semua layanan")), `<h1></h1><div class="warn wxline" hidden></div><div class="acts"><button class="pill" type="button" data-act="image"></button></div>`,
+  const v = shell("line", halt ? halt.h.name : near ? nearName(near) : tripOn ? tr("Your trip", "Perjalanan kamu") : service || (query.home ? tr("Search results", "Hasil pencarian") : tr("All services", "Semua layanan")), `<h1></h1><div class="warn wxline" hidden></div><div class="acts"><button class="pill" type="button" data-act="image"></button></div>`,
     `<h2>${tr("Live now", "Sedang beroperasi")}</h2><div class="group live"></div><h2>${tr("Schedule", "Jadwal")}</h2><div class="group">${trips}</div>`);
   v.el.addEventListener("toggle", e => {                 // build a stop list only when it is opened
     const d = e.target as HTMLDetailsElement; if (d.open && !d.querySelector("ol")) d.insertAdjacentHTML("beforeend", stopList(r.trips.find(t => t.id === d.dataset.trip)!, r.color));
@@ -410,7 +411,7 @@ const nearName = (o: Near) => o.name ? tr("Near ", "Dekat ") + placeName(o.name)
 // Stops near me: one card for each stop, or the question where you are
 const FEW_LINES = 3;
 function nearView(o: Near) {
-  const v = shell(tr("All services", "Semua layanan"), "<h1></h1>", `<div class="where" hidden><p></p><label class="search">${ICON.search}<input type="search" autocomplete="off" spellcheck="false" aria-label="${tr("Where are you?", "Kamu di mana?")}" placeholder="${tr("Place, address or stop", "Tempat, alamat, atau halte")}"></label><div class="sug"></div><button class="pill" type="button" data-act="me">${tr("Use my location", "Pakai lokasi saya")}</button></div><div class="cards"></div><p class="note foot"></p>`);
+  const v = shell("stop", tr("All services", "Semua layanan"), "<h1></h1>", `<div class="where" hidden><p></p><label class="search">${ICON.search}<input type="search" autocomplete="off" spellcheck="false" aria-label="${tr("Where are you?", "Kamu di mana?")}" placeholder="${tr("Place, address or stop", "Tempat, alamat, atau halte")}"></label><div class="sug"></div><button class="pill" type="button" data-act="me">${tr("Use my location", "Pakai lokasi saya")}</button></div><div class="cards"></div><p class="note foot"></p>`);
   const input = v.$<HTMLInputElement>("input"), sug = v.$(".sug"); let timer = 0, gone = false, busy = false;
   input.oninput = () => { const q = input.value.trim(), l = q.length < 2 ? [] : placesLike(q); put(sug, l.map(p => `<button class="row" type="button" data-at="${p.at.join()}" data-name="${esc(p.name)}"><span class="main"><b>${esc(p.name)}</b><small>${esc(p.sub)}</small></span></button>`).join("") || (q.length < 2 ? "" : `<div class="empty">${tripReady() ? tr(`Nothing called “${esc(q)}”.`, `Tidak ada yang bernama “${esc(q)}”.`) : tr("Loading the places…", "Memuat daftar tempat…")}</div>`)); };
   input.onkeydown = e => { if (e.key === "Enter") sug.querySelector<HTMLElement>("[data-at]")?.click(); };
@@ -441,7 +442,7 @@ function nearView(o: Near) {
 
 function stopView(o: OpenStop) {
   const h = o.h, name = D.stops[h.key][0];
-  const v = shell(o.from ? tr("Route ", "Rute ") + routeById.get(o.from)!.short : near ? nearName(near) : tripOn ? tr("Your trip", "Perjalanan kamu") : service || (query.home ? tr("Search results", "Hasil pencarian") : tr("All services", "Semua layanan")), `<h1></h1><div class="acts two"><button class="pill" type="button" data-end="from">${tr("From here", "Dari sini")}</button><button class="pill" type="button" data-end="to">${tr("To here", "Ke sini")}</button></div>`,
+  const v = shell("stop", o.from ? tr("Route ", "Rute ") + routeById.get(o.from)!.short : near ? nearName(near) : tripOn ? tr("Your trip", "Perjalanan kamu") : service || (query.home ? tr("Search results", "Hasil pencarian") : tr("All services", "Semua layanan")), `<h1></h1><div class="acts two"><button class="pill" type="button" data-end="from">${tr("From here", "Dari sini")}</button><button class="pill" type="button" data-end="to">${tr("To here", "Ke sini")}</button></div>`,
     `<h2>${tr("Next buses", "Bus berikutnya")}</h2><div class="group board"></div><div class="off" hidden></div><p class="note"></p>`);
   let timer = 0, gone = false;
   const ask = async () => {
@@ -463,7 +464,7 @@ function stopView(o: OpenStop) {
 let aside: { id: string; ride: Ride; watch: boolean } | null = null;                                        // the opened bus's camera card while a camera tapped on the map covers it
 function busView(id: string) {
   const r = routeOfBus();
-  const v = shell(halt ? halt.h.name : near ? nearName(near) : tripOn ? tr("Your trip", "Perjalanan kamu") : r ? tr("Route ", "Rute ") + r.short : tr("All services", "Semua layanan"), `<h1></h1><p class="quiet" hidden></p><div class="acts"><button class="pill" type="button" data-act="follow"></button>${r ? `<button class="pill" type="button" data-act="image"></button>` : ""}</div>`,
+  const v = shell("line", halt ? halt.h.name : near ? nearName(near) : tripOn ? tr("Your trip", "Perjalanan kamu") : r ? tr("Route ", "Rute ") + r.short : tr("All services", "Semua layanan"), `<h1></h1><p class="quiet" hidden></p><div class="acts"><button class="pill" type="button" data-act="follow"></button>${r ? `<button class="pill" type="button" data-act="image"></button>` : ""}</div>`,
     `<div class="ride"></div><div class="camgap" hidden></div><h2 class="camnext" hidden>${tr("Next cameras", "Kamera berikutnya")} <span></span></h2><div class="group camlist" hidden></div><h2>${tr("Details", "Detail")}</h2><div class="group info"></div>`);
   v.cam = camCard(true); v.$(".ride").append(v.cam.el);
   v.ride = { cur: null, pinned: false, late: 0 };
@@ -603,7 +604,7 @@ function ride(v: Panel, e: LiveBus, on: boolean) {
 function camView(sp: CamSpot) {
   const back = bus || (route ? tr("Route ", "Rute ") + routeById.get(route)!.short : halt ? halt.h.name : near ? nearName(near) : service || (query.home ? tr("Search results", "Hasil pencarian") : tr("All services", "Semua layanan")));
   const rs = (sp.r.map(id => routeById.get(id)).filter(Boolean) as Route[]).sort(byShort);
-  const v = shell(back, `<h1></h1>`, `<div class="ride"></div><h2>${tr("Routes past this camera", "Rute yang melewati kamera ini")} <span>${rs.length}</span></h2><div class="group">${rs.map(r => routeRow(r)).join("")}</div>
+  const v = shell("stop", back, `<h1></h1>`, `<div class="ride"></div><h2>${tr("Routes past this camera", "Rute yang melewati kamera ini")} <span>${rs.length}</span></h2><div class="group">${rs.map(r => routeRow(r)).join("")}</div>
     <p class="note">${tr("Video from", "Video dari")} ${esc(sp.src || tr("the city's cameras", "kamera kota"))}. ${tr("Tap the picture to watch it live.", "Ketuk gambarnya untuk menonton langsung.")}</p>`);
   v.cam = camCard(false); v.$(".ride").append(v.cam.el); v.view = 0;
   v.leave = () => { player.stop(); selCam(null); };
