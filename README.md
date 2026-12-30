@@ -6,14 +6,15 @@
 
 See where your bus really is, when it reaches your stop and what the trip costs.
 
+### [Open the map → kelilingjakarta.duckdns.org](https://kelilingjakarta.duckdns.org)
+
+Free, on your phone or computer, with nothing to install.
+
 <a href="docs/media/film.mp4"><img src="docs/media/film.webp" alt="A short film of the app: thousands of live buses over Jakarta, one bus followed in 3D, a bus passing a live traffic camera, and a planned trip with its time and fare" width="900"></a>
 
 [Watch it in full quality](docs/media/film.mp4)
 
 </div>
-
-> [!NOTE]
-> The app is still growing and isn't online yet. For now you can [run it on your own computer](#try-it).
 
 ## What you can do
 
@@ -65,14 +66,17 @@ From Mikrotrans vans to double-deckers: nine models, each in its real livery.
 
 - Arrival times are Transjakarta's own, and they tend to be optimistic.
 - Buses across the city are shown about a minute behind, and the one you open 12 seconds behind.
+- If nobody has used the map for a while, it needs about a minute to find every bus.
+- Only a few people can watch the Bali Tower cameras at the same time. If it's full, try again a minute later.
 - Your location stays in your browser. The app only asks for the stops around you.
 
 ## Coming next
 
 - MRT Jakarta, LRT Jakarta, LRT Jabodebek and KRL Commuter Line on the same map
-- An online version, with nothing to install
 
-## Try it
+## Run it yourself
+
+You don't need this to use the map. It's for running your own copy on your computer.
 
 1. Download this repository (**Code → Download ZIP**) and extract it.
 2. Open `Start Mac.command` or `Start Windows.bat`.

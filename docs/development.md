@@ -19,6 +19,8 @@ With it, buses near where you look appear within seconds and the rest of the cit
 
 Optional, for most of the cameras: sign in to Molecool once (`uv run --with qrcode --with pillow molecool_login.py`, then scan the QR with the Molecool app). The Bali Tower cameras then play straight from Molecool; without it they stay dark. The session is saved in your user folder, never in the project. Molecool ends a session after 24 hours without use, so on a Mac the sign-in also sets up a small background job that opens one Molecool page every 4 hours; `uv run molecool_login.py --remove-check` removes it. If your computer is off for more than a day, sign in again.
 
+On a public server, put a web server with https in front (the app itself only answers its own computer) and limit the cameras that pass through it: `uv run live_server.py --max-cameras=8`. One Bali Tower video takes about 4 Mbit/s on average.
+
 ## Rebuild the data and the page
 
 To rebuild the generated files:
