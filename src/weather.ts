@@ -5,6 +5,7 @@
 // BMKG's terms ask that BMKG is shown as the source: the banner, the chip cards and the map credits do that.
 import { map, inset, setWarnings, fit, join } from "./map.js";
 import { lang, onLang, tr } from "./lang.js";
+import { sheet } from "./sheet.js";
 import type { Box, Forecasts, ForecastSlot, Pt, Route, Schedule, Trip, Warning, WarningJson, WeatherPlaces } from "./types.js";
 
 type Icon = "sun" | "moon" | "pcloud" | "pmoon" | "cloud" | "haze" | "rain" | "storm";
@@ -267,8 +268,8 @@ function paintPop() {
     <div class="strip">${F!.steps.map((t, s) => { const q = sum(g, s); return q ? `<button type="button" data-step="${s}" class="${s === step ? "on" : ""}">${s ? hhmm(t) : tr("Now", "Kini")}${wxIcon(q.icon, 18, 1.8)}<b>${range(q)}</b></button>` : ""; }).join("")}</div></div>
     <div class="foot"><span>${tr("Forecast by BMKG", "Prakiraan BMKG")}${made ? tr(", made ", ", dibuat ") + made : ""}</span>${g.lv < 2 ? `<button type="button" data-zoom>${tr("Zoom in", "Perbesar")}</button>` : ""}</div>`);
   const r = el.getBoundingClientRect(), w = pop.offsetWidth, h = pop.offsetHeight;
-  const x = Math.max(inset.left + 8, Math.min(innerWidth - inset.right - 68 - w, r.left + r.width / 2 - w / 2));
-  const y = r.bottom + 8 + h > innerHeight - inset.bottom - 8 ? r.top - 8 - h : r.bottom + 8;
+  const x = Math.max(inset.left + 8, Math.min($("controls").getBoundingClientRect().left - 8 - w, r.left + r.width / 2 - w / 2));
+  const low = innerHeight - inset.bottom - 8 - h, y = r.bottom + 8 <= low ? r.bottom + 8 : r.top - 8 - h >= 8 ? r.top - 8 - h : Math.max(8, low);      // under its chip, else above it, else wherever it fits
   pop.style.transform = `translate3d(${Math.round(x)}px,${Math.round(y)}px,0)`;
 }
 layer.addEventListener("click", e => { const c = (e.target as Element).closest<HTMLElement>(".chip"); if (!c) return; open = open === c.dataset.g ? null : c.dataset.g!; redraw(); });
@@ -312,13 +313,13 @@ function showChips(v: boolean) {
 // Top middle of the visible map, one under the other: the follow bar (app.ts), the time bar, the warning banner.
 // They keep clear of the "show the panel" pill at the top left.
 function place() {
-  const Wd = innerWidth, narrow = matchMedia("(max-width: 760px)").matches, g = narrow ? 8 : 16, st = state();
+  const Wd = innerWidth, narrow = sheet.matches, g = narrow ? 8 : 16, st = state();
   const L = inset.left, R = inset.right;
-  const pill = st.hide1 ? $("show1") : null, freeL = pill ? Math.max(L + g, pill.offsetLeft + pill.offsetWidth + 10) : L + g;
-  let y = st.follow ? (narrow && st.hide1 ? 64 : 16) + 44 + 10 : g;
+  const pill = st.hide1 ? $("show1") : null, clearOf = () => pill && y < pill.offsetTop + pill.offsetHeight + 4 ? Math.max(L + g, pill.offsetLeft + pill.offsetWidth + 10) : L + g;      // lower than the pill: the whole width is free
+  let y = st.follow ? $("followbar").offsetTop + 44 + 10 : g;
   const centre = (el: HTMLElement, maxW: number) => {
     const ctl = $("controls").getBoundingClientRect();     // on a phone the map buttons reach up to here: stay left of them
-    const right = y + 90 > ctl.top ? Math.min(ctl.left - 8, Wd - R - g) : Wd - R - g, room = right - freeL, w = Math.min(maxW, Wd - L - R - 2 * g);
+    const freeL = clearOf(), right = y + 90 > ctl.top ? Math.min(ctl.left - 8, Wd - R - g) : Wd - R - g, room = right - freeL, w = Math.min(maxW, Wd - L - R - 2 * g);
     if (maxW < 9999) el.style.maxWidth = Math.min(w, room) + "px";      // as wide as its text, up to this
     const ew = el.offsetWidth; let x = L + g + (Wd - L - R - 2 * g - ew) / 2;
     if (x + ew > right) x = right - ew;
@@ -326,7 +327,7 @@ function place() {
     move(el, x, y); y += el.offsetHeight + 8;
   };
   if (!timeBar.hidden) {                                 // no room between two panels: leave it out rather than half behind one
-    const ctl = $("controls").getBoundingClientRect(), end = y + 50 > ctl.top ? Math.min(Wd - R - g, Wd - R - ctl.width - g - 8) : Wd - R - g;      // on a low screen the map buttons reach up here
+    const freeL = clearOf(), ctl = $("controls").getBoundingClientRect(), end = y + 50 > ctl.top ? Math.min(Wd - R - g, Wd - R - ctl.width - g - 8) : Wd - R - g;      // on a low screen the map buttons reach up here
     timeBar.classList.remove("slim"); if (timeBar.offsetWidth > end - freeL) timeBar.classList.add("slim");      // tighter first: only the icon, less space
     const fits = timeBar.offsetWidth <= end - freeL; timeBar.classList.toggle("nofit", !fits);
     if (fits) centre(timeBar, 9999);
@@ -347,6 +348,7 @@ function initWeather(data: Schedule, opts: { onChange?: () => void; state?: () =
   pollWarnings(); pollForecasts();
   map.on("move", redraw);
   [timeBar, bar, $("followbar")].forEach(el => el.addEventListener("transitionend", redraw));     // the bars slide: look again where they stopped
+  $("controls").addEventListener("transitionend", e => { if (e.target === e.currentTarget) place(); });      // and the map buttons, which move with the panel on a phone
   setInterval(() => {                                    // once a minute: new warnings, expired ones gone; every 5 minutes the forecasts
     if (document.hidden) return;
     pollWarnings(); paintBar(); onChange();

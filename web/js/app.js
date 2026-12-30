@@ -1,7 +1,7 @@
 // Transjakarta Live: what is selected, and the panels around the map. Uses map.ts, buses.ts and viewer.ts.
 import { map, dark, tilted, inset, pose, turn, setChase, endChase, settle, setTilt, calm, ease, hex2rgb, mapColour, setTheme, boundStops, buildLines, boundsOf, join, showLines, setCams, showCams, showTrip, peek, cameraFor, fit, setInset } from "./map.js";
 import { LIVE_AGE, BEHIND, minutesBehind, behindAt, delayMap, watchBus, fleet, busLayer, headingAt, posAt, ageOf, isLive, lngLatOf, ingest, toRoads, styleBuses, uploadBuses, redrawBuses, setServerTime, busAt, viewNow, screenOf } from "./buses.js";
-import { MODELS, vehicleName, vehicleOf } from "./vehicles.js";
+import { FRONT_MODELS, MODELS, frontsOf, vehicleName, vehicleOf } from "./vehicles.js";
 import { langSwitch, many, min, num, onLang, sec, setLang, tr } from "./lang.js";
 import { ORIGIN, initRoads } from "./road.js";
 import { viewer } from "./viewer.js";
@@ -13,6 +13,8 @@ import { clearTrip, initTrip, trip, chosen, tripBus, tripRoutes, tripHead, tripB
 import { askArrivals, boardOf, findStops, haltOf, initStops } from "./stop.js";
 import { away, cards, onFoot, drawNear, lightPin, inTime, lookAround, nowhere, pathThere } from "./near.js";
 import { startGuide, guiding } from "./guide.js";
+import { initLabels, showTour } from "./labels.js";
+import { LINE, arrive, greyCards, greyRows, mapReady } from "./loading.js";
 import { sheet, setStage, stageNow, onStage, covers, paintSheet } from "./sheet.js";
 const $ = (id) => document.getElementById(id);
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -26,7 +28,8 @@ const ICON = {
     north: svg('<path d="M10 2.500 13 10H7z" fill="#ff3b30" stroke="none"/><path d="M10 17.500 13 10H7z" fill="currentColor" stroke="none" opacity=".4"/>', 24),
     info: svg('<circle cx="10" cy="10" r="7.500"/><path d="M10 9v5M10 6.300v.1"/>'),
     opts: svg('<path d="M3 6.500h7m5 0h2M3 13.500h2m5 0h7"/><circle cx="12.500" cy="6.500" r="2"/><circle cx="7.500" cy="13.500" r="2"/>'),
-    bus: svg('<path d="M4 14.500V5.500A2 2 0 0 1 6 3.500h8a2 2 0 0 1 2 2v9zM4 10h12M6.500 14.500v2m7-2v2"/>', 20),
+    moon: svg('<path d="M16.500 12A7 7 0 0 1 8 3.500a7 7 0 1 0 8.500 8.500z"/>'), sun: svg('<circle cx="10" cy="10" r="3.400"/><path d="M10 2v1.500M10 16.500V18M2 10h1.500M16.500 10H18M4.300 4.300l1.100 1.100M14.600 14.600l1.100 1.100M4.300 15.700l1.100-1.100M14.600 5.400l1.100-1.100"/>'),
+    git: '<svg class="solid" width="20" height="20" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.580 0 0 3.580 0 8c0 3.540 2.290 6.530 5.470 7.590.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.490-2.010.37-2.530-.49-2.690-.94-.09-.23-.48-.94-.82-1.130-.28-.15-.68-.52-.01-.53.63-.01 1.080.58 1.230.82.72 1.210 1.870.87 2.330.66.07-.52.28-.87.51-1.070-1.780-.2-3.640-.89-3.640-3.950 0-.87.31-1.590.82-2.150-.08-.2-.36-1.020.08-2.120 0 0 .67-.21 2.200.82.64-.18 1.320-.27 2-.27.68 0 1.360.09 2 .27 1.530-1.040 2.200-.82 2.200-.82.44 1.100.16 1.920.08 2.120.51.56.82 1.270.82 2.150 0 3.070-1.870 3.750-3.650 3.950.29.25.54.73.54 1.480 0 1.070-.01 1.930-.01 2.200 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.420-3.580-8-8-8z"/></svg>',
     pin: svg('<path d="M7.500 3h5l-.8 4.600 2.800 2.800H5.500l2.800-2.800zM10 10.400V17"/>', 16),
 };
 const routes = (k) => many(k, "route", "routes", "rute"), buses = (k) => many(k, "bus", "buses", "bus");
@@ -70,7 +73,7 @@ function setShow(v) {
         localStorage.setItem("tj.show", v);
     }
     catch (e) { }
-    $("showall").checked = !lite();
+    paintBuses(!lite());
     if (!D)
         return;
     syncMap();
@@ -80,6 +83,7 @@ function setShow(v) {
         lookNow();
     }
 }
+let everyStop = false; // Map options: every stop on the map, not only those of what is open
 let tripOn = false, stepsOn = false; // the trip planner is open (a bus or route opened from it goes back to it); its steps are open (phone: a level of their own)
 let camOpen = null, camsOn = true, camSel = null; // camOpen: the camera spot shown in the panel (over whatever was there); camSel: the one ringed on the map
 try {
@@ -333,7 +337,7 @@ function syncMap() {
     allVisible = !q && !service && !board;
     const around = nearShown() && near.shown.length ? near.shown : null;
     const plan = planning(), way = plan && !!chosen();
-    const everyStop = $("allstops").checked, key = route ? "r:" + route + namesVer : way ? "" : board ? "h:" + board.key + namesVer : around ? "n:" + around.map(h => h.key).join() + namesVer : everyStop ? "all:" + (allVisible ? "*" : [...visible].join()) + namesVer : "";
+    const key = route ? "r:" + route + namesVer : way ? "" : board ? "h:" + board.key + namesVer : around ? "n:" + around.map(h => h.key).join() + namesVer : everyStop ? "all:" + (allVisible ? "*" : [...visible].join()) + namesVer : "";
     document.body.classList.toggle("planning", plan);
     drawTrip(plan);
     paintNear();
@@ -354,8 +358,7 @@ function syncMap() {
                 return [...ids].filter(s => D.stops[s]).map((s) => [s, ...D.stops[s], stopKind(s, D.stops[s][0], ends.has(s))]);
             } } });
     $("c-route").hidden = !route && !way;
-    $("c-route").title = route ? tr("Show the whole route", "Lihat seluruh rute") : tr("Show the whole trip", "Lihat seluruh perjalanan");
-    $("c-route").setAttribute("aria-label", $("c-route").title);
+    $("c-route").setAttribute("aria-label", route ? tr("Show the whole route", "Lihat seluruh rute") : tr("Show the whole trip", "Lihat seluruh perjalanan"));
     syncCams(way);
     styleAll();
     if (polled && wantedKey() !== askedFor)
@@ -422,8 +425,14 @@ function showView(dir) {
     pillText();
     if (dir > 0 && (bus || route || halt || near || camOpen != null) || stageNow() === "low" && dir > 0)
         setStage("half"); // phone: something new was opened, show it and the map
-    if (!old)
+    if (!old) { // the first screen fades in over the grey shapes index.html started with
+        const boot = $("side").querySelector(".boot"), gone = () => boot?.remove();
+        if (boot && !calm.matches)
+            v.el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 320, easing: "ease-out" }).finished.then(gone, gone);
+        else
+            gone();
         return;
+    }
     old.el.inert = true;
     const o = { duration: calm.matches ? 1 : 420, easing: "cubic-bezier(.32,.72,0,1)", fill: "both" };
     const out = old.el.animate([{ transform: "none", opacity: 1 }, { transform: `translate3d(${dir * -90}px,0,0)`, opacity: 0 }], { ...o, duration: o.duration * .6 });
@@ -441,17 +450,30 @@ function shell(art, backLabel, head, body) {
     return { el, scroller: el.querySelector(".scroll"), $: (s) => el.querySelector(s) }; // update() comes from the view itself
 }
 const put = (el, html) => { if (el && el._h !== html) {
+    const was = el._h;
     el._h = html;
     el.innerHTML = html;
+    arrive(el, was, html);
 } }; // touch the page only when something changed
 const finding = () => lite() && (loadedFor !== wantedKey() || !!live?.filling); // the lighter view: this route's buses are still being looked for
-const feedNote = () => !polled ? "" : !live ? tr("The live feed is offline. Start it with: uv run live_server.py", "Data langsung sedang mati. Jalankan dengan: uv run live_server.py")
+const MINE = /^(localhost$|127\.|\[::1)/.test(location.hostname); // opened on the computer that runs live_server.py: say how to start it. A visitor of a public page can't
+const feedNote = () => !polled ? "" : !live ? MINE ? tr("The live feed is offline. Start it with: uv run live_server.py", "Data langsung sedang mati. Jalankan dengan: uv run live_server.py") : tr("Live buses can't be reached right now. Trying again…", "Data bus langsung sedang tidak bisa dihubungi. Mencoba lagi…")
     : lite() ? ""
         : live.last_msg_age == null || live.last_msg_age > 30 ? tr("Waiting for buses to report in. Reconnecting…", "Menunggu kabar dari bus. Menyambung ulang…")
             : live.filling ? tr("Still finding buses across the city. The first pass takes a minute or two.", "Masih mencari bus di seluruh kota. Putaran pertama butuh satu atau dua menit.") : "";
 const routeRow = (r, sub) => `<button class="row" type="button" data-route="${esc(r.id)}">${badge(r)}<span class="main"><span class="name">${esc(dash(r.long))}</span>${sub ? `<small>${tr("Stops at", "Berhenti di")} ${esc(sub)}</small>` : ""}</span><span class="num" data-n="${esc(r.id)}"></span></button>`;
 const kindName = (k) => ({ terminal: tr("Terminus", "Terminal"), station: tr("BRT station", "Halte BRT"), stop: tr("Bus stop", "Halte bus") }[k]), STOPS = 5; // stops listed before "Show all"
 const stopRow = (h) => `<button class="row" type="button" data-stop="${esc(h.key)}"><span class="tile halt">${glyph(h.kind, 20)}</span><span class="main"><b>${esc(D.stops[h.key][0])}</b><small>${kindName(h.kind)} · ${h.routes.slice(0, 6).map(r => esc(r.short)).join(", ")}${h.routes.length > 6 ? ` +${h.routes.length - 6}` : ""}</small></span><span class="chev">${ICON.chev}</span></button>`;
+// The buses of a service from the front, instead of an icon. More than one: they drive past in turn (.fronts in the CSS), and each service starts a little after the one above it.
+const frontUrl = (m) => `buses/${m}-front.webp`, sideUrl = (m) => `buses/${m}-side.webp`;
+function serviceRows() {
+    let turn = 0;
+    return types.map(t => {
+        const all = frontsOf(t.name), many = ["", " two", " three"][all.length - 1];
+        return `<button class="row" type="button" data-service="${esc(t.name)}"><span class="tile fronts${many}"${many ? ` style="--from:${(6 - 1.3 * (turn++ % 4)).toFixed(1)}s"` : ""}>${all.map((m, i) => `<i style="background-image:url(${frontUrl(m)});--i:${i}"></i>`).join("")}</span>
+          <span class="main"><b>${esc(t.name)}</b><small>${routes(t.routes.length)}</small></span><span class="num" data-t="${esc(t.name)}"></span><span class="chev">${ICON.chev}</span></button>`;
+    }).join("");
+}
 function listView() {
     const s = service;
     const v = shell(s ? "line" : "home", s && tr("All services", "Semua layanan"), `<h1></h1><div class="warn" hidden></div>${s ? "" : `<button class="howlive" type="button" data-act="howlive" aria-haspopup="dialog" hidden><i></i><span></span>${ICON.info}</button>`}<label class="search">${ICON.search}<input type="search" autocomplete="off" spellcheck="false" aria-label="${tr("Search", "Cari")}" placeholder="${s ? tr("Search ", "Cari ") + esc(s) : tr("Route number, place or stop", "Nomor rute, tempat, atau halte")}"></label>`, `<div class="results"></div>`);
@@ -463,16 +485,26 @@ function listView() {
         put(box, !q && !s
             ? `<div class="group"><button class="row" type="button" data-act="trip"><span class="tile go">${ICON.route}</span><span class="main"><b>${tr("Plan a trip", "Rencanakan perjalanan")}</b><small>${tr("Which bus to take, the walk and the wait", "Naik bus apa, jalan kaki, lama tunggu")}</small></span><span class="chev">${ICON.chev}</span></button>
           <button class="row" type="button" data-act="near"><span class="tile go">${ICON.near}</span><span class="main"><b>${tr("Stops near me", "Halte di sekitar saya")}</b><small>${tr("The next buses around you", "Bus berikutnya di dekat kamu")}</small></span><span class="chev">${ICON.chev}</span></button></div>
-          <div class="group">${types.map(t => `<button class="row" type="button" data-service="${esc(t.name)}"><span class="tile" style="background:${t.color};color:${t.text}">${ICON.bus}</span>
-          <span class="main"><b>${esc(t.name)}</b><small>${routes(t.routes.length)}</small></span><span class="num" data-t="${esc(t.name)}"></span><span class="chev">${ICON.chev}</span></button>`).join("")}</div>`
+          <div class="group">${serviceRows()}</div>`
             : (direct.length ? (q ? `<h2>${tr("Routes", "Rute")} <span>${direct.length}</span></h2>` : "") + `<div class="group">${(q ? direct : [...direct].sort(byShort)).map(r => routeRow(r)).join("")}</div>` : "") +
                 (stops.length ? `<h2>${tr("Stops", "Halte")} <span>${stops.length}</span></h2><div class="group">${few.map(stopRow).join("")}${few.length < stops.length ? `<button class="row more" type="button" data-act="all">${tr(`Show all ${stops.length} stops`, `Tampilkan semua ${stops.length} halte`)}</button>` : ""}</div>` : "") +
                 (viaStop.length ? `<h2>${tr("Routes that stop there", "Rute yang berhenti di sana")} <span>${viaStop.length}</span></h2><div class="group">${viaStop.map(([r, st]) => routeRow(r, st)).join("")}</div>` : "") +
                 (!direct.length && !viaStop.length ? `<div class="group empty">${tr(`No route or stop matches “${esc(q)}”.`, `Tidak ada rute atau halte yang cocok dengan “${esc(q)}”.`)}</div>` : ""));
         box.querySelectorAll("[data-n],[data-t]").forEach(x => x._n = undefined);
     };
-    input.oninput = () => { clearTimeout(timer); timer = setTimeout(() => { query[k] = input.value; v.all = false; if (current !== v)
-        return; v.fill(); v.scroller.scrollTop = 0; v.update(); syncMap(); }, 90); };
+    input.oninput = () => {
+        clearTimeout(timer);
+        timer = setTimeout(() => {
+            query[k] = input.value;
+            v.all = false;
+            v.fill();
+            v.scroller.scrollTop = 0;
+            if (current !== v)
+                return; // (something was opened meanwhile: the list is right when you come back)
+            v.update();
+            syncMap();
+        }, 90);
+    };
     v.fill();
     v.update = () => {
         const on = s ? liveByType.get(s) || 0 : liveCount, note = feedNote();
@@ -481,9 +513,11 @@ function listView() {
         v.$(".warn").hidden = !note;
         v.$(".warn").textContent = note;
         if (!s) {
-            v.$(".howlive").hidden = !!note || !(on || lite());
+            const l = v.$(".howlive"), off = !(on || lite());
+            l.hidden = !!note;
+            l.classList.toggle("off", off);
             put(v.$(".howlive span"), tr(`Live, about ${behindText()} behind`, `Langsung, tertinggal sekitar ${behindText()}`));
-        } // hidden while the feed is away: then nothing is live
+        } // not while the feed is away: then nothing is live. Unseen without buses, but its place stays: else the search moves up into the pattern
         box.querySelectorAll("[data-n],[data-t]").forEach(x => {
             const c = lite() ? -1 : x.dataset.n ? liveByRoute.get(x.dataset.n) || 0 : liveByType.get(x.dataset.t) || 0;
             if (x._n === c)
@@ -558,15 +592,15 @@ function routeView(r) {
             d.insertAdjacentHTML("beforeend", stopList(r.trips.find(t => t.id === d.dataset.trip), r.color));
     }, true);
     v.update = () => {
-        const rows = [...fleet.values()].filter(e => e.b.route === r.id && isLive(e.b)).sort((a, b) => (a.b.head || "").localeCompare(b.b.head || "") || a.b.id.localeCompare(b.b.id));
-        put(v.$("h1"), `${badge(r)} <b>${esc(dash(r.long))}.</b> ${rows.length ? buses(rows.length) + tr(" live.", " beroperasi.") : finding() ? tr("Finding its buses…", "Mencari busnya…") : tr("No live bus right now.", "Tidak ada bus saat ini.")}`);
+        const rows = [...fleet.values()].filter(e => e.b.route === r.id && isLive(e.b)).sort((a, b) => (a.b.head || "").localeCompare(b.b.head || "") || a.b.id.localeCompare(b.b.id)), looking = !polled || !!live && finding();
+        put(v.$("h1"), `${badge(r)} <b>${esc(dash(r.long))}.</b> ${rows.length ? buses(rows.length) + tr(" live.", " beroperasi.") : looking ? tr("Finding its buses…", "Mencari busnya…") : tr("No live bus right now.", "Tidak ada bus saat ini.")}`);
         const wx = routeWarning(r), wl = v.$(".wxline");
         wl.hidden = !wx;
         wl.dataset.sev = wx?.sev || "";
         put(wl, bolted(wx)); // a BMKG weather warning on this route
         const box = v.$(".live"), some = v.all || rows.length <= FEW + 1 ? rows : rows.slice(0, FEW);
         if (!rows.length)
-            put(box, `<div class="empty">${tr("Buses appear here as soon as they start reporting.", "Bus muncul di sini begitu mulai mengirim posisi.")}</div>`);
+            put(box, looking ? greyRows(3, tr("Finding its buses…", "Mencari busnya…"), 0) : `<div class="empty">${tr("Buses appear here as soon as they start reporting.", "Bus muncul di sini begitu mulai mengirim posisi.")}</div>`);
         else {
             put(box, some.map(e => `<button class="row bus" type="button" data-bus="${esc(e.b.id)}"><span class="main"><b>${esc(e.b.id)}</b><small>${tr("To", "Ke")} ${esc(e.b.head || "–")}</small></span><span class="nx"><b></b><small></small></span><span class="chev">${ICON.chev}</span></button>`).join("") +
                 (some.length < rows.length ? `<button class="row more" type="button" data-act="all">${tr(`Show all ${rows.length} buses`, `Tampilkan semua ${rows.length} bus`)}</button>` : ""));
@@ -600,7 +634,14 @@ function nearView(o) {
     const v = shell("stop", tr("All services", "Semua layanan"), "<h1></h1>", `<div class="where" hidden><p></p><label class="search">${ICON.search}<input type="search" autocomplete="off" spellcheck="false" aria-label="${tr("Where are you?", "Kamu di mana?")}" placeholder="${tr("Place, address or stop", "Tempat, alamat, atau halte")}"></label><div class="sug"></div><button class="pill" type="button" data-act="me">${tr("Use my location", "Pakai lokasi saya")}</button></div><div class="cards"></div><p class="note foot"></p>`);
     const input = v.$("input"), sug = v.$(".sug");
     let timer = 0, gone = false, busy = false;
-    input.oninput = () => { const q = input.value.trim(), l = q.length < 2 ? [] : placesLike(q); put(sug, l.map(p => `<button class="row" type="button" data-at="${p.at.join()}" data-name="${esc(p.name)}"><span class="main"><b>${esc(p.name)}</b><small>${esc(p.sub)}</small></span></button>`).join("") || (q.length < 2 ? "" : `<div class="empty">${tripReady() ? tr(`Nothing called “${esc(q)}”.`, `Tidak ada yang bernama “${esc(q)}”.`) : tr("Loading the places…", "Memuat daftar tempat…")}</div>`)); };
+    const suggest = () => {
+        const q = input.value.trim(), l = q.length < 2 ? [] : placesLike(q);
+        put(sug, l.map(p => `<button class="row" type="button" data-at="${p.at.join()}" data-name="${esc(p.name)}">${p.icon}<span class="main"><b>${esc(p.name)}</b><small>${esc(p.sub)}</small></span></button>`).join("") || (q.length < 2 ? "" : tripReady() ? `<div class="empty">${tr(`Nothing called “${esc(q)}”.`, `Tidak ada yang bernama “${esc(q)}”.`)}</div>` : greyRows(3, tr("Loading the places…", "Memuat daftar tempat…"), 34)));
+        if (q.length > 1 && !tripReady())
+            loadTrip().then(() => { if (tripReady() && current === v && input.value)
+                suggest(); });
+    };
+    input.oninput = suggest;
     input.onkeydown = e => { if (e.key === "Enter")
         sug.querySelector("[data-at]")?.click(); };
     const ask = async () => {
@@ -646,7 +687,7 @@ function nearView(o) {
             input.value = "";
             put(sug, "");
         }
-        put(v.$(".cards"), o.failed ? `<div class="group empty">${tr("The walking map could not be loaded. Reload the page to try again.", "Peta jalan kaki gagal dimuat. Muat ulang halaman untuk mencoba lagi.")}</div>` : asks ? "" : list.map(c => {
+        put(v.$(".cards"), o.failed ? `<div class="group empty">${tr("The walking map could not be loaded. Reload the page to try again.", "Peta jalan kaki gagal dimuat. Muat ulang halaman untuk mencoba lagi.")}</div>` : asks ? "" : !o.at || !o.ready ? greyCards(o.at ? tr("Finding stops…", "Mencari halte…") : tr("Finding you…", "Mencari lokasi kamu…")) : list.map(c => {
             const few = o.open.has(c.h.key) || c.lines.length <= FEW_LINES + 1 ? c.lines : c.lines.slice(0, FEW_LINES);
             return `<div class="group" data-card="${esc(c.h.key)}"><button class="row stopcard" type="button" data-stop="${esc(c.h.key)}"><span class="main"><b>${esc(D.stops[c.h.key][0])}</b><small>${kindName(c.h.kind)}</small></span><span class="walk">${onFoot(c) ? ICON.walk : ""}${away(c)}</span></button>${few.map(l => c.from ? firstRow(l, c.from) : lineRow(l, now, onFoot(c) ? c.secs : 0, o.lost, looking)).join("")}` +
                 (few.length < c.lines.length ? `<button class="row more" type="button" data-more="${esc(c.h.key)}">${tr(`${c.lines.length - few.length} more`, `${c.lines.length - few.length} lagi`)}</button>` : c.from === 0 ? `<div class="same">${tr("No buses in the next day", "Tidak ada bus dalam sehari ke depan")}</div>` : c.same ? `<div class="same">${c.lines.length ? tr(`And ${c.same} more, also at closer stops`, `Dan ${c.same} lagi, juga ada di halte yang lebih dekat`) : tr("Same buses as the closer stops", "Bus yang sama dengan halte yang lebih dekat")}</div>` : "") + "</div>";
@@ -687,7 +728,7 @@ function stopView(o) {
         const now = Date.now() / 1000, { lines, off } = boardOf(h, o.got, now), looking = !o.lost && (!o.got || o.got.filling);
         const n = near?.stops.find(x => x.h === h);
         put(v.$("h1"), `<b>${esc(name)}.</b> ${kindName(h.kind)}${n ? `, ${onFoot(n) ? tr(`${away(n)} walk`, `jalan kaki ${away(n)}`) : tr(`${away(n)} away`, `${away(n)} dari sini`)}` : ""}.`);
-        put(v.$(".board"), lines.map(l => lineRow(l, now, n && onFoot(n) ? n.secs : 0, o.lost, looking)).join("") || `<div class="empty">${looking ? tr("Finding buses…", "Mencari bus…") : tr("Nothing runs from here right now.", "Tidak ada bus dari sini saat ini.")}</div>`);
+        put(v.$(".board"), lines.map(l => lineRow(l, now, n && onFoot(n) ? n.secs : 0, o.lost, looking)).join("") || (looking ? greyRows(3, tr("Finding buses…", "Mencari bus…")) : `<div class="empty">${tr("Nothing runs from here right now.", "Tidak ada bus dari sini saat ini.")}</div>`));
         const list = v.$(".off");
         list.hidden = !off.length || looking && !lines.length;
         put(list, `<h2>${tr("Not running now", "Sedang tidak beroperasi")}</h2><div class="chips">${off.map(r => `<button type="button" data-route="${esc(r.id)}">${badge(r)}</button>`).join("")}</div>`);
@@ -742,7 +783,7 @@ const PLAY = svg('<path d="M6.100 2.500v15l13-7.500z" fill="currentColor" stroke
 function camCard(pin) {
     const el = document.createElement("div");
     el.className = "camcard";
-    el.innerHTML = `<div class="vid"><video class="on" muted playsinline disablepictureinpicture></video><video muted playsinline disablepictureinpicture></video><img class="still" alt="" hidden><span class="live"></span>
+    el.innerHTML = `<div class="vid"><video class="on" muted playsinline disablepictureinpicture></video><video muted playsinline disablepictureinpicture></video><img class="still" alt="" hidden>${LINE}<span class="live"></span>
     <button class="playbtn" type="button" data-act="camplay"><span>${PLAY}</span>${tr("Watch live", "Tonton langsung")}</button><button class="stopbtn" type="button" data-act="camstop" aria-label="${tr("Stop the video", "Hentikan video")}" title="${tr("Stop the video", "Hentikan video")}">${STOP}</button>
     <div class="vfoot"><b></b><small></small></div><p class="msg" hidden></p></div>
     <div class="under"><div class="seg views"></div>${pin ? `<button class="round pin" type="button" data-act="pin" aria-pressed="false" title="${tr("Keep this camera", "Tetap di kamera ini")}">${ICON.pin}</button>` : ""}</div>`;
@@ -769,8 +810,15 @@ function camCard(pin) {
                 c.pic = { id, at: 0 };
                 img.hidden = true;
                 img.removeAttribute("src");
-                stillOf(id).then(s => { if (c.pic?.id !== id || c.pic.done || !s)
-                    return; img.onload = () => { if (c.pic?.id === id && !c.pic.done) {
+                const none = () => { if (c.pic?.id === id) {
+                    c.pic.none = true;
+                    c.paint();
+                } };
+                stillOf(id).then(s => { if (c.pic?.id !== id || c.pic.done)
+                    return; if (!s) {
+                    none();
+                    return;
+                } img.onerror = none; img.onload = () => { if (c.pic?.id === id && !c.pic.done) {
                     c.pic.at = s.at;
                     img.hidden = false;
                     c.paint();
@@ -780,16 +828,18 @@ function camCard(pin) {
         },
         paint() {
             el.classList.toggle("watching", c.watch);
+            const wait = c.watch ? null : c.pic, on = q(".vid").classList;
+            on.toggle("fetching", !!wait && !wait.at && !wait.none); // its picture is on its way
             if (!c.watch) {
                 const age = c.pic?.at ? Math.round((Date.now() - c.pic.at) / 1000) : null;
                 put(q(".live"), age == null ? "" : `${tr("Picture", "Gambar")} <em>· ${age < 5 ? tr("just now", "baru saja") : earlier(age)}</em>`);
                 q(".live").className = "live pic";
                 q(".live").hidden = age == null;
-                q(".vid").classList.remove("frozen");
+                on.remove("frozen", "starting");
                 q(".msg").hidden = true;
                 return;
             }
-            const id = c.spot?.v[c.view], st = player.cam === id ? player.state : "loading", lag = player.lag(), behind = lag == null || lag < 4 ? tr("a few seconds", "beberapa detik") : sec(Math.round(lag));
+            const id = c.spot?.v[c.view], st = player.cam === id ? player.state : "loading", lag = player.lag(), behind = lag == null && player.slow ? tr("10–30 seconds", "10–30 detik") : lag == null || lag < 4 ? tr("a few seconds", "beberapa detik") : sec(Math.round(lag));
             if (st === "playing" && c.pic) {
                 c.pic.at = 0;
                 c.pic.done = true;
@@ -798,7 +848,8 @@ function camCard(pin) {
             q(".live").hidden = false; // a stream takes 4-8 s to start: its picture stays meanwhile
             put(q(".live"), st === "playing" ? `${tr("LIVE", "LANGSUNG")} <em>· ${tr(`${behind} behind`, `tertinggal ${behind}`)}${pin && lag != null && Math.abs(lag - behindAt(performance.now())) < 1.5 ? tr(", like the map", ", seperti peta") : ""}</em>` : st === "error" ? "OFFLINE" : st === "switching" ? tr("Loading next camera", "Memuat kamera berikutnya") : tr("Loading", "Memuat"));
             q(".live").className = "live " + st;
-            q(".vid").classList.toggle("frozen", st === "switching");
+            on.toggle("frozen", st === "switching");
+            on.toggle("starting", st === "loading" || st === "switching");
             q(".msg").hidden = st !== "error";
             q(".msg").textContent = tr("This camera isn't sending video right now.", "Kamera ini sedang tidak mengirim video.");
         },
@@ -816,7 +867,7 @@ const samePass = (a, b) => a && b && a.spot === b.spot && Math.abs(a.d - b.d) < 
 // the bus is in the picture. Once it is PAST the camera, the card moves on to the next one, as soon as that one plays.
 function ride(v, e, on) {
     const R = v.ride, now = performance.now(), lag = player.lag(), box = v.$(".ride"), gap = v.$(".camgap"), head = v.$(".camnext"), rows = v.$(".camlist");
-    delayMap(lag != null && player.relay ? Math.min(25, Math.max(BEHIND, lag)) : BEHIND); // the slow relay can't keep up with the map, so the map waits for it
+    delayMap(lag != null && player.slow ? Math.min(25, Math.max(BEHIND, lag)) : BEHIND); // a toll camera can't keep up with the map, so the map waits for it
     const all = on ? camsAhead(e, now, behindAt(now)) : null;
     if (!all && on && R.cur && now - (R.lost ||= now) < 20000) { // off its road for a moment (a detour, a GPS jump): leave the picture alone
         if (v.cam.watch && !player.cam && !box.hidden)
@@ -1062,7 +1113,7 @@ const tight = matchMedia("(max-width: 1100px)");
 let show2 = false; // asked for, on such a screen; forgotten at the next route
 const mapHidden = () => tight.matches ? !show2 : hide2;
 function layout(move = true) {
-    const way = planning() && !!chosen() && !tight.matches, m = shownMode(), showImg = way || !!(route && !mapHidden() && (m === "live" ? lineInfo() : image)), side = $("side"), s2 = $("side2"), g = sheet.matches ? 8 : 16;
+    const way = planning() && !!chosen() && !tight.matches, m = shownMode(), showImg = way || !!(route && !mapHidden() && (m === "live" ? lineInfo() : imageFor)), side = $("side"), s2 = $("side2"), g = sheet.matches ? 8 : 16;
     document.body.classList.toggle("hide1", hide1);
     document.body.classList.toggle("img", showImg);
     if (route)
@@ -1073,7 +1124,7 @@ function layout(move = true) {
     s2.inert = !showImg;
     paintSheet();
     if (showImg && !sheet.matches) { // exactly as wide as the whole image needs, so no empty strip beside it
-        s2.style.width = Math.round(Math.max(280, Math.min(520, innerWidth * .36, (innerHeight - 2 * g - BAR) * viewer.ratio))) + "px";
+        s2.style.width = Math.round(Math.max(280, Math.min(520, innerWidth * .36, (innerHeight - 2 * g - BAR) * (viewer.ratio || .4)))) + "px";
         if (m === "live")
             s2.style.width = Math.min(lineWidth(), innerWidth * .36) + "px";
         if (way)
@@ -1110,6 +1161,8 @@ function imageButton(b) {
         return;
     b.textContent = mapHidden() ? tr("Show route map", "Lihat peta rute") : tr("Hide route map", "Tutup peta rute");
 }
+const waiting = (on) => { $("imgbox").classList.toggle("waiting", on); };
+$("imgbox").insertAdjacentHTML("beforeend", LINE);
 // Gets the panel ready before the camera moves, so it opens at its final width and the camera moves only once.
 function openMap(id, index = 0) {
     showLine(id ? routeById.get(id) : null);
@@ -1130,22 +1183,26 @@ function openMap(id, index = 0) {
     image = null;
     const list = pictures(), tabs = $("imgtabs"), im = new Image();
     im.src = "/route-images/" + encodeURIComponent(list[index].file);
-    let late = false; // slow picture: let the camera go first, then make room for it
+    let late = false; // slow picture: the panel opens with the loading line in it, and the camera goes first
     const ready = im.decode().then(() => {
         if (imageFor !== id || imageIndex !== index)
             return;
         image = im;
+        waiting(false);
         tabs.hidden = list.length < 2; // a few routes have two maps, e.g. Mikrotrans and Layanan AMARI
         put(tabs, list.map((x, i) => `<button type="button" data-i="${i}" class="${i === index ? "on" : ""}">${esc(x.label)}</button>`).join(""));
         layout(late);
         viewer.show(im, mapAlt(id));
-    }).catch(() => { if (imageFor === id) {
+    }).catch(() => { if (imageFor === id && imageIndex === index) {
+        waiting(false);
         mode = "live";
         paintMode();
         layout(late);
     } });
-    return Promise.race([ready, new Promise(r => setTimeout(() => { late = true; if (!image)
-            layout(false); r(); }, 250))]);
+    return Promise.race([ready, new Promise(r => setTimeout(() => { late = true; if (!image && imageFor === id && imageIndex === index) {
+            waiting(true);
+            layout(false);
+        } r(); }, 250))]);
 }
 const mapAlt = (id) => tr("Official map of route ", "Peta resmi rute ") + routeById.get(id).short;
 function paintMode() {
@@ -1197,8 +1254,9 @@ function paintFollow() {
     $("c-north").hidden = !tilted && !(follow && turning);
     placeWx();
 }
-function setFollow(v, ease2 = true) {
-    const was = follow && turning;
+let aim = 0; // the zoom it is on its way to
+function setFollow(v, ease2 = true, zoom) {
+    const was = follow && turning, fresh = !follow, by = zoomTo;
     if (v && !follow)
         turning = preferred;
     follow = v;
@@ -1211,7 +1269,9 @@ function setFollow(v, ease2 = true) {
             setChase(ahead(e));
         else
             endChase(false);
-        map.easeTo({ center: lngLatOf(e), zoom: Math.max(map.getZoom(), turning ? tilted ? 16.4 : 15.6 : nearBus()), ...pose(), duration: 1000, easing: ease });
+        // Close enough to see the bus and its lane. Switching between the two ways keeps the zoom you chose
+        aim = zoom ?? (fresh ? Math.max(map.getZoom(), tilted ? 17.2 : 17) : by ?? (map.isMoving() ? aim : map.getZoom()));
+        map.easeTo({ center: lngLatOf(e), zoom: aim, ...pose(), duration: 1000, easing: ease });
     }
     else if (was) {
         endChase(true);
@@ -1335,7 +1395,7 @@ function usualModel(r) {
 // Tooltip: a title band (the route's colour, or grey for a stop) over a plain body. Bus, line and stop share the layout.
 const band = (r, txt) => `<div class="band"${r ? ` style="background:${r.color};color:${inkOn(r)}"` : ""}>${txt}</div>`;
 const routeBand = (r, id) => band(r, r ? `<b class="code">${esc(r.short)}</b><span>${esc(dash(r.long))}</span>` : `<b class="code">${esc(id || "?")}</b>`);
-const tipBody = (model, txt) => `<div class="body">${model ? `<i class="veh" style="background-image:url(buses/${model}.webp)"></i>` : ""}<span>${txt}</span></div>`;
+const tipBody = (model, txt) => `<div class="body">${model ? `<i class="veh" style="background-image:url(${sideUrl(model)})"></i>` : ""}<span>${txt}</span></div>`;
 // How fast a bus is going: buses.ts measures it from how far it moved between its last two reports (the feed has no speed).
 // Buses on screen report every ~5-10 s, elsewhere every 30-60 s, or minutes when the feed is slow, so those are an average over that time.
 // "" when unknown or out of date. long: with how it was measured (the Details list); short: one line (the hover card).
@@ -1461,7 +1521,7 @@ $("tripbus").onclick = e => openBus(e.currentTarget.dataset.bus);
 $("steps").onclick = e => { const b = e.target.closest("[data-bus],[data-route]"); if (b)
     b.dataset.bus ? openBus(b.dataset.bus) : openRoute(b.dataset.route, true); };
 // ============================== controls ==============================
-[["c-route", "route"], ["c-home", "home"], ["c-in", "plus"], ["c-out", "minus"], ["c-opts", "opts"], ["c-src", "info"], ["hide2", "close"], ["imgzoomin", "plus"], ["imgzoomout", "minus"]].forEach(([id, k]) => $(id).innerHTML = ICON[k]);
+[["c-route", "route"], ["c-home", "home"], ["c-in", "plus"], ["c-out", "minus"], ["c-opts", "opts"], ["c-src", "info"], ["c-git", "git"], ["hide2", "close"], ["imgzoomin", "plus"], ["imgzoomout", "minus"]].forEach(([id, k]) => $(id).innerHTML = ICON[k]);
 const zoomBy = (d) => {
     zoomTo = Math.min(18, Math.max(map.getMinZoom(), (zoomTo ?? map.getZoom()) + d));
     if (follow)
@@ -1481,7 +1541,7 @@ $("c-route").onclick = () => { endChase(false); if (follow)
 // 2D / 3D. In 3D the compass shows north: drag it to turn and tilt the map, click it to face north again.
 const north = $("c-north");
 north.innerHTML = ICON.north;
-const paintTilt = () => { $("c-3d").textContent = tilted ? "2D" : "3D"; $("c-3d").title = tilted ? tr("Back to the flat map", "Kembali ke peta datar") : tr("Tilt the map and raise the buildings", "Miringkan peta dan munculkan gedung"); $("c-3d").setAttribute("aria-label", tilted ? tr("Switch to 2D", "Ganti ke 2D") : tr("Switch to 3D", "Ganti ke 3D")); paintFollow(); };
+const paintTilt = () => { $("c-3d").textContent = tilted ? "2D" : "3D"; $("c-3d").setAttribute("aria-label", tilted ? tr("Switch to 2D", "Ganti ke 2D") : tr("Switch to 3D", "Ganti ke 3D")); paintFollow(); };
 paintTilt();
 $("c-3d").onclick = () => {
     const far = map.getZoom() < 12.5 || (route && !bus && map.getZoom() < 14);
@@ -1517,13 +1577,41 @@ document.addEventListener("pointerdown", e => { if (guiding())
     return; if (!e.target.closest("#opts, #c-opts"))
     opts(false); if (!e.target.closest("#srcs, #c-src"))
     srcs(false); });
-const paintTheme = () => $("theme").querySelectorAll("button").forEach(b => { b.classList.toggle("on", (b.dataset.v === "dark") === dark); b.setAttribute("aria-pressed", String((b.dataset.v === "dark") === dark)); });
-$("theme").onclick = e => { const b = e.target.closest("button"); if (!b)
-    return; setTheme(b.dataset.v === "dark"); paintTheme(); colourBuses(); uploadBuses(); redrawLine(); };
+// Language and theme have a button each on the map, showing what it switches to (like 2D / 3D). A small screen has no room for them, so there they are in Map options
+const name = (id, t) => $(id).setAttribute("aria-label", t);
+const paintTheme = () => {
+    $("theme").querySelectorAll("button").forEach(b => { b.classList.toggle("on", (b.dataset.v === "dark") === dark); b.setAttribute("aria-pressed", String((b.dataset.v === "dark") === dark)); });
+    $("c-theme").innerHTML = dark ? ICON.sun : ICON.moon;
+    name("c-theme", dark ? tr("Switch to light mode", "Ganti ke mode terang") : tr("Switch to dark mode", "Ganti ke mode gelap"));
+};
+$("git").insertAdjacentHTML("afterbegin", ICON.git);
+const useTheme = (d) => { setTheme(d); paintTheme(); colourBuses(); uploadBuses(); redrawLine(); };
+$("theme").onclick = e => { const b = e.target.closest("button"); if (b)
+    useTheme(b.dataset.v === "dark"); };
+$("c-theme").onclick = () => useTheme(!dark);
 paintTheme();
-$("showall").onchange = e => setShow(e.target.checked ? "all" : "lite");
+// Map options: four rows with two choices each. What the map leaves out is said in words, as "off" sounded like no buses at all (owner, 2026-12-29)
+const choice = (id, set) => {
+    const paint = (on) => { $(id).dataset.on = on ? "1" : "0"; $(id).querySelectorAll("button").forEach(b => { const me = (b.dataset.v === "1") === on; b.classList.toggle("on", me); b.setAttribute("aria-pressed", String(me)); }); };
+    $(id).onclick = e => { const b = e.target.closest("button"); if (!b || b.classList.contains("on"))
+        return; paint(b.dataset.v === "1"); set(b.dataset.v === "1"); };
+    return paint;
+};
+const paintBuses = choice("o-buses", on => setShow(on ? "all" : "lite"));
+paintBuses(!lite());
+choice("o-stops", on => { everyStop = on; if (D)
+    syncMap(); })(everyStop);
+choice("o-cams", on => { camsOn = on; save("tj.cams", on); syncCams(); })(camsOn);
+let wxOn = true;
+try {
+    wxOn = localStorage.getItem("tj.wxChips") !== "0";
+}
+catch (e) { }
+choice("o-wx", on => { wxOn = on; showChips(on); })(wxOn);
+initLabels({ tilted: () => tilted, dark: () => dark, route: () => !!route, busy: () => guiding() || $("opts").classList.contains("on") || $("srcs").classList.contains("on") });
 // The other language: every text is written again, and what is open stays open
-const paintLang = () => { $("lang").innerHTML = langSwitch(); };
+const paintLang = () => { $("lang").innerHTML = langSwitch(); $("c-lang").textContent = tr("ID", "EN"); name("c-lang", tr("Switch to Indonesian", "Ganti ke bahasa Inggris")); };
+$("c-lang").onclick = () => setLang(tr("id", "en"));
 $("lang").onclick = e => { const l = e.target.closest("[data-lang]"); if (l) {
     setLang(l.dataset.lang);
     $("lang").querySelector(".on").focus({ preventScroll: true });
@@ -1531,6 +1619,7 @@ $("lang").onclick = e => { const l = e.target.closest("[data-lang]"); if (l) {
 paintLang();
 onLang(() => {
     paintLang();
+    paintTheme();
     paintTilt();
     if (!D || !current)
         return;
@@ -1691,7 +1780,7 @@ async function showMe(what) {
     }
     else { // on the first page
         home();
-        if (what === "options" || what === "language" || what === "weather" && !$("showwx").checked)
+        if (what === "options" || what === "language" && !$("c-lang").offsetParent || what === "weather" && !wxOn)
             opts(true);
     }
 }
@@ -1726,13 +1815,15 @@ function putBack() {
     if (near && !near.name && near.asking == null)
         watchMe();
     if (id && b.follow)
-        setFollow(true);
+        setFollow(true, true, b.at.zoom);
 }
 const guide = (first) => startGuide({
     pick: what => {
         setShow(what === "skip" ? sheet.matches ? "lite" : "all" : what);
         if (camOpen != null)
             up(false);
+        if (what === "skip")
+            showTour(() => guide(false));
         if (what === "trip")
             openTrip();
         else if (what === "all") {
@@ -1745,17 +1836,6 @@ const guide = (first) => startGuide({
     example: () => example || near?.example ? tr("Here is an example. ", "Ini contohnya. ") : "",
 }, first);
 $("again").onclick = () => { opts(false); guide(false); };
-$("allstops").onchange = () => D && syncMap();
-$("showcams").checked = camsOn;
-try {
-    $("showwx").checked = localStorage.getItem("tj.wxChips") !== "0";
-}
-catch (e) { }
-$("showwx").onchange = e => showChips(e.target.checked);
-$("showcams").onchange = e => { camsOn = e.target.checked; try {
-    localStorage.setItem("tj.cams", camsOn ? "1" : "0");
-}
-catch (err) { } syncCams(); };
 document.addEventListener("keydown", e => {
     const typing = e.target.matches("input[type=search]");
     if (e.key === "/" && !typing && D && !guiding() && !howBox.open && !route && !hide1) {
@@ -1905,6 +1985,7 @@ async function loadRoads() {
     redrawLine();
     current?.update();
 }
+FRONT_MODELS.forEach(m => { new Image().src = frontUrl(m); }); // ask for them now, so they are there when the list is
 Promise.all([fetch("data.json").then(r => r.json()), fetch("route_images.json").then(r => r.ok ? r.json() : {}).catch(() => ({})), fetch("cctv.json").then(r => r.ok ? r.json() : null).catch(() => null)]).then(([d, imgs, cams]) => {
     D = d;
     routeImages = imgs;
@@ -1936,7 +2017,7 @@ Promise.all([fetch("data.json").then(r => r.json()), fetch("route_images.json").
     map.setMaxBounds([[network[0] - w, network[1] - h], [network[2] + w, network[3] + h]]);
     syncMap();
     showView(1);
-    $("showall").checked = !lite();
+    paintBuses(!lite());
     if (start === "trip")
         openTrip();
     poll();
@@ -1946,6 +2027,15 @@ Promise.all([fetch("data.json").then(r => r.json()), fetch("route_images.json").
         guide(true);
     initWeather(D, { onChange: () => current?.update(), state: () => ({ follow, hide1 }) });
     setTimeout(warm, 3000); // fetch the video player early, so the first camera only waits for its video
-}).catch(e => { console.error(e); $("side").innerHTML = `<div class="view"><div class="head" style="padding-top:28px"><h1><b>Transjakarta.</b> ${tr("The route data could not be loaded.", "Data rute gagal dimuat.")}</h1><div class="warn">${tr("Open this page through the server", "Buka halaman ini lewat server")}: uv run live_server.py</div></div></div>`; });
+    if (matchMedia("(hover: hover)").matches)
+        setTimeout(() => MODELS.forEach(m => { new Image().src = sideUrl(m); }), 1500); // the buses in the tooltips (90 KB in all)
+}).catch(e => { console.error(e); $("side").innerHTML = `<div class="view"><div class="head" style="padding-top:28px"><h1><b>Transjakarta.</b> ${tr("The route data could not be loaded.", "Data rute gagal dimuat.")}</h1><div class="warn">${MINE || location.protocol === "file:" ? tr("Open this page through the server", "Buka halaman ini lewat server") + ": uv run live_server.py" : tr("Check your connection, then reload this page.", "Periksa koneksi internet kamu, lalu muat ulang halaman ini.")}</div></div></div>`; });
+// The loading line leaves once the streets are drawn. Not map.once("load"): that also waits for the buses' and routes' own layers, which keep changing
+const drawn = () => { if (map.getSource("openmaptiles") && map.isSourceLoaded("openmaptiles")) {
+    map.off("render", drawn);
+    mapReady();
+} };
+map.on("render", drawn);
+setTimeout(mapReady, 20000);
 // For poking around in the browser console (and for tests)
 window.tj = { setLang, player, camsAhead, openCam, lineInfo, headingAt, posAt, map, setTilt, fleet, openRoute, openBus, openTrip, openStop, openNear, get near() { return near; }, trip, chosen, setEnd, setHide2, lngLatOf, viewNow, screenOf, get state() { return { service, route, bus, tripOn, camOpen, follow, turning, hide1, hide2, inset, view: current, liveByRoute }; } };

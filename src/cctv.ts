@@ -1,7 +1,7 @@
 // Traffic cameras on the routes (web/cctv.json, made by build_cctv.py), where they are along a bus's road, and the one video player.
 // Three ways to play a camera, fastest first: Molecool/Bali Tower cameras (ids "balitower-m-…") play Molecool's own low-latency
 // MPEG-TS (mpegts.js, ~1-2 s) with a token the server fetches for us (/api/cctv-token, needs a saved Molecool login); DKI's open
-// Flussonic origins play low-latency HLS directly (~5 s); everything else falls back to cctvnusantara's proxy (unofficial, ~10-20 s).
+// Flussonic origins play low-latency HLS directly (~5 s); toll road cameras play the operator's own HLS, as Bina Marga's page does (~10-20 s).
 // One stream at a time, and only while it is on screen.
 import { X, Y, tripOf, routeTrips, geo, nearest } from "./road.js";
 import { alongAt, alongBehind, spotBehind, ageOf, headingAt, behindAt, BEHIND } from "./buses.js";
@@ -11,14 +11,14 @@ import type { ErrorData, HlsConfig } from "hls.js";
 import type MpegtsLib from "mpegts.js";
 import type { CamAhead, CamPass, CamSpot, CamSpotJson, LiveBus, Pt, Road, RoadSpot, Still } from "./types.js";
 
-const STREAM = (id: string) => "https://cctvnusantara.com/api/stream?id=" + encodeURIComponent(id);
 const isMol = (id: string | null) => typeof id === "string" && id.startsWith("balitower-m-");   // a Molecool / Bali Tower camera (play it direct)
 const NEAR = 35;               // metres: a camera this close to a bus's road is on it (the build keeps cameras within 30 m of the GTFS shape)
 const TOP = 22;                // metres a second, about 80 km/h: no bus here drives faster
 const SPEED = 5;               // metres a second, about 18 km/h, when the bus's own stop times can't tell
 let spots: CamSpot[] = [];
 const byRoute = new Map<string | null, CamSpot[]>();
-const direct = new Map<string, string>();        // camera id -> open operator origin base (DKI's Flussonic), for the ones that play without the proxy
+const direct = new Map<string, string>();        // camera id -> where it plays from: the base of DKI's open origin, or a toll operator's playlist (.m3u8)
+const isList = (u: string) => u.endsWith(".m3u8");
 export function initCams(c: { spots: CamSpotJson[] } | null) {
   spots = (c?.spots || []).map((s, i) => ({ ...s, i, x: X(s.p[1]), y: Y(s.p[0]) }));
   // For a bus: only cameras someone has looked at and found to show the road it drives (s.b, see build_cctv.py). The map shows the others too.
@@ -114,7 +114,7 @@ export function secondsTo(e: LiveBus, d: number, now = performance.now()) {
 }
 // The same for getting a camera ready in time: not later than at the speed it drives now
 export const secondsAtMost = (e: LiveBus, d: number) => Math.min(secondsTo(e, d), d / Math.max(3, e.speed?.kmh! / 3.6 || 0));
-export const far = (m: number) => m < 1000 ? `${m < 300 ? Math.max(10, Math.round(m / 10) * 10) : Math.round(m / 50) * 50} m` : `${num(m / 1000, m < 9950 ? 1 : 0, m < 9950 ? 1 : 0)} km`;
+export const far = (m: number) => m < 975 ? `${m < 300 ? Math.max(10, Math.round(m / 10) * 10) : Math.round(m / 50) * 50} m` : `${num(m / 1000, m < 9950 ? 1 : 0, m < 9950 ? 1 : 0)} km`;
 export const soon = (sec: number) => min(sec < 45 ? "<1" : `~${Math.round(sec / 60)}`);
 
 // ============================== the player ==============================
@@ -122,10 +122,13 @@ export const soon = (sec: number) => min(sec < 45 ? "<1" : `~${Math.round(sec / 
 // while the old one plays on; they cross-fade once the next one plays (owner, 2026-12-19: smooth). hls.js (vendor/) plays the streams; browsers that play HLS themselves do it directly.
 // Light: video downloads only while the card can be seen (tab visible, panel open, card scrolled into view). Out of sight a stream
 // stops downloading; back in sight it jumps to the live edge. One stream at a time (two only for the moment of a switch).
-// Latency, proxy streams: 8 s pieces whose newest picture is already 1-12 s old at the source. A player can't sit less than one piece
-// behind the newest without freezing every piece, so we sit exactly one behind, catch up at 1.25x after a stall: 10-20 s, this source's floor.
+// Latency, toll cameras: 2-10 s pieces, 4-11 s behind by the clocks printed in the pictures (2026-12-30), held at BEHIND too. JORR S's streams say
+// when each picture was taken; the others don't, so hls.js's own distance from the live edge counts, which is TAIL seconds short.
 // Latency, open origins (DKI's Flussonic): low-latency HLS in 1 s parts, could be ~3.5-5 s behind; held near BEHIND like Molecool's.
-const LIVE: Partial<HlsConfig> = { liveSyncDurationCount: 1, liveMaxLatencyDurationCount: 3, maxLiveSyncPlaybackRate: 1.25, maxBufferLength: 16, backBufferLength: 0, capLevelToPlayerSize: true, startFragPrefetch: true };
+const TOLL: Partial<HlsConfig> = { liveSyncDuration: BEHIND - 1.5, liveMaxLatencyDuration: BEHIND + 25, maxLiveSyncPlaybackRate: 1,      // pace() sets the speed
+   maxBufferLength: BEHIND + 12, backBufferLength: 0, capLevelToPlayerSize: true, startFragPrefetch: true };
+const TAIL = 1;
+const delayOf = (h: HlsType | null | undefined) => h?.playingDate ? (Date.now() - h.playingDate.getTime()) / 1000 : h?.latency ? h.latency + TAIL : null;
 const LL: Partial<HlsConfig> = { lowLatencyMode: true, liveSyncDuration: BEHIND - 1.5, liveMaxLatencyDuration: BEHIND + 6, maxLiveSyncPlaybackRate: 1,      // pace() sets the speed
    maxBufferLength: BEHIND + 4, backBufferLength: 0, capLevelToPlayerSize: true, startFragPrefetch: true };
 // Molecool MPEG-TS (mpegts.js) could play 1 s behind, but the bus on the map is BEHIND seconds behind: the bus would cross the picture
@@ -134,7 +137,8 @@ const MOL: MpegtsLib.Config = { enableWorker: true, liveBufferLatencyChasing: fa
 const srcOf = (id: string): { url: string | null; still: string | null; cfg: Partial<HlsConfig> | null; mol?: boolean } => {
   if (isMol(id)) return { url: null, still: null, cfg: null, mol: true };     // the url (with a token) is fetched in load()
   const b = direct.get(id);
-  return b ? { url: b + "/index.ll.m3u8", still: b + "/preview.jpg", cfg: LL } : { url: STREAM(id), still: null, cfg: LIVE };
+  if (!b) return { url: null, still: null, cfg: null };
+  return isList(b) ? { url: b, still: null, cfg: TOLL } : { url: b + "/index.ll.m3u8", still: b + "/preview.jpg", cfg: LL };
 };
 let lib: Promise<void> | null = null, mlib: Promise<void> | null = null, A: Slot | null = null, B: Slot | null = null, front: Slot | null = null, want: string | null = null, onchange: (() => void) | null = null;
 let held = false, off = false, was = false, seen: IntersectionObserver | null = null;  // held: the app says hidden (tab, panel); off: the card is scrolled out of view
@@ -147,14 +151,14 @@ const loadMpegts = () => mlib ||= window.mpegts ? Promise.resolve() : new Promis
 });
 export const warm = () => loadLib().catch(() => {});      // fetch hls.js early, so the first camera doesn't wait for it
 // A camera's current still picture, shown before the video is asked for (tap to play). DKI's open origins have one; Molecool's comes
-// with its token from the server; the cctvnusantara relay has none (null). Remembered for 2 minutes, so going back costs nothing.
+// with its token from the server; toll cameras have none (null). Remembered for 2 minutes, so going back costs nothing.
 // Resolves to { url, at: when it was taken (ms) } or null. The url is unique per fetch, so the browser never shows an older copy.
 const stills = new Map<string, { p: Promise<Still | null>; at: number; none?: boolean }>();
 export function stillOf(id: string) {
   const had = stills.get(id);
   if (had && Date.now() - had.at < (had.none ? 20000 : 120000)) return had.p;
   const at = Date.now(), b = direct.get(id), fresh = (u: string | null): Still | null => (u && { url: u + (u.includes("?") ? "&" : "?") + "t=" + at, at }) as Still | null;
-  const p = (b ? Promise.resolve(b + "/preview.jpg") : isMol(id)
+  const p = (b ? Promise.resolve(isList(b) ? null : b + "/preview.jpg") : isMol(id)
     ? fetch("/api/cctv-token?cam=" + encodeURIComponent(id)).then(r => r.ok ? r.json() : null).then(j => j?.still || null).catch(() => null)
     : Promise.resolve(null)).then(fresh);
   const rec: { p: typeof p; at: number; none?: boolean } = { p, at }; stills.set(id, rec); p.then(x => { if (!x) rec.none = true; });
@@ -186,9 +190,10 @@ async function load(s: Slot, id: string, early = false) {
     if (s !== front && want === id) show(s); emit();
   };
   if (isMol(id)) { loadMol(s, id, fail, gen); return; }
-  playHls(s, id, url!, cfg!, fail, gen);
+  if (!url) { fail(); return; }
+  playHls(s, id, url, cfg!, fail, gen);
 }
-// hls.js (or the browser's own HLS): the DKI open origins and the cctvnusantara relay.
+// hls.js (or the browser's own HLS): the DKI open origins and the toll cameras.
 async function playHls(s: Slot, id: string, url: string, cfg: Partial<HlsConfig>, fail: () => void, gen: number | undefined) {
   const v = s.v;
   try { await loadLib(); } catch (err) { fail(); return; }
@@ -212,15 +217,20 @@ async function playHls(s: Slot, id: string, url: string, cfg: Partial<HlsConfig>
   if (!quiet()) v.play().catch(() => {});
 }
 // Molecool cameras: ask the server for a fresh stream url (it holds the account and the token), then play it with mpegts.js.
-// No token (not logged in, session expired, or an offline camera) -> fall back to the cctvnusantara relay, as before.
+// No token (not logged in, session expired, or an offline camera), or nothing came through: the card says so.
 async function loadMol(s: Slot, id: string, fail: () => void, gen: number | undefined) {
   const v = s.v;
   let url = null;
   try { const r = await fetch("/api/cctv-token?cam=" + encodeURIComponent(id)); if (r.ok) url = new URL((await r.json()).url, location.href).href; } catch (e) {}   // absolute: mpegts.js reads it in a worker
   if (s.cam !== id || s.gen !== gen) return;              // stopped or replaced while we waited
-  if (!url) { playHls(s, id, STREAM(id), LIVE, fail, gen); return; }
+  if (!url) { fail(); return; }
   try { await loadMpegts(); } catch (e) { fail(); return; }
   if (s.cam !== id || s.gen !== gen) return;
+  const none = s.fail = () => {
+    if (s.cam !== id || s.gen !== gen) return;
+    if (v.readyState < 2 && s.mpegts) { try { s.mpegts.destroy(); } catch (e) {} s.mpegts = null; }      // it never sent a picture: let the connection go
+    fail();
+  };
   const connect = () => {
     const mp = s.mpegts = window.mpegts!.createPlayer({ type: "mpegts", isLive: true, url }, MOL), E = window.mpegts!.Events;
     // Broken off, or ended (a live stream has no end; the server or the network let go): connect again. While this one plays out the seconds it
@@ -230,14 +240,15 @@ async function loadMol(s: Slot, id: string, fail: () => void, gen: number | unde
       if (s.mpegts !== mp || s.retry || s.over) return;
       if (s === front && s.state === "playing" && !quiet() && !v.error) { s.over = true; if (due == null || due > 10) load(back()!, id, true); return; }
       if (s.state === "playing") { s.state = "loading"; emit(); }
-      if (++s.tries > 3) { fail(); return; }
+      if (++s.tries > 3) { s.fail!(); return; }
       s.retry = setTimeout(() => {
         s.retry = 0; if (s.mpegts !== mp) return;
         if (quiet()) { s.idle = true; return; }
         start(s);
       }, s.tries === 1 ? 300 : 4000);
     };
-    mp.on(E.ERROR, again); mp.on(E.LOADING_COMPLETE, again);
+    mp.on(E.ERROR, (kind, why) => { if (why === "HttpStatusCodeInvalid" && v.readyState < 2 && s.mpegts === mp) none(); else again(); });      // the server can't reach this camera: asking again won't help
+    mp.on(E.LOADING_COMPLETE, again);
     mp.attachMediaElement(v);
   };
   s.connect = connect; connect();
@@ -273,8 +284,7 @@ function pace(s: Slot | null) {
     s.edge = s.edge == null ? end : Math.max(end, s.edge - .01);      // pieces arrive in bursts: the best recent one counts
     if (v.currentTime < b.start(0) || v.currentTime > b.end(b.length - 1) + 1) v.currentTime = b.start(0) + .05;      // a new connection counts from 0 again
     s.delay = EDGE + now + s.edge - v.currentTime;
-  } else if (s.hls?.playingDate && s.cfg === LL) s.delay = (Date.now() - s.hls.playingDate.getTime()) / 1000;
-  else return;
+  } else { const d = delayOf(s.hls); if (d == null || s.cfg === LL && !s.hls!.playingDate) return; s.delay = d; }
   const over = s.delay - hold;
   if (s.early && s.mpegts) { if (over > -.3 || s.cam === want && front!.over && front!.state !== "playing") { s.early = false; v.play().catch(() => {}); } return; }
   if (over > 5 && ahead > 5) { v.currentTime = Math.min(v.currentTime + over, b.end(b.length - 1) - .5); return; }      // far too late (a long stall): jump
@@ -339,11 +349,12 @@ export const player = {
   lag(): number | null {
     if (quiet() || !front || front.cam !== want || front.state !== "playing") return null;
     if (front.mpegts) return front.delay;
-    const v = front.v, t = front.hls?.playingDate || (v.getStartDate && !isNaN(v.getStartDate() as unknown as number) ? new Date(v.getStartDate().getTime() + v.currentTime * 1000) : null);
+    const v = front.v; if (front.cfg === TOLL && front.hls && !front.hls.playingDate) return delayOf(front.hls);
+    const t = front.hls?.playingDate || (v.getStartDate && !isNaN(v.getStartDate() as unknown as number) ? new Date(v.getStartDate().getTime() + v.currentTime * 1000) : null);
     const sec = t ? Math.max(0, (Date.now() - t.getTime()) / 1000) : null;
     return sec! > 60 ? null : sec;
   },
-  get relay() { return !!front && front.cam === want && front.cfg === LIVE; },      // can't be held to a delay
+  get slow() { return !!front && front.cam === want && front.cfg === TOLL; },      // long pieces: may fall behind, or not know its delay
   set hold(sec: number) { hold = sec; },                         // seconds behind real time the video should be
   set due(sec: number | null) { due = sec; },                           // seconds until the bus is in the picture (null: not known)
   failed(id: string) {                                           // gave no picture just now; or before, and another camera is on: no reason to leave that one for it

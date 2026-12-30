@@ -19,6 +19,12 @@ const RANGES = {
 };
 const BY_SERVICE = { "Mikrotrans": "van", "BRT": "single-blue", "Angkutan Umum Integrasi": "single-red",
     "Transjabodetabek": "single-red", "Royaltrans": "royal-purple", "Bus Wisata": "double-decker" };
+// The buses drawn in front of a service in the list, the most common first. Counted on the live map on 29 Dec 2026; a model under 5% of its service is left out,
+// and so is maxi-blue on BRT, which looks just like single-blue from the front. A service that is not here shows its usual vehicle.
+const FRONTS = { "Angkutan Umum Integrasi": ["single-blue", "medium-red", "single-red"], "BRT": ["single-blue", "artic-blue"],
+    "Transjabodetabek": ["single-red", "single-blue"], "Rusun": ["van", "medium-red"] };
+const frontsOf = (service) => FRONTS[service] || [BY_SERVICE[service] || "medium-red"];
+const FRONT_MODELS = [...new Set([...Object.values(FRONTS).flat(), ...Object.keys(BY_SERVICE).flatMap(frontsOf)])]; // every front picture the list needs
 const VAN_OPERATORS = new Set(["KWK", "KMJ", "KPM", "BDL", "PUS", "LSG", "KMK", "PRM", "KJG", "KLM", "KST"]); // small-bus operators (they also run some Rusun routes)
 const VEHICLE = { "artic-blue": ["Articulated bus, 18 m", "Bus gandeng, 18 m"], "maxi-blue": ["Extra-long bus, 14 m", "Bus ekstra panjang, 14 m"], "single-blue": ["Single bus, 12 m", "Bus tunggal, 12 m"],
     "single-red": ["Metrotrans, 12 m", "Metrotrans, 12 m"], "single-orange": ["Metrotrans, 12 m", "Metrotrans, 12 m"], "medium-red": ["Minitrans, 7 m", "Minitrans, 7 m"],
@@ -53,4 +59,4 @@ function px12(z) {
 }
 // px per metre for a vehicle `len` metres long. Length differences are close to real up close and softened when zoomed out, or a 4 m van would be a speck.
 const pxPerMetre = (len, z) => { const p = px12(z); return p * (len / 12) ** (.55 + .35 * Math.min(1, Math.max(0, (p - 17) / 45))) / len; };
-export { MODELS, vehicleName, vehicleOf, pxPerMetre };
+export { FRONT_MODELS, MODELS, frontsOf, vehicleName, vehicleOf, pxPerMetre };

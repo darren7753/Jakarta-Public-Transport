@@ -1,7 +1,7 @@
 // The phone's bottom panel: low (mostly map), half, or full (mostly details). Drag it by its handle or anywhere on it, or tap the handle.
 // In low and half the panel's own content doesn't scroll: dragging up makes the panel bigger first, like other map apps.
 import { tr } from "./lang.js";
-export const sheet = matchMedia("(max-width: 760px)");
+export const sheet = matchMedia("(max-width: 480px), (max-width: 760px) and (min-height: 481px)"); // the same rule in styles.css. A small phone on its side gets the panel beside the map
 const side = document.getElementById("side"), grab = document.getElementById("grab"), TOP = 52; // TOP: the map left above a full panel
 let stage = "half", changed = (s) => { };
 export const stageNow = () => stage;

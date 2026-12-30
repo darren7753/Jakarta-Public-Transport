@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <title>Transjakarta Live</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231C5DDC'/%3E%3Cpath d='M9 8.5h14a2 2 0 0 1 2 2V22H7V10.500a2 2 0 0 1 2-2z' fill='%23fff'/%3E%3Cpath d='M9.500 11h13v5h-13z' fill='%231C5DDC'/%3E%3Ccircle cx='11' cy='22.500' r='2' fill='%23fff'/%3E%3Ccircle cx='21' cy='22.500' r='2' fill='%23fff'/%3E%3C/svg%3E">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231C5DDC'/%3E%3Cpath d='M9 6h14a3 3 0 0 1 3 3v14H6V9a3 3 0 0 1 3-3zM8 22h4v4H8zM20 22h4v4h-4z' fill='%23fff'/%3E%3Cpath d='M10 10h12v6H10z' fill='%231C5DDC'/%3E%3Cpath d='M8 18h4v3H8zM20 18h4v3h-4z' fill='%23EB30A2'/%3E%3C/svg%3E">
 <script>
 // The language: the last choice, else the browser's own (Javanese and Sundanese get Indonesian)
 try { document.documentElement.lang = localStorage.getItem("tj.lang") || (/^(id|in|jv|su)\b/i.test(navigator.language) ? "id" : "en"); } catch (e) {}
@@ -16,6 +16,7 @@ try { if (localStorage.getItem("tj.theme") === "dark") document.documentElement.
 <link rel="stylesheet" href="styles.css">
 </head>
 <body>
+<script>try { if (localStorage.getItem("tj.hideList") === "1") document.body.classList.add("hide1"); } catch (e) {}</script>
 <div id="stage">
   <div id="map"></div>
   <div id="halo"><i></i></div>
@@ -25,10 +26,17 @@ try { if (localStorage.getItem("tj.theme") === "dark") document.documentElement.
   <button id="tripbus" type="button" title="Your bus: click to open it" hidden></button>
   <div id="wxchips" aria-label="Weather forecast"></div>
   <div id="tip" role="status"></div>
+  <!-- shown until the map has drawn itself (src/loading.ts, which also uses this little line elsewhere). In both languages, as it is there before any code -->
+  <div id="maploading" role="status"><svg class="ln" viewBox="0 -.2 9.5 6.4" aria-hidden="true"><path class="t" d="M.5 5.5H2.5A2 2 0 0 0 4.5 3.5V2.5A2 2 0 0 1 6.5 .5H9"/><path class="s" d="M0 5h1v1h-1zM8.5 0h1v1h-1z"/><path class="b" pathLength="100" d="M.5 5.5H2.5A2 2 0 0 0 4.5 3.5V2.5A2 2 0 0 1 6.5 .5H9"/></svg><span lang="en">Loading the map…</span><span lang="id">Memuat peta…</span></div>
   <a id="osm" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap</a>
 </div>
 
-<aside id="side" class="panel" aria-label="Routes and buses"><button id="grab" type="button"></button></aside>
+<aside id="side" class="panel" aria-label="Routes and buses"><button id="grab" type="button"></button>
+  <!-- the first screen in grey, in the real one's own boxes so nothing jumps, until app.ts has the routes -->
+  <div class="view top boot" data-art="home" aria-hidden="true"><div class="head"><h1><i class="bone" style="width:74%;height:20px;margin-top:5px"></i><i class="bone" style="width:52%;height:20px;margin-top:10px"></i></h1><div class="howlive"><b class="bone" style="width:56%"></b>&nbsp;</div><div class="search"><i class="bone" style="width:100%;height:40px;border-radius:12px"></i></div></div>
+    <div class="scroll"><div class="group"><div class="row"><i class="bone" style="width:36px;height:36px;border-radius:10px"></i><span class="main"><i class="bone" style="width:42%"></i><i class="bone" style="width:78%"></i></span></div><div class="row"><i class="bone" style="width:36px;height:36px;border-radius:10px"></i><span class="main"><i class="bone" style="width:48%"></i><i class="bone" style="width:66%"></i></span></div></div>
+      <div class="group"><div class="row"><i class="bone" style="width:36px;height:36px;border-radius:10px"></i><span class="main"><i class="bone" style="width:46%"></i><i class="bone" style="width:24%"></i></span></div><div class="row"><i class="bone" style="width:36px;height:36px;border-radius:10px"></i><span class="main"><i class="bone" style="width:38%"></i><i class="bone" style="width:22%"></i></span></div><div class="row"><i class="bone" style="width:36px;height:36px;border-radius:10px"></i><span class="main"><i class="bone" style="width:58%"></i><i class="bone" style="width:26%"></i></span></div><div class="row"><i class="bone" style="width:36px;height:36px;border-radius:10px"></i><span class="main"><i class="bone" style="width:34%"></i><i class="bone" style="width:20%"></i></span></div><div class="row"><i class="bone" style="width:36px;height:36px;border-radius:10px"></i><span class="main"><i class="bone" style="width:50%"></i><i class="bone" style="width:24%"></i></span></div><div class="row"><i class="bone" style="width:36px;height:36px;border-radius:10px"></i><span class="main"><i class="bone" style="width:44%"></i><i class="bone" style="width:22%"></i></span></div></div></div></div>
+</aside>
 <button id="show1" class="pill-open" type="button" title="Show the panel"></button>
 
 <section id="side2" class="panel" aria-label="Route map">
@@ -54,29 +62,31 @@ try { if (localStorage.getItem("tj.theme") === "dark") document.documentElement.
 <div id="followbar" class="panel" role="group" aria-label="While following the bus"><div class="seg"><button type="button" data-v="turn" title="The map turns so the bus always heads up">Turn with bus</button><button type="button" data-v="fixed" title="The map does not turn; the bus stays in the centre">Fixed map</button></div></div>
 
 <div id="controls">
-  <div class="ctl"><button id="c-route" type="button" hidden aria-label="Show the whole route" title="Show the whole route"></button><button id="c-home" type="button" aria-label="Show the whole network" title="Show the whole network"></button></div>
-  <div class="ctl"><button id="c-3d" type="button">3D</button><button id="c-north" type="button" hidden aria-label="Compass: click to face north" title="Drag to turn the map, click to face north"></button></div>
-  <div class="ctl"><button id="c-in" type="button" aria-label="Zoom in" title="Zoom in"></button><button id="c-out" type="button" aria-label="Zoom out" title="Zoom out"></button></div>
-  <div class="ctl"><button id="c-opts" type="button" aria-label="Map options" title="Map options" aria-expanded="false" aria-controls="opts"></button></div>
-  <div class="ctl"><button id="c-src" type="button" aria-label="Sources" title="Sources" aria-expanded="false" aria-controls="srcs"></button></div>
+  <div class="ctl"><button id="c-route" type="button" hidden aria-label="Show the whole route"></button><button id="c-home" type="button" aria-label="Show the whole network"></button></div>
+  <div class="ctl"><button id="c-3d" type="button">3D</button><button id="c-north" type="button" hidden aria-label="Compass: click to face north"></button></div>
+  <div class="ctl"><button id="c-in" type="button" aria-label="Zoom in"></button><button id="c-out" type="button" aria-label="Zoom out"></button></div>
+  <div class="ctl"><button id="c-lang" type="button"></button><button id="c-theme" type="button"></button><button id="c-opts" type="button" aria-label="Map options" aria-expanded="false" aria-controls="opts"></button></div>
+  <div class="ctl"><button id="c-src" type="button" aria-label="Sources" aria-expanded="false" aria-controls="srcs"></button></div>
+  <div class="ctl"><a id="c-git" href="https://github.com/darren7753/Jakarta-Public-Transport" target="_blank" rel="noopener" aria-label="Like this map? Give it a star on GitHub"></a></div>
 </div>
 <section id="srcs" class="panel" role="dialog" aria-label="Sources">
   <h2>Sources<small>Where every part of this map comes from</small></h2>
   <ul>
     <li><span class="k">Live buses</span><b>Transjakarta TiJe app API</b><span class="n"><em class="un">Unofficial</em>Live</span><a href="https://transjakarta.co.id/" target="_blank" rel="noopener">transjakarta.co.id</a></li>
     <li><span class="k">Routes, stops, schedule</span><b>Transjakarta GTFS</b><span class="n"><em class="of">Official</em>Version of 20 Nov 2026<br>© 2026 PT Transportasi Jakarta<br><a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, adapted for this map</span><a href="https://gtfs.transjakarta.co.id/" target="_blank" rel="noopener">gtfs.transjakarta.co.id</a></li>
-    <li><span class="k">Fares</span><b>Dishub DKI Jakarta</b><span class="n"><em class="of">Official</em>From 2 Jan 2027, copy of 28 Dec 2026<br>Royaltrans and airport bus: Transjakarta GTFS, 2026</span><a href="https://dishub.jakarta.go.id/dekat-bersahabat-jauh-lebih-hemat-tarif-integrasi-transum-jakarta-rp250-per-kilometer-maksimal-rp10-000/" target="_blank" rel="noopener">dishub.jakarta.go.id</a></li>
+    <li><span class="k">Fares</span><b>Transjakarta, Dishub and JakLingko</b><span class="n"><em class="of">Official</em>From 2 Jan 2027, copy of 29 Dec 2026</span><a href="https://www.instagram.com/p/Dhe0-X0GsvU/" target="_blank" rel="noopener">instagram.com/pt_transjakarta</a><a href="https://jaklingkoindonesia.co.id/simulasi-tarif" target="_blank" rel="noopener">jaklingkoindonesia.co.id</a><a href="https://dishub.jakarta.go.id/dekat-bersahabat-jauh-lebih-hemat-tarif-integrasi-transum-jakarta-rp250-per-kilometer-maksimal-rp10-000/" target="_blank" rel="noopener">dishub.jakarta.go.id</a></li>
     <li><span class="k">Route colours</span><b>Transjakarta</b><span class="n"><em class="of">Official</em>Copy of 17 Dec 2026</span><a href="https://transjakarta.co.id/rute" target="_blank" rel="noopener">transjakarta.co.id/rute</a></li>
     <li><span class="k">Official route maps</span><b>Transjakarta</b><span class="n"><em class="of">Official</em>Copy of 17 Dec 2026</span><a href="https://transjakarta.co.id/rute" target="_blank" rel="noopener">transjakarta.co.id/rute</a></li>
     <li><span class="k">Bus types</span><b>Wikipedia, Commons photos &amp; Damri</b><span class="n"><em class="os">Open source</em>Copy of 17 Dec 2026</span><a href="https://id.wikipedia.org/wiki/Armada_Transjakarta" target="_blank" rel="noopener">id.wikipedia.org</a></li>
     <li><span class="k">Traffic cameras, DKI</span><b>Pemprov DKI Jakarta</b><span class="n"><em class="of">Official</em>Live</span><a href="https://jakcctv.jakarta.go.id/publik" target="_blank" rel="noopener">jakcctv.jakarta.go.id</a></li>
     <li><span class="k">Traffic cameras, Bali Tower</span><b>Molecool</b><span class="n"><em class="of">Account</em>Live</span><a href="https://molecool.id/live-cctv" target="_blank" rel="noopener">molecool.id</a></li>
-    <li><span class="k">Traffic cameras, others</span><b>cctvnusantara.com</b><span class="n"><em class="un">Unofficial</em>Live</span><a href="https://cctvnusantara.com/" target="_blank" rel="noopener">cctvnusantara.com</a></li>
+    <li><span class="k">Traffic cameras, toll roads</span><b>Bina Marga and BPJT</b><span class="n"><em class="of">Official</em>Live<br>List of 30 Dec 2026</span><a href="https://binamarga.pu.go.id/contents/cctv_tol" target="_blank" rel="noopener">binamarga.pu.go.id</a><a href="https://bpjt.pu.go.id/cctv/" target="_blank" rel="noopener">bpjt.pu.go.id</a></li>
     <li><span class="k">Weather</span><b>BMKG</b><span class="n"><em class="of">Official</em>Live</span><a href="https://data.bmkg.go.id/" target="_blank" rel="noopener">data.bmkg.go.id</a></li>
     <li><span class="k">Region codes</span><b>cahyadsn/wilayah</b><span class="n"><em class="os">Open source</em>Copy of 6 Dec 2026</span><a href="https://github.com/cahyadsn/wilayah" target="_blank" rel="noopener">github.com/cahyadsn/wilayah</a></li>
     <li><span class="k">Map</span><b>OpenFreeMap · © OpenMapTiles · © OpenStreetMap contributors</b><span class="n"><em class="os">Open source</em>Live</span><a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">openstreetmap.org/copyright</a></li>
     <li><span class="k">Software</span><b>MapLibre GL JS · hls.js</b><span class="n"><em class="os">Open source</em>Version 5.24.2 · 1.7.4</span><a href="https://maplibre.org/" target="_blank" rel="noopener">maplibre.org</a></li>
     <li><span class="k">Footpaths and places</span><b>OpenStreetMap, via Geofabrik</b><span class="n"><em class="os">Open source</em>Copy of 21 Dec 2026</span><a href="https://download.geofabrik.de/asia/indonesia/java.html" target="_blank" rel="noopener">download.geofabrik.de</a></li>
+    <li><span class="k">House numbers</span><b>Overture Maps, from Meta, Foursquare and others</b><span class="n"><em class="os">Open source</em>Version of 16 Dec 2026</span><a href="https://docs.overturemaps.org/attribution/#places" target="_blank" rel="noopener">docs.overturemaps.org</a></li>
     <li><span class="k">Font</span><b>Plus Jakarta Sans, by Tokotype</b><span class="n"><em class="os">Open source</em>Copy of 29 Dec 2026</span><a href="https://github.com/tokotype/PlusJakartaSans" target="_blank" rel="noopener">github.com/tokotype/PlusJakartaSans</a></li>
     <li><span class="k">Icons</span><b>Material Design Icons · Temaki</b><span class="n"><em class="os">Open source</em>Copy of 3 Dec 2026</span><a href="https://pictogrammers.com/library/mdi/" target="_blank" rel="noopener">pictogrammers.com</a></li>
   </ul>
@@ -84,11 +94,12 @@ try { if (localStorage.getItem("tj.theme") === "dark") document.documentElement.
 <div id="opts" class="panel" role="group" aria-label="Map options">
   <div class="seg" id="theme"><button type="button" data-v="light">Light</button><button type="button" data-v="dark">Dark</button></div>
   <div id="lang"></div>
-  <label class="sw"><span>All buses<small>More data and battery</small></span><input type="checkbox" id="showall" checked><i></i></label>
-  <label class="sw"><span>All stops</span><input type="checkbox" id="allstops"><i></i></label>
-  <label class="sw"><span>Cameras</span><input type="checkbox" id="showcams" checked><i></i></label>
-  <label class="sw"><span>Weather</span><input type="checkbox" id="showwx" checked><i></i></label>
+  <div class="pr" id="o-buses" role="group" aria-label="Buses"><span><b>Buses</b><small class="y">Whole city, uses more data</small><small class="n">Your route, stop or trip</small></span><div class="seg"><button type="button" data-v="1">All</button><button type="button" data-v="0">Only what I open</button></div></div>
+  <div class="pr" id="o-stops" role="group" aria-label="Stops"><span><b>Stops</b><small class="y">Whole city</small><small class="n">Your route, stop or trip</small></span><div class="seg"><button type="button" data-v="1">All</button><button type="button" data-v="0">Only what I open</button></div></div>
+  <div class="pr" id="o-cams" role="group" aria-label="Cameras"><span><b>Cameras</b><small class="y">Tap one to watch</small><small class="n">Not on the map</small></span><div class="seg"><button type="button" data-v="1">Show</button><button type="button" data-v="0">Hide</button></div></div>
+  <div class="pr" id="o-wx" role="group" aria-label="Weather"><span><b>Weather</b><small class="y">Forecast by area</small><small class="n">Warnings still show</small></span><div class="seg"><button type="button" data-v="1">Show</button><button type="button" data-v="0">Hide</button></div></div>
   <button id="again" type="button">Show the guide</button>
+  <a id="git" href="https://github.com/darren7753/Jakarta-Public-Transport" target="_blank" rel="noopener">Like this map? Give it a star</a>
 </div>
 
 <dialog id="guide"></dialog>
@@ -98,7 +109,8 @@ try { if (localStorage.getItem("tj.theme") === "dark") document.documentElement.
 // If something stops the app from starting, say so instead of leaving an empty panel
 addEventListener("error", e => {
   const side = document.getElementById("side");
-  if (side.querySelector(".view, .head")) return;
+  if (side.querySelector(".view:not(.boot), #side > .head")) return;
+  side.querySelector(".boot")?.remove(); document.getElementById("maploading")?.remove();
   const p = document.createElement("div"); p.className = "head"; p.style.paddingTop = "24px";
   const id = document.documentElement.lang === "id";
   p.innerHTML = `<h1><b>Transjakarta.</b> ${id ? "Halaman ini gagal dimulai." : "The page could not start."}</h1><div class="warn"></div>`;

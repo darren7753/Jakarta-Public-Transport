@@ -60,7 +60,7 @@ So I built a dashboard that puts all of that on one map. The long-term goal is t
 
 ### Every bus, or just your trip
 
-The first visit asks one question: plan a trip, or see every bus? Planning a trip loads only the buses that could take you there, which used about a seventh of the data in my test (10 MB an hour instead of 67). **All buses** in Map options switches between the two at any time, and the choice is remembered.
+The first visit asks one question: plan a trip, or see every bus? Planning a trip loads only the buses that could take you there, which used about a seventh of the data in my test (10 MB an hour instead of 67). **Buses** in Map options switches between the two at any time, and the choice is remembered.
 
 Then comes a list of everything the map can do, 17 things on one page. Tap one and the map opens it for real, with a short tip pointing at it. Going back to the list puts everything back as you left it. **Show the guide** in Map options opens the list again.
 
@@ -84,7 +84,7 @@ Open it to see the closest stops, however far they are, the walk to each and wha
 
 ### English or Indonesian
 
-The map starts in your browser's own language. Switch it on the first screen or in Map options; what you have open stays open. Everything is translated, except the names of stops, routes and services.
+The map starts in your browser's own language. Switch it on the first screen or with the **ID** / **EN** button on the map; what you have open stays open. The buttons next to it switch to dark mode and open this repository. On a phone all three are in Map options. Everything is translated, except the names of stops, routes and services.
 
 ### Plan a trip
 
@@ -98,8 +98,9 @@ Pick a start and a destination by typing a place or an address, pasting a Google
 - **The walk is a real walk.** It follows OpenStreetMap's paths, streets and footbridges (23,700 km of them near the stops), not a straight line.
 - **The ride times are measured.** The timetable has every bus at about 12 km/h, even on a toll road. I recorded the whole city (3,900 buses) for 35 minutes and compared: in the city a bus takes about two thirds of the timetable's time, and on long stretches only a third.
 - **The live times are Transjakarta's own.** The planner, the route diagram and the bus panel all show the same arrival times, straight from the feed. They tend to be optimistic: in the same recording, a bus that was "10 minutes" away took about 14.
-- **The fare is worked out for the whole trip.** It uses the fares that start on 2 January 2027: one tap covers 3 hours, Mikrotrans costs IDR 2,000, other Transjakarta buses at most IDR 5,000 and Transjabodetabek IDR 10,000, changes included. A small receipt shows what each bus adds. Where the price isn't certain it says so: Royaltrans and the airport bus only have a 2026 price, and three Royaltrans routes have none.
-- **You don't have to type it exactly.** "Grand Indoensia" finds Grand Indonesia, and a full address with its floor, RT/RW and postcode finds the building or the street. The names come from OpenStreetMap, which has no house numbers here, so an address on a street becomes the middle of that street. For the exact spot, paste a Google Maps link: a shared short link is opened once to see where it leads, and that link is the only thing sent to Google.
+- **The fare is worked out for the whole trip.** It uses the fares that start on 2 January 2027: one tap covers 3 hours, Mikrotrans costs IDR 2,000, other Transjakarta buses at most IDR 5,000 and Transjabodetabek IDR 10,000 (IDR 5,000 between two BRT stops), changes included. A small receipt shows what each bus adds. The 3 hours run from the first tap in to the last one, so getting off later costs nothing extra. The airport buses are paid separately (SH1 IDR 5,000, SH2 IDR 15,000), and so is Royaltrans (IDR 20,000 or 35,000). The sums match [JakLingko's official simulator](https://jaklingkoindonesia.co.id/simulasi-tarif).
+- **You don't have to type it exactly.** "Grand Indoensia" finds Grand Indonesia, and a full address with its floor, RT/RW and postcode finds the building or the street. The names come from OpenStreetMap.
+- **It knows about 66,000 house numbers.** They come from the addresses of shops and offices in Overture Maps, kept only when they lie on the right street and agree with each other. On 1,317 addresses it wasn't tuned on, it found 43% of the numbers, typically 30 m from the right spot instead of 180 m; about 3% of those are more than 1 km off. If a number isn't there, you get the middle of the street. For the exact spot, paste a Google Maps link: a shared short link is opened once to see where it leads, and that link is the only thing sent to Google.
 - **It runs in your browser.** The search is my own version of [RAPTOR](https://www.microsoft.com/en-us/research/publication/round-based-public-transit-routing/), which looks for everywhere you can get with one bus, then two, then three. It takes about 30 ms. I checked it against a slow method that tries everything, on 1,200 random trips: 99.6% came out the same. On top of that it avoids getting off a bus only to catch the same route again, which changes about 1 trip in 65.
 
 It covers Transjakarta and walking only. MRT, LRT and KRL will join when they are on the map.
@@ -118,11 +119,11 @@ It covers Transjakarta and walking only. MRT, LRT and KRL will join when they ar
 <img src="docs/media/camera.jpg" alt="The camera at JPO Jati Padang showing route 6 bus BMP-240368 in the bus lane, a few seconds behind live" width="900">
 </div>
 
-About 640 traffic cameras at 356 spots sit right on the roads the routes use. A camera only counts for a route when it stands on that route's own street, checked against OpenStreetMap, not just near it. That still isn't enough: some of those cameras turned out to show leaves, a coil of cable or another street. So every available picture was looked at (`cctv_review.json`), and a bus's camera card only uses the spots that clearly show its road: 243 of them, on 208 routes. The card opens on the view that shows the bus's side of the road: overpasses have one camera for each direction, and a camera on a pole sees only its own side, so it is skipped for buses going the other way. Which side a view shows comes from 93 real bus passes, recorded by day and read picture by picture, and where no bus came by, from the road's shape.
+About 750 traffic cameras at 463 spots sit right on the roads the routes use. A camera only counts for a route when it stands on that route's own street, checked against OpenStreetMap, not just near it. That still isn't enough: some of those cameras turned out to show leaves, a coil of cable or another street. So every available picture was looked at (`cctv_review.json`), and a bus's camera card only uses the spots that clearly show its road: 337 of them, on 218 routes. The card opens on the view that shows the bus's side of the road: overpasses have one camera for each direction, and a camera on a pole sees only its own side, so it is skipped for buses going the other way. Which side a view shows comes from 93 real bus passes, recorded by day and read picture by picture, and where no bus came by, from the road's shape.
 
 **The video and the map show the same moment.** A bus's position reaches the page a few seconds late and the video almost at once, so left alone the bus would cross the picture before it got there on the map. The bus you open is therefore drawn exactly 12 seconds behind, between two positions that are already known, and the video is held back to the same 12 seconds. Waiting also repairs the GPS: a standing bus's position stays put for a few seconds after it has pulled away, and the report after that gives away when it really left. Compared with what the cameras saw, map and video are typically about 1 second apart. The next camera loads shortly before it is needed and fades in once it plays; a camera that sends nothing is skipped, and a stream that breaks off connects again by itself.
 
-Most cameras come from Bali Tower via Molecool. With a Molecool account (a one-time QR sign-in, `molecool_login.py`), they play straight from Molecool's low-latency MPEG-TS, which arrives **under a second behind real time** — the server fetches each camera's short-lived token and passes the stream through on localhost. The cameras the Jakarta government (Pemprov DKI) publishes openly play straight from the city's own server, which could be about **5 seconds behind**. Both are then held to the map's 12. Without a Molecool login, the Bali Tower cameras fall back to a public relay (~10–20 s), and the map waits for the video instead. To keep it light, a camera first shows one still picture with a play button; video streams only after you tap it, then keeps playing as the card moves to the next cameras until you press stop. One stream runs at a time, two for a moment around a switch, and only while the card is on screen.
+Most cameras come from Bali Tower via Molecool. With a Molecool account (a one-time QR sign-in, `molecool_login.py`), they play straight from Molecool's low-latency MPEG-TS, which arrives **under a second behind real time** — the server fetches each camera's short-lived token and passes the stream through on localhost. The cameras the Jakarta government (Pemprov DKI) publishes openly play straight from the city's own server, which could be about **5 seconds behind**. Cameras along the toll roads play straight from the toll operators, as on Bina Marga's own page, about **5–11 seconds behind**. All of them are then held to the map's 12. Without a Molecool login, the Bali Tower cameras stay dark. To keep it light, a camera first shows one still picture with a play button; video streams only after you tap it, then keeps playing as the card moves to the next cameras until you press stop. One stream runs at a time, two for a moment around a switch, and only while the card is on screen.
 
 ### Nine bus models, baked from 3D
 
@@ -130,7 +131,7 @@ Most cameras come from Bali Tower via Molecool. With a Molecool account (a one-t
 <img src="docs/media/fleet.gif" alt="The nine bus models turning round" width="900">
 </div>
 
-Each bus model is built in three.js, painted in its livery and "photographed" from 48 directions into a sprite sheet. The model is picked from the bus's hull number, not its route, because one route runs many kinds of bus. The map draws the pictures, or the real meshes up close in 3D, with my own WebGL shaders. No three.js runs in the browser.
+Each bus model is built in three.js, painted in its livery and "photographed" from 48 directions into a sprite sheet. Every photograph adds up 22 or more lamps, which gives soft shadows and a sky that mirrors in the windows. The same models make the pictures in the list of services and in the tooltips. The model is picked from the bus's hull number, not its route, because one route runs many kinds of bus. The map draws the pictures, or the real meshes up close in 3D, with my own WebGL shaders. No three.js runs in the browser.
 
 ## The pipeline
 
@@ -142,10 +143,11 @@ flowchart LR
         MQ["TiJe app API (REST)<br/>~3,800 buses,<br/>polled in 2 km circles"]
         GT["Transjakarta GTFS<br/>routes, stops, trips, shapes"]
         RC["transjakarta.co.id/rute<br/>route colours"]
-        CC["Camera lists<br/>cctvnusantara + Pemprov DKI"]
+        CC["Camera lists<br/>Pemprov DKI, Bina Marga, BPJT"]
         OSM["OpenStreetMap<br/>street names, footpaths, places"]
         BM["BMKG open data<br/>forecasts + warnings"]
         WL["Region codes<br/>kelurahan, kecamatan"]
+        OV["Overture Maps<br/>addresses of places"]
     end
 
     subgraph batch["Batch build, Python"]
@@ -154,13 +156,15 @@ flowchart LR
         B2["build_cctv.py"]
         B3["build_weather.py"]
         B4["build_trip.py"]
+        B5["build_addresses.py"]
     end
 
     subgraph files["Static files"]
         F1[("data.json, shapes.json<br/>241 routes · 694 trips")]
-        F2[("cctv.json<br/>356 camera spots")]
+        F2[("cctv.json<br/>463 camera spots")]
         F3[("weather.json<br/>~600 places")]
         F4[("walk.bin, plan.json, places.json<br/>paths, walks between stops,<br/>~77,000 names")]
+        F5[("addresses.json<br/>~66,000 house numbers")]
     end
 
     subgraph server["live_server.py"]
@@ -185,6 +189,8 @@ flowchart LR
     F2 --> APP
     F3 --> APP
     OSM --> B4 --> F4 --> APP
+    B4 --> B5
+    OV --> B5 --> F5 --> APP
     GT --> B4
     API -- "poll every 2 s<br/>only what changed" --> APP
     CC -. "live video (HLS)" .-> APP
@@ -193,9 +199,9 @@ flowchart LR
     classDef job fill:#fff4e0,stroke:#e08a00,color:#222
     classDef data fill:#e6f0ff,stroke:#0060af,color:#222
     classDef live fill:#e3f6e8,stroke:#2e9d4f,color:#222
-    class MQ,GT,CC,OSM,BM,WL src
-    class B0,B1,B2,B3,B4 job
-    class F1,F2,F3,F4 data
+    class MQ,GT,CC,OSM,BM,WL,OV src
+    class B0,B1,B2,B3,B4,B5 job
+    class F1,F2,F3,F4,F5 data
     class SUB,FW,API,APP live
 ```
 
@@ -249,9 +255,10 @@ A few things I learned while building it:
 |---|---|---|---|
 | `build_route_colours.py` | transjakarta.co.id/rute | Reads the colour Transjakarta gives each route on its own route page. The GTFS colours are partly wrong (corridor 7 brown instead of pink, Mikrotrans dark blue instead of cyan) | `route_colours.json` |
 | `build_web_data.py` | Transjakarta GTFS, `route_colours.json` | Joins routes, trips, stops, shapes and frequencies; thins shapes to ~12 m spacing; colours each route as on Transjakarta's site (GTFS colour if it isn't there) | `web/data.json`, `web/shapes.json` |
-| `build_cctv.py` | Camera lists, OpenStreetMap, `cctv_review.json` | Keeps outdoor cameras within 30 m of a route **and** on the route's own street, groups views into spots, attaches the city's direct streams | `web/cctv.json` |
+| `build_cctv.py` | Camera lists, OpenStreetMap, `cctv_places.json`, `cctv_review.json` | Keeps outdoor cameras within 30 m of a route **and** on the route's own street, groups views into spots, attaches the city's and the toll operators' streams | `web/cctv.json` |
 | `build_weather.py` | Region codes, BMKG | Finds every kelurahan in a kecamatan near a stop, in Jakarta and the 8 cities around it, with BMKG's position for each | `web/weather.json` |
 | `build_trip.py` | OpenStreetMap (all of Java, from Geofabrik), GTFS | Turns every walkable street and path near a stop into a small graph (3 MB), finds where each stop meets it and which stops are close enough to change between, and lists ~77,000 names to search for | `web/walk.bin`, `web/plan.json`, `web/places.json` |
+| `build_addresses.py` | Overture Maps places, the streets from `build_trip.py` | Reads the house number out of each place's address, drops those not within 150 m of a street with that name, and where places disagree takes the spot most of them and their neighbours' numbers point to, or none | `web/addresses.json` |
 
 The GTFS feed is **headway-based**: every trip is "every 8 minutes, 05:00 to 22:00", not a timetable. So the live arrival times come from the feed's own ETAs, and the diagram is rebuilt from the trips themselves: every trip is cut into one-way legs, and each direction draws the leg that covers the most service.
 
@@ -286,7 +293,7 @@ BMKG's forecast updates twice a day, so the worker only fetches a place again af
 | Live buses at rush hour | ~3,800 |
 | Routes · trips · stops | 241 · 694 · 7,875 |
 | Bus models | 9, chosen per hull number |
-| Traffic cameras on routes | ~640 at 356 spots |
+| Traffic cameras on routes | ~750 at 463 spots |
 | Walkable paths for trip planning | 23,700 km |
 | Weather places | ~600 kelurahan in Jakarta and the 8 cities around it |
 | Frame rate | steady 60 fps with ~3,900 buses |
@@ -295,7 +302,7 @@ BMKG's forecast updates twice a day, so the worker only fetches a place again af
 
 ## Run it yourself
 
-**With a double-click.** Download this repository (**Code → Download ZIP**, then extract it) and open `Start Mac.command` or `Start Windows.bat`. The first start downloads [uv](https://docs.astral.sh/uv/), Python and the one library by itself, so it needs internet and takes a minute. Then the map opens in your browser. Close the launcher's window to stop it.
+**With a double-click.** Download this repository (**Code → Download ZIP**, then extract it) and open `Start Mac.command` or `Start Windows.bat`. The first start downloads [uv](https://docs.astral.sh/uv/), Python and two small libraries by itself, so it needs internet and takes a minute. Then the map opens in your browser. Close the launcher's window to stop it.
 
 The first time, your system may block a downloaded launcher. On a Mac, go to **System Settings → Privacy & Security → Open Anyway**. On Windows, choose **More info → Run anyway**.
 
@@ -312,7 +319,7 @@ uv run live_server.py          # then open http://127.0.0.1:8765/index.html
 
 With it, buses near where you look appear within seconds and the rest of the city fills in over about a minute; the weather forecast fills in over the first few minutes. `uv run live_server.py --demo-warning` adds two example thunderstorm warnings, so you can see how a warning looks on a clear day.
 
-Optional, for faster cameras: sign in to Molecool once (`uv run --with qrcode --with pillow molecool_login.py`, then scan the QR with the Molecool app). The Bali Tower cameras then play straight from Molecool instead of through a slower public relay. The session is saved in your user folder, never in the project. Molecool ends a session after 24 hours without use, so on a Mac the sign-in also sets up a small background job that opens one Molecool page every 4 hours; `uv run molecool_login.py --remove-check` removes it. If your computer is off for more than a day, sign in again.
+Optional, for most of the cameras: sign in to Molecool once (`uv run --with qrcode --with pillow molecool_login.py`, then scan the QR with the Molecool app). The Bali Tower cameras then play straight from Molecool; without it they stay dark. The session is saved in your user folder, never in the project. Molecool ends a session after 24 hours without use, so on a Mac the sign-in also sets up a small background job that opens one Molecool page every 4 hours; `uv run molecool_login.py --remove-check` removes it. If your computer is off for more than a day, sign in again.
 
 To rebuild the generated files:
 
@@ -325,6 +332,9 @@ uv run build_weather.py        # refresh the weather places (rarely needed)
 # refresh the footpaths and places for the trip planner (also after a new GTFS); downloads ~900 MB
 mkdir -p osm_raw && curl -L -o osm_raw/java.osm.pbf https://download.geofabrik.de/asia/indonesia/java-latest.osm.pbf
 uv run --with osmium build_trip.py
+
+# the house numbers, after build_trip.py; --fetch downloads the newest Overture Maps release (~2 min)
+uv run --with duckdb --with numpy build_addresses.py --fetch
 ```
 
 To change the page's code (you need [Node.js](https://nodejs.org); running the map doesn't):
@@ -343,16 +353,18 @@ The official route-map pictures are not in this repository, so the **Original** 
 ```text
 Start Mac.command     double-click to run the map on a Mac
 Start Windows.bat     the same on Windows
-live_server.py        TiJe API poller (MQTT as a backup), BMKG worker, Molecool camera tokens and HTTP API (Python standard library + paho-mqtt)
+live_server.py        TiJe API poller (MQTT as a backup), BMKG worker, Molecool camera tokens and HTTP API (Python standard library + paho-mqtt + certifi)
 net.py                Web requests that skip an address that does not answer (used by the server and the Molecool sign-in)
 molecool_login.py     Molecool QR sign-in, so camera streams play direct, and the background job that keeps it signed in (Mac)
 build_route_colours.py  transjakarta.co.id/rute → route_colours.json
 build_web_data.py     GTFS + route colours → web/data.json, web/shapes.json
-build_cctv.py         camera lists + OpenStreetMap + cctv_review.json → web/cctv.json
+build_cctv.py         camera lists + OpenStreetMap + cctv_places.json + cctv_review.json → web/cctv.json
+cctv_places.json      names and positions of the Molecool and city cameras, whose own pages give none
 cctv_review.json      what each camera really shows, found by looking at its picture
 build_weather.py      region codes + BMKG → web/weather.json
 build_trip.py         OpenStreetMap + GTFS → web/walk.bin, web/plan.json, web/places.json
-bus_models/           three.js bus models and the script that bakes them into sprite sheets
+build_addresses.py    Overture Maps + OpenStreetMap streets → web/addresses.json
+bus_models/           three.js bus models and the script that bakes them into sprite sheets, close-up pictures and light meshes
 readme_shots.py       takes the pictures and animations in this README, always at the same places and size
 src/                  the page's code in TypeScript
   types.d.ts          the shapes of the data: schedule, bus reports, cameras, weather
@@ -364,6 +376,8 @@ src/                  the page's code in TypeScript
   cctv.ts             camera spots along the road, the video players (mpegts.js for Molecool, hls.js for the rest)
   weather.ts          warnings, forecast chips, time bar
   lang.ts             English or Indonesian, and the switch
+  loading.ts          what shows while something loads
+  labels.ts           what each round button does, beside it under the mouse
   sheet.ts            the panel you drag up and down on a phone
   guide.ts            the first-visit question and the guide to every feature
   trip.ts             plan a trip: the boxes, the ways to go, the steps
@@ -407,14 +421,15 @@ web/                  what the server sends to the browser
 |---|---|---|
 | Live bus positions | Transjakarta TiJe app API | Unofficial |
 | Routes, stops, schedule | [Transjakarta GTFS](https://gtfs.transjakarta.co.id), © 2026 PT Transportasi Jakarta ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)) | Official |
-| Fares | [Dishub DKI Jakarta](https://dishub.jakarta.go.id/dekat-bersahabat-jauh-lebih-hemat-tarif-integrasi-transum-jakarta-rp250-per-kilometer-maksimal-rp10-000/), from 2 January 2027; Royaltrans and the airport bus from the GTFS (2026 prices) | Official |
+| Fares | [Transjakarta](https://www.instagram.com/p/Dhe0-X0GsvU/) and [Dishub DKI Jakarta](https://dishub.jakarta.go.id/dekat-bersahabat-jauh-lebih-hemat-tarif-integrasi-transum-jakarta-rp250-per-kilometer-maksimal-rp10-000/), from 2 January 2027; prices of every route and the rules for changing checked against [JakLingko](https://jaklingkoindonesia.co.id/simulasi-tarif) | Official |
 | Route colours | [Transjakarta route page](https://transjakarta.co.id/rute) | Official |
 | Bus types per hull number | [Wikipedia: Armada Transjakarta](https://id.wikipedia.org/wiki/Armada_Transjakarta), checked against [en.wikipedia](https://en.wikipedia.org/wiki/Transjakarta), [Wikimedia Commons](https://commons.wikimedia.org/wiki/Category:Transjakarta) photos and Damri's delivery counts | Open |
 | Traffic cameras, DKI | [Pemprov DKI Jakarta](https://jakcctv.jakarta.go.id/publik) | Official |
 | Traffic cameras, Bali Tower | [Molecool](https://molecool.id/live-cctv) (with an account) | Operator |
-| Traffic cameras, others | [cctvnusantara.com](https://cctvnusantara.com) | Unofficial |
+| Traffic cameras, toll roads | [Bina Marga](https://binamarga.pu.go.id/contents/cctv_tol) (video from the toll operators) and [BPJT](https://bpjt.pu.go.id/cctv/) (positions) | Official |
 | Weather forecasts and warnings | [BMKG](https://data.bmkg.go.id) | Official |
 | Footpaths and places for the trip planner | [OpenStreetMap](https://www.openstreetmap.org/copyright), via [Geofabrik](https://download.geofabrik.de/asia/indonesia/java.html) | Open |
+| House numbers | [Overture Maps](https://docs.overturemaps.org/attribution/#places) places: Meta, Microsoft and others ([CDLA Permissive 2.0](https://cdla.dev/permissive-2-0/)), Foursquare (© 2024 Foursquare Labs, Inc., [Apache 2.0](https://www.apache.org/licenses/LICENSE-2.0)), AllThePlaces (CC0); only numbers and positions kept | Open |
 | Region codes | [cahyadsn/wilayah](https://github.com/cahyadsn/wilayah) (MIT) | Open |
 | Basemap | [OpenFreeMap](https://openfreemap.org), © [OpenMapTiles](https://openmaptiles.org), © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) | Open |
 | Map library, video players | [MapLibre GL JS](https://maplibre.org) (BSD), [hls.js](https://github.com/video-dev/hls.js) (Apache 2.0), [mpegts.js](https://github.com/xqq/mpegts.js) (MIT) | Open |

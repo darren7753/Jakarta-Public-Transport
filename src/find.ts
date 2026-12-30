@@ -117,6 +117,44 @@ export function loose(entries: Entry[], areas: Area[], text: string): Entry[] {
   return top(res.filter(r => -r[0] + r[1].rank * .12 > best * .65));
 }
 
+// ============================== house numbers ==============================
+// web/addresses.json (build_addresses.py): street -> number, lat, lon, number, lat, lon... A street goes by its key, the same however it is written:
+// no titles, no "raya", "IV" as 4. build_addresses.py reads SKIP and ROMAN (and SHORT) from here, so run it again after a change.
+export type Book = Record<string, (number | string)[]>;
+const SKIP = new Set("jalan raya jenderal letnan mayor brigadir kolonel marsekal laksamana haji hajjah h hj kh kyai kiai dr dokter drs prof profesor ir insinyur teuku tengku rs raden r".split(" "));
+const ROMAN = "i ii iii iv v vi vii viii ix x xi xii xiii xiv xv xvi xvii xviii xix xx".split(" ");
+export const streetKey = (low: string) => low.split(" ").filter(w => !SKIP.has(w)).map(w => ROMAN.includes(w) ? String(ROMAN.indexOf(w) + 1) : w).join("");
+let streets: Map<string, Entry[]> | null = null, streetsOf: Entry[] | null = null;      // key -> the streets it can be
+const NO = /\b(?:no|nomor|nomer)\b[.:\s]*(\d{1,4})(?!\d)\s?(?:([a-z])\b)?/i, END = /^([^,]*\D)\s(\d{1,4})\s?([a-z])?\s*(?:,|$)/i, OTHER = /\b(?:blok|kav|kavling|km|rt|rw|lt|lantai|level|lot|tower|unit)\.?$/i;
+
+export interface Numbered { no: string; found: Entry[]; key: string }      // key: of the street
+// A street with a house number, as typed: where that number is, for each street that may be meant. `like`: what loose() made of the text.
+// null: no house number was typed. Nothing found: we don't have it (guessing from the numbers beside it was wrong as often as right).
+export function numbered(entries: Entry[], areas: Area[], book: Book, text: string, like: Entry[]): Numbered | null {
+  if (streetsOf !== entries) { streets = new Map(); streetsOf = entries; for (const e of entries) if (e.kind === "street") { const k = streetKey(e.low), l = streets.get(k); if (l) l.push(e); else streets.set(k, [e]); } }
+  let m = NO.exec(text), n = m?.[1], c = m?.[2];
+  if (!m) { m = END.exec(text); if (!m || OTHER.test(m[1].trim()) || streets!.has(streetKey(plain(text.split(",")[0])))) return null; n = m[2]; c = m[3]; }      // "Jalan Benda Timur 9" is a street
+  if (!+n!) return null;
+  const from = text.lastIndexOf(",", m.index + m[0].length - 2) + 1; if (from && like[0]?.kind !== "street") like = loose(entries, areas, text.slice(from));      // "Sarinah, Jl. M.H. Thamrin No.11": the street, not the building
+  const first = like.find(e => e.kind === "street"); if (!first) return null;
+  const k = streetKey(first.low), all = streets!.get(k)!, list = book[k] || [], no = String(+n!), letter = (c || "").toLowerCase(), found: Entry[] = [];
+  const hints = text.split(",").slice(1).map(p => plain(p).replace(/^(?:kel|kelurahan) /, "")).flatMap(p => areas.filter(a => plain(a.name) === p).map(a => a.at));
+  const same = like.filter(e => e.kind === "street" && streetKey(e.low) === k), away = (e: Entry) => hints.length ? Math.min(...hints.map(h => metres(h, e.at))) : 0, closest = Math.min(...same.map(away));
+  for (const e of same) {
+    if (away(e) > 3000 && (away(e) > closest || closest > 6000)) continue;      // in another part of town than the one typed; a big kelurahan's middle can be far
+    const twins = all.filter(o => o.low === e.low); let hit: Spot | null = null, d = 4000, name = no;
+    for (const want of letter ? [no + letter, no] : [no]) {
+      for (let i = 0; i < list.length; i += 3) if (String(list[i]) === want) {
+        const at: Spot = [+list[i + 1] / 1e5, +list[i + 2] / 1e5], far = metres(at, e.at);
+        if (far < d && twins.every(o => metres(o.at, at) >= far - 1)) { d = far; hit = at; name = want.toUpperCase(); }      // nearer to this street than to another of that name
+      }
+      if (hit) break;
+    }
+    if (hit && !found.some(o => metres(o.at, hit!) < 60)) found.push({ name: `${e.name} ${name}`, low: `${e.low} ${name.toLowerCase()}`, kind: "address", at: hit, rank: 0 });
+  }
+  return { no: no + letter.toUpperCase(), found, key: k };
+}
+
 // ============================== Google Maps links and coordinates ==============================
 export interface Pasted { at?: Spot; name?: string; ask?: string }      // ask: a short link; only Google knows where it goes. The 0x2e69...:0x... in links is no position: read as an S2 cell it is right to ~8 km only.
 const ok = (lat: number, lon: number): Spot | undefined => isFinite(lat) && isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180 && (lat || lon) ? [lat, lon] : undefined;

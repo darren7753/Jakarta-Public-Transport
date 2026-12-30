@@ -11,10 +11,10 @@ For the trip planner, /api/arrivals?stops=... says which buses are on their way 
 Weather from BMKG's open data: /api/weather/warnings (active warnings around Jakarta, with their areas, fetched when
 asked) and /api/weather/forecasts (every kelurahan in web/weather.json at the next few time steps, fetched in the background).
 
-Molecool/Bali Tower cameras play directly from Molecool at low latency (~1-2 s), instead of through cctvnusantara's slow proxy.
+Molecool/Bali Tower cameras play directly from Molecool at low latency (~1-2 s), through this server.
 That needs a Molecool sign-in (run molecool_login.py; it saves the session in your user folder and keeps it alive). With that session a
 background thread fetches the per-camera stream tokens (they last ~1 h), and /api/cctv-token hands the page a ready stream url.
-No session file -> nothing happens and those cameras just use the old proxy.
+No session file -> nothing happens and those cameras stay dark.
 
 Usage: uv run live_server.py [port]      (default 8765, bound to 127.0.0.1 only)
        uv run live_server.py --demo-warning   (adds an example weather warning over central Jakarta, to see how one looks)
@@ -511,7 +511,7 @@ def mol_harvest():
 
 def mol_worker():
     if not MOL_SESSION.exists():
-        print("molecool: no session file; those cameras use the cctvnusantara proxy. Run molecool_login.py to speed them up.", flush=True)
+        print("molecool: no session file; most cameras stay dark. Run molecool_login.py to turn them on.", flush=True)
         while not MOL_SESSION.exists():                                # a sign-in while the map runs is picked up, no restart needed
             time.sleep(15)
     mol_load_names()
@@ -559,9 +559,19 @@ def mol_stream_url(view_id):
     if not name and view_id.startswith("balitower-m-"):
         name = view_id                                                # fall back to raw id (shouldn't happen once names load)
     tok, at = mol["tokens"].get(name, ("", 0.0)) if name else ("", 0.0)
-    if not tok or time.time() - at > MOL_FRESH:                        # none, or expired: the page falls back to the relay
+    if not tok or time.time() - at > MOL_FRESH:                        # none, or expired: the page says it isn't sending
         return None
     return f"https://cctv.molecool.id/{name}/mpegts?token={tok}"
+
+
+mol_told = {"at": 0.0}
+
+
+def mol_trouble(e):
+    """Say in the log why a camera gave nothing, at most once a minute."""
+    if time.time() - mol_told["at"] > 60:
+        mol_told["at"] = time.time()
+        print("molecool: a camera gave no picture:", e, flush=True)
 
 
 # ============================== weather (BMKG open data) ==============================
@@ -831,6 +841,8 @@ class Handler(SimpleHTTPRequestHandler):
     # refuses to run the page's modules.
     extensions_map = SimpleHTTPRequestHandler.extensions_map | {
         ".html": "text/html", ".css": "text/css", ".js": "text/javascript", ".json": "application/json", ".webp": "image/webp"}
+    timeout = 30                                                       # seconds a connection may say nothing (or not take its answer) before it is closed
+    path = ""                                                          # until a request has been read: a broken one never gets a path
 
     def log_message(self, fmt, *args):
         if not OPEN and not self.path.startswith("/api/"):
@@ -900,8 +912,9 @@ class Handler(SimpleHTTPRequestHandler):
             try:
                 with urlopen(Request(url.replace("/mpegts?", "/preview.jpg?"), headers={"User-Agent": MOL_UA}), timeout=15) as r:
                     data = r.read()
-            except Exception:
-                self.send_error(404 if not url else 502)
+            except Exception as e:
+                mol_trouble(e)
+                self.send_error(502)
                 return
             self.send_response(200)
             self.send_header("Content-Type", "image/jpeg")
@@ -932,13 +945,17 @@ class Handler(SimpleHTTPRequestHandler):
             return
         super().do_GET()
 
+    def list_directory(self, path):
+        self.send_error(404)                                           # a folder isn't a page: don't show what is in it
+
     def stream_molecool(self, url):
         # Pass Molecool's live MPEG-TS straight through to the browser (byte for byte, no re-chunking), so the page can
         # play it same-origin at Molecool's own ~1-2 s latency. The page plays one camera at a time; the connection ends
         # when it switches away (the browser closes it, which shows up here as a write error).
         try:
             up = urlopen(Request(url, headers={"User-Agent": MOL_UA}), timeout=15)
-        except Exception:
+        except Exception as e:
+            mol_trouble(e)
             self.send_error(502)
             return
         try:
@@ -976,6 +993,7 @@ class Handler(SimpleHTTPRequestHandler):
         SHARE_S and the same bytes go to everyone."""
         # the whole city counts as found at 90%: on a slow connection a few circles are always out of date, and the page would never stop "finding"
         filling = need(None, len(TILES) // 10) if routes is None else need(tiles_for(routes))
+        since = since // SHARE_S * SHARE_S if 0 < time.time() - since < FRESH_S else 0 if since < time.time() else since      # few different moments, so few answers to make; after a long pause: everything
         key = (since, int(time.time() / SHARE_S), None if routes is None else tuple(sorted(routes)))
         with share_lock:
             if key not in shared:
@@ -1002,6 +1020,9 @@ class Handler(SimpleHTTPRequestHandler):
     def send_head(self):
         """The page's own files. Text and data go out compressed (less than half the size); pictures already are, and take the usual way."""
         f = Path(self.translate_path(self.path))
+        if "\0" in str(f):                                             # no file has such a name, and Python stops at it
+            self.send_error(404)
+            return None
         if f.suffix not in ZIPPED or not f.is_file() or not self.takes_gzip():
             return super().send_head()
         st = f.stat()

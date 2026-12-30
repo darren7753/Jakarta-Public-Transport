@@ -142,6 +142,13 @@ const map = new maplibregl.Map({
     dragRotate: false, touchPitch: false, renderWorldCopies: false, fadeDuration: 200,
     pixelRatio: Math.min(devicePixelRatio || 1, 2), attributionControl: false,
 });
+// What lies over the map (buses, weather, the minutes near you) goes inside it, so a finger, mouse or wheel that starts on a label still moves the
+// map. Its own taps stay with it: the map must not also open what is under the label.
+["halo", "buses", "tripmarks", "nearmarks", "tripbus", "wxchips"].forEach(id => {
+    const el = document.getElementById(id);
+    map.getCanvasContainer().append(el);
+    ["click", "dblclick", "mousemove", "contextmenu"].forEach(t => el.addEventListener(t, e => e.stopPropagation()));
+});
 const nameMap = () => map.getCanvas().setAttribute("aria-label", tr("Map", "Peta"));
 nameMap();
 onLang(nameMap); // for screen readers

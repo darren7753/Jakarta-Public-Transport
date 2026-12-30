@@ -37,9 +37,10 @@ export interface PlanData {                               // web/plan.json; stop
   at: ([edge: number, off: number, gap: number] | null)[];      // where it meets a path of web/walk.bin
   links: number[][];                                      // [stop, metres, stop, metres, ...]: other stops to change to on foot
   times: Record<string, number[]>;                        // trip id -> seconds from its first stop
-  dear: Record<string, number>;                           // route id -> its own fare in rupiah: Royaltrans and the airport bus. The usual fares are in fare.ts
+  dear: Record<string, number>;                           // route id -> its own fare in rupiah: Royaltrans and SH2. The usual fares and the airport buses are in fare.ts
 }
 export interface PlacesJson { kinds: string[]; n: string[]; k: number[]; p: number[] }      // web/places.json; p: lat, lon, lat, lon... in 1e-5 degrees
+export interface AddressesJson { release: string; a: Record<string, (number | string)[]> }      // web/addresses.json; street key -> number ("14b" with a letter), lat, lon, number... in 1e-5 degrees
 // /api/arrivals?stops=...: the buses on their way to those stops
 export interface ArrivalsAnswer { ts: number; filling: boolean; routes: string[]; at: Record<string, [bus: string, trip: string, t: number, k: number, newer?: string[]][]> }
 
@@ -91,7 +92,7 @@ export interface LiveBus {
 }
 export interface Lens { sb: number; cb: number; sp: number; cp: number; d: number }
 export interface View extends Lens { cx: number; cy: number; ax: number; ay: number; world: number; z: number; solid: number; px: number[] }
-export interface ModelShape { span: number; len: number; wid: number; high: number; first: number; count: number }
+export interface ModelShape { span: number; len: number; wid: number; high: number; first: number; count: number }      // metres its picture covers and its size; where its triangles are (3 corners each, the first 6: its shadow)
 export interface Sheet { size: number; cols: number; frames: number }
 
 // ============================== cameras (cctv.ts, web/cctv.json from build_cctv.py) ==============================

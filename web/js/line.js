@@ -158,7 +158,7 @@ function place(p, e) {
 }
 // ============================== drawing ==============================
 const box = document.getElementById("line");
-const LANE = 30, PITCH = 48, CAP = 34, EDGE = 58; // px: half the gap between lanes, least row height, terminus height, room for its name
+const LANE = 30, PITCH = 48, CAP = 34, EDGE = 58, NAMED = 70, END = 84; // px: half the gap between lanes, least row height, terminus height, room above the first stop (more when its name stands there), room under the last
 const BUS = '<svg width="15" height="15" viewBox="0 0 20 20" aria-hidden="true"><path d="M4.500 15V5.500a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2V15zM4.500 10.500h11M7 15v1.800M13 15v1.800"/></svg>';
 let cur = null, tokens = new Map(), tipKey = null, tipTimer = 0;
 // The key above the diagram. Built from the diagram's own parts, so the two always look the same.
@@ -173,25 +173,31 @@ const legendItems = (kind) => [
     ['<b class="flow"><b></b></b>', tr("On its way", "Di jalan"), tr("The stretch a bus is driving now, from its last stop to its next one", "Ruas yang sedang dilalui bus, dari halte terakhir ke halte berikutnya")],
     [`<b class="tok"><span>${BUS}</span><em>2</em></b>`, tr("2 buses", "2 bus"), tr("Buses too close together to draw apart, with how many", "Bus yang terlalu berdekatan untuk digambar terpisah, dengan jumlahnya")],
 ].map(([pic, text, title]) => `<li title="${title}"><span aria-hidden="true">${pic}</span>${text}</li>`).join("");
-function draw() {
+function draw(top = 0) {
     const p = cur.p, one = !p.up, last = (a) => a.length - 1, n = Math.max(p.down.ids.length, p.up ? p.up.ids.length : 0);
-    const H = Math.max(box.clientHeight - 2 * EDGE - 26, PITCH * (n - 1)), y0 = EDGE, y1 = EDGE + H;
+    const y0 = top || (p.top ? NAMED : EDGE), H = Math.max(box.clientHeight - y0 - END, PITCH * (n - 1)), y1 = y0 + H;
     cur.y = (lane, k) => lane.down ? y0 + k * H / last(lane.ids) : y1 - k * H / last(lane.ids);
     cur.x = lane => one ? 0 : lane.down ? LANE : -LANE;
     const c = mapColour(p.r.color, dark), lanes = [p.down, p.up].filter(Boolean);
     cur.h = box.clientHeight;
+    cur.y0 = y0;
     cur.y1 = y1;
     const cap = (y, id, below, keys) => `<button type="button" class="cap" data-stop="${esc(id)}" data-cap="${keys}" style="top:${y}px">${glyph("terminal", 24)}</button><div class="capname" style="top:${below ? y + CAP / 2 + 8 : y - CAP / 2 - 8}px;${below ? "" : "transform:translate(-50%,-100%)"}">${esc(nameOf(id).replace(/\s\d$/, ""))}<em></em></div>`;
     const isCap = (lane, i) => lane.down ? (i === 0 && p.top) || (i === last(lane.ids) && p.bottom) : (i === 0 && p.bottom) || (i === last(lane.ids) && p.top);
     box.parentElement.style.setProperty("--c", c);
     box.parentElement.style.setProperty("--on", p.r.text);
     legend.innerHTML = legendItems(lanes.flatMap(l => l.ids.slice(1, -1)).filter(id => stopKind(id, "") === "stop").length * 2 > lanes.reduce((s, l) => s + l.ids.length - 2, 0) ? "stop" : "station");
-    box.innerHTML = `<div class="dia${one ? " one" : ""}" style="height:${y1 + EDGE + 26}px">
+    box.innerHTML = `<div class="dia${one ? " one" : ""}" style="height:${y1 + END}px">
     ${lanes.map(l => `<i class="track" data-l="${l.down ? "d" : "u"}" style="left:calc(50% + ${cur.x(l)}px);top:${y0}px;height:${H}px"></i>` +
         l.ids.slice(0, -1).map((_, i) => i % 2 ? "" : `<i class="dir${l.down ? "" : " up"}" data-l="${l.down ? "d" : "u"}" style="left:calc(50% + ${cur.x(l)}px);top:${cur.y(l, i + .5)}px"></i>`).join("")).join("")}
     ${lanes.map(l => l.ids.map((id, i) => isCap(l, i) ? "" : `<button type="button" class="st ${l.down ? "r" : "l"} ${i && i < last(l.ids) ? stopKind(id, "") : "end"}" data-stop="${esc(id)}" data-k="${l.down ? "d" : "u"}${i}" style="top:${cur.y(l, i)}px"><span><span class="nm">${esc(nameOf(id))}</span><em></em></span><i>${i && i < last(l.ids) ? "" : glyph("terminal", 17)}</i></button>`).join("")).join("")}
     ${p.top ? cap(y0, p.down.ids[0], false, `u${last(p.up.ids)} d0`) : ""}${p.bottom ? cap(y1, p.down.ids[last(p.down.ids)], true, `d${last(p.down.ids)} u0`) : ""}
     <p class="note" hidden></p></div>`;
+    const name = p.top && !top ? box.querySelector(".capname") : null; // its time comes later, so this is the name alone: 18 px a line
+    if (name && name.offsetHeight > 20) {
+        draw(NAMED + name.offsetHeight - 18);
+        return;
+    } // a long name takes two lines: once more, with room for it
     cur.st = new Map([...box.querySelectorAll("[data-k]")].map(el => [el.dataset.k, el]));
     cur.caps = [...box.querySelectorAll("[data-cap]")].map(el => [el, el.nextElementSibling.querySelector("em"), el.dataset.cap.split(" ")]);
     cur.note = box.querySelector(".note");
@@ -295,7 +301,7 @@ export function updateLine(selected = null) {
         k.el.style.transform = `translate3d(${x}px,${b.y.toFixed(1)}px,0)`;
         k.y = b.y;
         k.lane = b.lane;
-        k.el.className = `tok${far ? "" : " glide"}${b.lane.down ? "" : " up"}${b.at ? " at" : ""}${Math.min(b.y - EDGE, cur.y1 - b.y) < 24 ? " edge" : ""}${b.id === selected ? " sel" : ""}`;
+        k.el.className = `tok${far ? "" : " glide"}${b.lane.down ? "" : " up"}${b.at ? " at" : ""}${Math.min(b.y - cur.y0, cur.y1 - b.y) < 24 ? " edge" : ""}${b.id === selected ? " sel" : ""}`;
         const count = g.group.length, em = k.el.querySelector("em");
         em.textContent = (count > 1 ? count : "");
         em.hidden = count < 2;
@@ -374,7 +380,7 @@ function renderTip() {
     const html = `<div class="band">${glyph(cap ? "terminal" : stopKind(anchor.dataset.stop, ""), 15)}<span>${esc(nameOf(anchor.dataset.stop))}</span>${to ? `<small>${tr("to", "ke")} ${esc(to)}</small>` : ""}</div>` +
         list.map(b => {
             const e = fleet.get(b.id), m = e && MODELS[e.kind];
-            return `<button type="button" data-pick="${esc(b.id)}">${m ? `<i class="veh" style="background-image:url(buses/${m}.webp)"></i>` : ""}<span><b>${esc(b.id)}</b><small>${m ? vehicleName(m) : ""}</small></span>` +
+            return `<button type="button" data-pick="${esc(b.id)}">${m ? `<i class="veh" style="background-image:url(buses/${m}-side.webp)"></i>` : ""}<span><b>${esc(b.id)}</b><small>${m ? vehicleName(m) : ""}</small></span>` +
                 `<span class="t"><b>${b.eta == null ? tr("Next", "Berikutnya") : b.eta < 1 ? tr("Now", "Sekarang") : clock(b.recv, b.eta)}</b><small>${b.eta >= 1 ? min(b.eta) : ""}</small></span></button>`;
         }).join("") +
         `<p>${tr("Click a bus to select it", "Klik bus untuk memilihnya")}</p>`;

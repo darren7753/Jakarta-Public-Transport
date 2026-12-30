@@ -1,41 +1,50 @@
 """Traffic cameras on Transjakarta routes -> web/cctv.json for the map app.
 
-Usage: uv run build_cctv.py            fetch the camera list again, then build
-       uv run build_cctv.py --offline  build from the copy saved last time (cctv_raw/cameras.json)
+Usage: uv run build_cctv.py            fetch the lists again, then build
+       uv run build_cctv.py --offline  build from the copies saved last time (cctv_raw/)
 
-The list comes from cctvnusantara.com, an aggregator of public cameras (Bali Tower / Molecool, Dishub, Bina Marga...).
-Its API is unofficial: fetch it rarely (one request per build) and keep the raw copy.
+Every camera comes from whoever runs or publishes it:
+  Molecool / Bali Tower  played through live_server.py with the owner's account
+  Pemprov DKI            the city's public page, jakcctv.jakarta.go.id
+  toll roads             BPJT, the toll road authority (bpjt.pu.go.id/cctv), for the positions, and Bina Marga (binamarga.pu.go.id/contents/cctv_tol)
+                         for the operators' own streams: BPJT lists those too, but its copy was months old and most had moved
+Molecool and DKI give no positions. Those are in cctv_places.json: {view id: [name, lat, lon]}, collected on 6 December 2026 and kept by hand since.
 Whether a camera really shows the road can only be seen: cctv_review.json holds what was found looking at every picture. Cameras that show
 something else are left out; a bus's camera card uses only the good ones, on the routes whose road they show ("b" in the output).
-A camera is kept when it is within MAX_M metres of a route's shape, plays as HLS video, looks at a road (not indoors), and stands on
+A camera is kept when it is within MAX_M metres of a route's shape and stands on
 the street the route itself drives along (matched against OpenStreetMap streets, cached in cctv_raw/roads.json).
 Cameras a few metres apart (two or four views of one junction) become one spot.
 """
+import html
 import json
 import math
 import re
 import sys
+import urllib.error
 import urllib.request
 from collections import Counter, defaultdict
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 from pathlib import Path
 
-URL = "https://cctvnusantara.com/api/cameras"
-RAW = Path("cctv_raw/cameras.json")
+import net  # noqa: F401  (makes urlopen know the newer certificates)
+
+TOLL_URL = "https://bpjt.pu.go.id/cctv/"
+TOLL_ROAD_URL = "https://binamarga.pu.go.id/contents/cctv_tol/?id_ruas="
+TOLL_RAW = Path("cctv_raw/toll.json")
+PLACES = json.loads(Path("cctv_places.json").read_text(encoding="utf-8"))
 DATA = Path("web/data.json")
 OUT = Path("web/cctv.json")
 REVIEW = json.loads(Path("cctv_review.json").read_text(encoding="utf-8"))
 GOOD, BAD = set(REVIEW["good"]), set(REVIEW["bad"])
 # DKI's own public CCTV page (jakcctv.jakarta.go.id) embeds these streams openly, with no token. Its Flussonic origin
-# serves low-latency HLS (~3-4 s behind) and a real preview.jpg, so our player can read them directly instead of via the
-# cctvnusantara proxy. We match a cctvnusantara "jakcctv-..." id to the exact origin stream name by its 6-digit site code.
+# serves low-latency HLS (~3-4 s behind) and a real preview.jpg, so our player reads them directly. A "jakcctv-..." id in
+# cctv_places.json is matched to the exact stream name by its 6-digit site code.
 JAK_URL = "https://jakcctv.jakarta.go.id/publik/data"
 JAK_RAW = Path("cctv_raw/jakcctv.json")
 DKI_ORIGIN = "https://dki-jkt.balitower.co.id:7028"
 MAX_M = 30                      # how close to a route a camera must be (the owner's choice, 2026-12-06)
 SPOT_M = 25                     # cameras closer than this are views of one spot
-INDOOR = {"pengadilan", "gedung"}                        # court rooms, building interiors
-TOLL = {"tol", "jalan-tol"}
 TOLL_ROUTES = {"Royaltrans", "Transjabodetabek"}         # the only services that drive on toll roads; elsewhere a toll camera
                                                          # near a route is usually on the elevated road above it
 
@@ -43,13 +52,47 @@ TOLL_ROUTES = {"Royaltrans", "Transjabodetabek"}         # the only services tha
 X = lambda lon: (lon - 106.8) * 110600
 Y = lambda lat: (lat + 6.2) * 110900
 
-if "--offline" not in sys.argv:
-    req = urllib.request.Request(URL, headers={"User-Agent": "Mozilla/5.0", "Accept": "application/json"})
+
+
+def near_jakarta(c):
+    """(lat, lon) of a camera in BPJT's list, or None when it has none or is far from every route."""
+    try:
+        lat, lon = float(c["lat"]), float(c["lon"])
+    except (TypeError, ValueError):
+        return None
+    while abs(lat) > 90:                                      # a few are written without the decimal point: -6183023, 106932242
+        lat /= 10
+    while abs(lon) > 180:
+        lon /= 10
+    return (lat, lon) if -6.75 < lat < -5.9 and 106.3 < lon < 107.3 else None
+
+
+slug = lambda s: re.sub(r"[^a-z0-9]+", "-", s.lower()).strip("-")
+
+
+def road_streams(road):
+    """A toll road's page at Bina Marga: [[camera name, stream], ...]"""
+    req = urllib.request.Request(TOLL_ROAD_URL + road, headers={"User-Agent": "Mozilla/5.0"})
     with urllib.request.urlopen(req, timeout=60) as r:
-        body = json.load(r)
-    RAW.parent.mkdir(exist_ok=True)
-    body["fetchedAt"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
-    RAW.write_text(json.dumps(body, ensure_ascii=False))
+        page = r.read().decode("utf-8", "replace")
+    text = lambda h: " ".join(html.unescape(re.sub(r"<[^>]*>", " ", h)).split())
+    return [[text(name), url.strip()] for url, name in re.findall(r'<source[^>]*src="([^"]*)".*?<h5[^>]*>(.*?)</h5>', page, re.S)]
+
+
+if "--offline" not in sys.argv:
+    now = datetime.now(timezone.utc).isoformat(timespec="seconds")
+    TOLL_RAW.parent.mkdir(exist_ok=True)
+    # the page carries the whole list: const allStreams = {road: [camera, ...]}
+    req = urllib.request.Request(TOLL_URL, headers={"User-Agent": "Mozilla/5.0"})
+    with urllib.request.urlopen(req, timeout=60) as r:
+        page = r.read().decode("utf-8", "replace")
+    mark = "const allStreams = "
+    roads, _ = json.JSONDecoder().raw_decode(page[page.index(mark) + len(mark):])
+    listed = [c for road in roads.values() for c in road if near_jakarta(c)]
+    names = sorted({slug(c["nama_ruas"]) for c in listed})
+    with ThreadPoolExecutor(4) as pool:
+        streams = dict(zip(names, pool.map(road_streams, names)))
+    TOLL_RAW.write_text(json.dumps({"fetchedAt": now, "cameras": listed, "streams": streams}, ensure_ascii=False))
     # the city's public list, for the exact (openly playable) origin stream names
     pages, seen = [], set()
     for pg in range(1, 15):
@@ -60,9 +103,50 @@ if "--offline" not in sys.argv:
         if not fresh:
             break
         seen.update(fresh); pages.append(cards)
-    JAK_RAW.write_text(json.dumps({"cards": pages, "fetchedAt": body["fetchedAt"]}, ensure_ascii=False))
-raw = json.loads(RAW.read_text())
-cams = raw["cameras"]
+    JAK_RAW.write_text(json.dumps({"cards": pages, "fetchedAt": now}, ensure_ascii=False))
+
+
+def toll_name(c):
+    """"JORR S" + "JORRS KM 20+300" -> "Tol JORR S KM 20+300"; the operators' own short names of the road are left out."""
+    road = re.sub(r"\s*\(.*| Seksi \d+$", "", c["nama_ruas"]).replace(" - ", "-").strip()
+    spot = " ".join(re.sub(r"[|.]", " ", c["nama_km"] or c["nama_segment"]).split())
+    m = re.search(r"\bKM\b|\d+\+\d|\b(GT|SS|ON|OFF|RAMP|TUNNEL|POOL|LOOP|GERBANG)\b", spot, re.I)
+    spot = spot[m.start():] if m else spot.removeprefix("JAGORAWI ")
+    spot = re.sub(r"^(KM )?(\d+)\s*\+\s*(\d+)\s*", lambda m: f"KM {int(m[2])}+{m[3]} ", spot, flags=re.I).strip()
+    if "MBZ" in road:                                         # every one there ends in L, for layang (elevated)
+        spot = spot.removesuffix(" L")
+    keep = {"KM", "GT", "SS", "MBZ", "BSD", "JPO", "A", "B"}
+    spot = re.sub(r"\bCKR BRT\b", "CIKARANG BARAT", re.sub(r"\bPGB\b", "PONDOK GEDE BARAT", spot.removesuffix(" ENTR")))
+    spot = re.sub(r"^(On Ramp .*) On Ramp$", r"\1", spot)
+    spot = " ".join(w if w in keep or not w.replace("-", "").isalpha() else w.title() for w in spot.split())
+    return f"{'' if road.startswith('Jalan') else 'Tol '}{road} {spot}"
+
+
+def toll_cams(rows, streams):
+    """BPJT's cameras with the stream Bina Marga has for each, found by name. One for each stream: a camera where two stretches of road
+    meet is listed for both."""
+    same = lambda s: re.sub(r"[^A-Z0-9+]", "", s.upper())
+    urls = {(road, same(name)): url for road, cams in streams.items() for name, url in cams}
+    seen = set()
+    for c in rows:
+        url = urls.get((slug(c["nama_ruas"]), same(c["nama_km"] + c["nama_segment"])), "")
+        if not url.startswith("https://"):
+            why["toll camera without a stream at Bina Marga"] += 1; continue
+        if url in seen:
+            continue
+        seen.add(url)
+        name, (lat, lon) = toll_name(c), near_jakarta(c)
+        yield {"id": "tol-" + slug(name.removeprefix("Tol ")), "nama": name, "lat": lat, "lng": lon, "url": url, "sumber": "Bina Marga / BPJT"}
+
+
+why = Counter()
+toll = json.loads(TOLL_RAW.read_text(encoding="utf-8"))
+cams = [{"id": i, "nama": n, "lat": a, "lng": b, "sumber": "Molecool / Bali Tower" if i.startswith("balitower-") else "Pemprov DKI Jakarta"}
+        for i, (n, a, b) in PLACES.items()]
+twice = Counter()
+for c in toll_cams(toll["cameras"], toll["streams"]):
+    twice[c["id"]] += 1
+    cams.append({**c, "id": c["id"] + (f"-{twice[c['id']]}" if twice[c["id"]] > 1 else "")})
 D = json.loads(DATA.read_text())
 D["shapes"] = json.loads(Path("web/shapes.json").read_text())
 
@@ -77,7 +161,7 @@ for block in jak.get("cards", []):
 
 
 def direct_url(cam_id):
-    """The open DKI origin for a cctvnusantara 'jakcctv-...' id, or None to keep using the proxy."""
+    """The open DKI origin for a 'jakcctv-...' id, or None."""
     m = re.search(r"jakcctv-(\d+)-.*-cctv-(\d+)", cam_id)
     if not m:
         return None
@@ -109,23 +193,20 @@ def routes_near(lat, lon):
     return {rid for x1, y1, x2, y2, rid in grid.get((int(px // CELL), int(py // CELL)), ()) if seg_dist(px, py, x1, y1, x2, y2) <= MAX_M}
 
 
-kept, why = [], Counter()
+kept = []
 for c in cams:
     if c.get("id") in REVIEW["place"]:                        # its listed position is off
         c["lat"], c["lng"] = REVIEW["place"][c["id"]]
-    lat, lon = c.get("lat"), c.get("lng")
-    if not isinstance(lat, (int, float)) or not isinstance(lon, (int, float)):
-        why["no position"] += 1; continue
+    c["nama"] = REVIEW["names"].get(c["id"], c["nama"])
+    lat, lon = c["lat"], c["lng"]
     rs = routes_near(lat, lon)
     if not rs:
         continue
-    if c.get("kategori") in INDOOR:
-        why["indoor"] += 1; continue
     if c["id"] in BAD:
         why["shows something else (cctv_review.json)"] += 1; continue
-    if c.get("tipe") != "hls":
-        why["not HLS video"] += 1; continue
-    if c.get("kategori") in TOLL or c.get("kota") == "tol":
+    if c["id"].startswith("jakcctv-") and not direct_url(c["id"]):
+        why["no longer on the city's page"] += 1; continue
+    if c.get("url"):                                         # a toll road camera
         rs = {r for r in rs if rtype[r] in TOLL_ROUTES}
         if not rs:
             why["toll road above a street route"] += 1; continue
@@ -251,6 +332,30 @@ for c in kept:
 kept = [c for c in kept if c["routes"]]
 why["not on the route's own road"] = before - len(kept)
 
+
+# ---- Toll cameras that are switched off at the operator ----
+# Their pages keep listing them. Asked twice; only "there is no such video" counts, a busy or slow server doesn't.
+def gone(c):
+    for _ in range(2):
+        try:
+            urllib.request.urlopen(urllib.request.Request(c["url"], headers={"User-Agent": "Mozilla/5.0"}), timeout=10).close()
+            return False
+        except urllib.error.HTTPError as e:
+            if e.code != 404:
+                return False
+        except OSError:
+            return False
+    return True
+
+
+if "--offline" not in sys.argv:
+    with ThreadPoolExecutor(12) as pool:
+        toll["off"] = [c["url"] for c, off in zip(kept, pool.map(lambda c: bool(c.get("url")) and gone(c), kept)) if off]
+    TOLL_RAW.write_text(json.dumps(toll, ensure_ascii=False))
+before = len(kept)
+kept = [c for c in kept if c.get("url") not in toll.get("off", [])]
+why["toll camera that is switched off"] = before - len(kept)
+
 apart = lambda a, b: abs((a - b + 180) % 360 - 180)            # between two headings
 
 
@@ -298,7 +403,7 @@ for s in sorted(spots, key=lambda s: (s["base"] or s["g"][0]["nama"], s["g"][0][
         "p": [round(sum(c["lat"] for c in g) / len(g), 6), round(sum(c["lng"] for c in g) / len(g), 6)],
         "v": [c["id"] for c in g],
         "r": sorted(set().union(*(c["routes"] for c in g)), key=lambda r: (len(r), r)),
-        "src": Counter(c.get("sumber") or c.get("kotaNama") or "" for c in g).most_common(1)[0][0],
+        "src": Counter(c["sumber"] for c in g).most_common(1)[0][0],
     }
     sure = set()                                              # the routes whose road a good camera here shows
     for c in g:
@@ -310,12 +415,13 @@ for s in sorted(spots, key=lambda s: (s["base"] or s["g"][0]["nama"], s["g"][0][
                       if c["id"] in REVIEW["hides"] else REVIEW["shows"].get(c["id"], []) for c in g]
     if any(c["id"].startswith("balitower-m-") for c in g):    # Molecool's own name of each view's stream (live_server.py looks its token up by it)
         entry["m"] = [c["nama"].replace(" ", "-") if c["id"].startswith("balitower-m-") else None for c in g]
-    direct = [direct_url(c["id"]) for c in g]                 # open origin per view, aligned with "v"; None = play via the proxy
+    # where each view plays from, aligned with "v": DKI's open origin, or a toll operator's playlist (.m3u8). None: Molecool, through our server
+    direct = [c.get("url") or direct_url(c["id"]) for c in g]
     if any(direct):
         entry["d"] = direct
     out.append(entry)
 
-OUT.write_text(json.dumps({"fetched": raw.get("fetchedAt") or raw.get("generatedAt"), "source": "cctvnusantara.com", "max_m": MAX_M, "spots": out},
+OUT.write_text(json.dumps({"fetched": toll["fetchedAt"], "max_m": MAX_M, "spots": out},
                           ensure_ascii=False, separators=(",", ":")))
 covered = set().union(*(s["r"] for s in out))
 print(f"{len(cams)} cameras in the list; {len(kept)} kept at {len(out)} spots (within {MAX_M} m of a route)")
@@ -325,5 +431,5 @@ direct_spots = sum(1 for s in out if s.get("d"))
 direct_views = sum(1 for s in out for u in s.get("d") or [] if u)
 new = [c["id"] for c in kept if c["id"] not in GOOD and c["id"] not in REVIEW["poor"]]
 print(f"{sum(1 for s in out if s['b'])} spots good enough for a bus's camera card, on {len(set().union(*(s['b'] for s in out)))} routes; {len(new)} cameras nobody has looked at yet")
-print(f"{direct_views} views at {direct_spots} spots play directly from the open DKI origin ({DKI_ORIGIN})")
+print(f"{direct_views} views at {direct_spots} spots play straight from DKI or a toll operator, the others through Molecool")
 print(f"wrote {OUT} ({OUT.stat().st_size // 1024} KB)")

@@ -12,7 +12,7 @@
   --minor: #ffcc00; --moderate: #ff9500; --severe: #ff3b30; --severe-ink: #d70015;   /* BMKG warning severity */
   --shadow: 0 0 0 .5px rgba(0, 0, 0, .08), 0 12px 40px rgba(0, 0, 0, .13);
   --spring: cubic-bezier(.32, .72, 0, 1);
-  --gap: 16px; --side: 380px;
+  --gap: 16px; --side: 380px; --follow: min(250px, calc(100vw - var(--in-l, 0px) - var(--in-r, 0px) - 84px));
   color-scheme: light;
 }
 :root[data-theme="dark"] {
@@ -36,7 +36,7 @@ svg { display: block; fill: none; stroke: currentColor; stroke-width: 1.8; strok
 
 /* ---------- map ---------- */
 #stage { position: fixed; inset: 0; isolation: isolate; overflow: hidden; }
-#map { position: absolute; inset: 0; }
+#map { position: absolute; inset: 0; font: inherit; }
 #buses { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 #halo { position: absolute; left: 0; top: 0; pointer-events: none; opacity: 0; transition: opacity .3s; will-change: transform; }
 #halo.on { opacity: 1; }
@@ -44,7 +44,8 @@ svg { display: block; fill: none; stroke: currentColor; stroke-width: 1.8; strok
 #halo::before { content: ""; position: absolute; width: 38px; height: 38px; margin: -19px; border-radius: 50%; background: var(--accent); opacity: .2; }
 #halo.on i { animation: pulse 2.2s cubic-bezier(.2, .6, .3, 1) infinite; }
 @keyframes pulse { from { transform: scale(.3); opacity: .42; } to { transform: scale(1); opacity: 0; } }
-#tip { position: absolute; left: 0; top: 0; width: max-content; min-width: 200px; max-width: min(320px, calc(100vw - 16px)); border-radius: 13px; overflow: hidden;
+/* As wide as its longest line: every line stays on one line, and is only cut off (…) if the window itself is too narrow. */
+#tip { position: absolute; left: 0; top: 0; width: max-content; min-width: 200px; max-width: calc(100vw - 16px); white-space: nowrap; border-radius: 13px; overflow: hidden;
        background: var(--card); box-shadow: var(--shadow); font-size: 13px; pointer-events: none; opacity: 0; transition: opacity .14s; will-change: transform; }
 #tip.on { opacity: 1; }
 #tip b { font-weight: 600; } #tip small { display: block; font-size: 12px; color: var(--ink2); }
@@ -53,10 +54,11 @@ svg { display: block; fill: none; stroke: currentColor; stroke-width: 1.8; strok
 #tip .band .code { font-size: 14px; font-weight: 700; flex: none; }
 #tip .band svg { flex: none; align-self: center; }
 #tip .body { display: flex; align-items: center; gap: 10px; padding: 8px 12px 9px; }
-#tip .routes { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 5px; }
+#tip .body > span { min-width: 0; } #tip .body > span, #tip small, #tip .band span { overflow: hidden; text-overflow: ellipsis; }
+#tip .routes { display: flex; align-items: center; gap: 4px; margin-top: 5px; }
 #tip .routes .badge { min-width: 32px; padding: 1px 6px; border-radius: 6px; }
-/* one picture (column 2, row 1: a three-quarter view) out of a vehicle's sheet of 8 x 6, each shown 84 px wide and cropped to the tile */
-#tip .veh { flex: none; width: 84px; height: 58px; margin: -6px -4px -6px -10px; background: no-repeat -169px -98px / 672px 504px; }
+/* the bus from its front corner (<model>-side.webp, 264 x 168) */
+#tip .veh { flex: none; width: 88px; height: 56px; margin: -4px 0 -4px -4px; background: center / contain no-repeat; }
 /* the one credit kept on the map (OpenStreetMap's licence asks for it there); every other source is in the Sources card */
 #osm { position: absolute; left: calc(var(--in-l, 0px) + 8px); bottom: calc(var(--in-b, 0px) + var(--gap)); padding: 1px 7px;      /* bottom edge in line with the side panel's */ border-radius: 8px; background: var(--glass);
        color: var(--ink2); font-size: 10.5px; text-decoration: none; transition: left .5s var(--spring), bottom .5s var(--spring); }
@@ -101,11 +103,12 @@ h1 .badge { vertical-align: 4px; margin-right: 4px; }
 #side .scroll { padding-top: 14px; }
 .warn { margin-top: 10px; color: var(--warn); font-size: 13px; }
 .howlive { display: flex; align-items: center; gap: 7px; margin: 6px 0 -4px -8px; padding: 4px 8px; border-radius: 9px; color: var(--ink2); font-size: 13px; } .howlive:hover { background: var(--press); }
+.howlive { text-align: left; transition: opacity .3s; } .howlive.off { opacity: 0; visibility: hidden; } #side .view.top .warn { padding-right: var(--room); }      /* nothing in the blue top may touch its pattern */
 .howlive i { width: 7px; height: 7px; border-radius: 50%; background: var(--live); } .howlive svg { width: 16px; height: 16px; color: var(--link); }
 .search { position: relative; margin-top: 16px; display: block; }
 .search svg { position: absolute; left: 12px; top: 11px; color: var(--ink2); pointer-events: none; }
 .search input { width: 100%; height: 40px; padding: 0 12px 0 37px; border: 0; border-radius: 12px; background: var(--fill); font-size: 15px; outline-offset: 0; }
-.search input::placeholder { color: var(--ink2); opacity: 1; }
+.search input::placeholder { color: var(--ink2); opacity: 1; } .search input:placeholder-shown { text-overflow: ellipsis; }
 .scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 2px 16px 20px; scrollbar-width: thin; scrollbar-color: var(--quiet) transparent;
           -webkit-mask: linear-gradient(transparent, #000 8px); mask: linear-gradient(transparent, #000 8px); }
 
@@ -113,11 +116,18 @@ h1 .badge { vertical-align: 4px; margin-right: 4px; }
 .group + h2, .group + .group { margin-top: 24px; }
 h2 { margin: 4px 4px 10px; font-size: 17px; line-height: 1.24; font-weight: 700; letter-spacing: -.01em; }
 h2 span { color: var(--ink2); }
-.row { position: relative; display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; padding: 8px 14px; text-align: left; transition: background .18s; content-visibility: auto; contain-intrinsic-size: auto 52px; }
+.row { position: relative; display: flex; align-items: center; gap: 12px; width: 100%; min-height: 52px; padding: 8px 14px; text-align: left; transition: background .18s; content-visibility: auto; contain-intrinsic-size: auto 38px; }
 .row + .row::before { content: ""; position: absolute; left: 14px; right: 0; top: 0; height: 1px; background: var(--line); }
 .row:hover { background: var(--press); } .row:active { background: var(--fill); }
 .row:focus-visible { outline-offset: -3px; border-radius: 16px; }
 .tile { display: grid; place-items: center; width: 36px; height: 36px; flex: none; border-radius: 10px; }
+/* The buses of a service, seen from the front. With more than one the first drives off towards you (2.1 s) while the next one comes from behind, 7 s apart; --i is its turn, --from where the row starts. */
+.fronts { position: relative; width: 40px; height: 40px; margin: -2px; border-radius: 0; overflow: hidden; --edge: linear-gradient(90deg, transparent, #000 6%, #000 94%, transparent); --ends: linear-gradient(transparent, #000 6%, #000 94%, transparent);
+  -webkit-mask: var(--edge), var(--ends); -webkit-mask-composite: source-in; mask: var(--edge), var(--ends); mask-composite: intersect; }
+.fronts i { position: absolute; inset: 0; background: center / contain no-repeat; animation: 0s cubic-bezier(.45, .05, .3, 1) calc(var(--i) * 7s - var(--from, 0s)) infinite; } .fronts i + i { opacity: 0; }
+.fronts.two i { animation-name: pass2; animation-duration: 14s; } .fronts.three i { animation-name: pass3; animation-duration: 21s; }
+@keyframes pass2 { 0% { opacity: 1; transform: translate(92%, -46%) scale(.7); } 15%, 50% { opacity: 1; transform: none; } 65% { opacity: 1; transform: translate(-112%, 50%) scale(1.2); } 65.01%, 100% { opacity: 0; transform: translate(-112%, 50%) scale(1.2); } }
+@keyframes pass3 { 0% { opacity: 1; transform: translate(92%, -46%) scale(.7); } 10%, 33.333% { opacity: 1; transform: none; } 43.333% { opacity: 1; transform: translate(-112%, 50%) scale(1.2); } 43.334%, 100% { opacity: 0; transform: translate(-112%, 50%) scale(1.2); } }
 .main { flex: 1; min-width: 0; }
 .main b { display: block; font-size: 14.5px; font-weight: 700; letter-spacing: -.006em; }
 .main .name { display: block; line-height: 1.3; }
@@ -142,7 +152,7 @@ h1 .badge { font-size: 14px; }
 .nx small { display: block; min-height: 17px; font-size: 12px; color: var(--ink2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .row.more { justify-content: center; color: var(--link); min-height: 46px; } h1 .id { white-space: nowrap; }
 /* a stop's board: one line per route and direction */
-.row.next { min-height: 56px; padding: 9px 14px; } .row.next .main .name { font-size: 14.5px; overflow-wrap: anywhere; } .row.next .nx { flex: none; } .row.next .nx b { font-size: 17px; font-weight: 600; letter-spacing: -.01em; } .row.next:not([data-next]) .nx b { font-size: 14.5px; font-weight: 500; letter-spacing: -.01em; }
+.row.next { min-height: 56px; padding: 9px 14px; flex-wrap: wrap; row-gap: 2px; } .row.next .main { flex: 1 1 64px; min-width: 64px; } .row.next .main .name { font-size: 14.5px; overflow-wrap: anywhere; } .row.next .nx { flex: none; margin-left: auto; } .row.next .nx b { font-size: 17px; font-weight: 600; letter-spacing: -.01em; } .row.next:not([data-next]) .nx b { font-size: 14.5px; font-weight: 500; letter-spacing: -.01em; }
 .next .nx i, .note i { display: inline-block; width: 7px; height: 7px; margin-right: 7px; border-radius: 50%; background: var(--live); vertical-align: 2px; } .note i { vertical-align: 1px; } .note:empty { display: none; }
 /* Stops near me (near.ts) */
 .next .nx s { margin-right: 8px; font-size: 14px; font-weight: 400; color: var(--ink2); opacity: .75; } .next .nx s:last-child { margin-right: 0; } .stopcard { min-height: 58px; padding: 10px 14px; } .stopcard .main b { font-size: 16.5px; letter-spacing: -.01em; } .cards .group + .group { margin-top: 14px; } .cards .row::before { left: 0 !important; } .cards .row.next + .row.next::before { left: 14px !important; }
@@ -243,7 +253,7 @@ body:has(.where:not([hidden])) #wxchips * { pointer-events: none; }      /* tapp
 #wxtime.nofit { visibility: hidden; } #wxtime em { font-style: normal; font-weight: 400; color: var(--ink2); }
 /* "Weather" at the start, so the times aren't read as bus times */
 #wxtime .lead { display: flex; align-items: center; line-height: 1; gap: 5px; height: 22px; margin-right: 3px; padding: 0 8px 0 6px; border-right: 1px solid var(--line); font-size: 13px; font-weight: 600; color: var(--ink2); }
-#wxpop { position: fixed; left: 0; top: 0; z-index: 8; width: 280px; border-radius: 13px; overflow: hidden; background: var(--card); box-shadow: var(--shadow); font-size: 13px; line-height: 1.3; animation: appear .15s; }
+#wxpop { position: fixed; left: 0; top: 0; z-index: 9; width: min(280px, calc(100vw - 76px)); border-radius: 13px; overflow: hidden; background: var(--card); box-shadow: var(--shadow); font-size: 13px; line-height: 1.3; animation: appear .15s; }
 #wxpop .band { display: flex; align-items: center; gap: 7px; padding: 6px 12px; background: var(--fill); font-size: 12.5px; font-weight: 600; } #wxpop .band small { margin-left: auto; font-weight: 400; color: var(--ink2); }
 #wxpop .body { padding: 8px 12px 10px; } #wxpop .big { display: flex; align-items: center; gap: 8px; } #wxpop .big b { font-size: 20px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
 #wxpop p { margin: 6px 0 0; font-size: 12.5px; color: var(--ink2); }
@@ -262,7 +272,7 @@ body:has(.where:not([hidden])) #wxchips * { pointer-events: none; }      /* tapp
 body.hide1 .pill-open { opacity: 1; visibility: visible; transform: none; transition: opacity .25s .12s, transform .5s var(--spring) .08s; }
 
 /* ---------- route map: live diagram or official picture ---------- */
-#side2 { right: var(--gap); top: var(--gap); bottom: var(--gap); width: 416px; opacity: 0; visibility: hidden; transform: translate3d(calc(100% + 32px), 0, 0);
+#side2 { container-type: inline-size; right: var(--gap); top: var(--gap); bottom: var(--gap); width: 416px; opacity: 0; visibility: hidden; transform: translate3d(calc(100% + 32px), 0, 0);
          transition: transform .5s var(--spring), width .5s var(--spring), opacity .3s, visibility 0s .5s; will-change: transform; }
 body.img #side2 { opacity: 1; visibility: visible; transform: none; transition: transform .5s var(--spring), width .5s var(--spring), opacity .3s; }
 #s2bar { position: absolute; inset: 0 0 auto; height: 56px; padding: 0 12px 0 14px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
@@ -275,6 +285,8 @@ body.img #side2 { opacity: 1; visibility: visible; transform: none; transition: 
 #legend b, #legend b *, #legend b::after, #legend b *::before, #legend b *::after { animation: none !important; }
 #legend .st, #legend .cap, #legend .tok, #legend .flow { position: relative; inset: auto; margin: 0; width: auto; height: auto; }
 #legend .tok { width: 28px; height: 28px; } #legend .tok > .rip { width: 38px; height: 38px; margin: -19px; opacity: .25; }
+@container (max-width: 310px) { #legend { height: 86px; padding: 2px 6px 6px; grid-template-columns: repeat(4, 1fr); } #legend li { flex-direction: column; justify-content: start; gap: 0; font-size: 10.5px; line-height: 13px; } #legend li > span { transform: scale(.78); margin: -1px 0 -3px; } #line { top: 142px; } }      /* a narrow panel: each word under its sign */
+@container (min-width: 311px) and (max-width: 365px) { #legend { padding: 4px 12px 10px 8px; } #legend li { gap: 4px; font-size: 11.5px; } }
 #legend .cap { width: 32px; height: 24px; border-radius: 8px; box-shadow: 0 0 0 2.500px var(--c); } #legend .flow { width: 14px; height: 28px; }
 #side2[data-mode="live"] #imgbox, #side2[data-mode="live"] #imgbar, #side2[data-mode="original"] #line, #side2[data-mode="original"] #legend { opacity: 0; visibility: hidden; }
 #imgbox { overflow: hidden; touch-action: none; background: #fff; }
@@ -289,8 +301,9 @@ body.img #side2 { opacity: 1; visibility: visible; transform: none; transition: 
 .st.r { left: calc(50% + 22px); text-align: left; flex-direction: row-reverse; justify-content: flex-end; } .st.l { right: calc(50% + 22px); text-align: right; justify-content: flex-end; }
 .one .st.r { left: calc(50% - 8px); width: calc(50% + 8px); } .one .dia, .dia.one { left: -24%; width: 100%; } .dia.one .st.r { width: calc(74% + 0px); }
 .st > span { min-width: 0; padding: 0 12px 0 14px; transition: color .4s, opacity .4s; }
-.st .nm { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.st .nm { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; } .st:has(em:empty) .nm { -webkit-line-clamp: 3; }      /* no time under it: room for a third line */
 .st.l > span { padding: 0 14px 0 12px; }
+@container (max-width: 250px) { .st { font-size: 11.5px; } .st > span { padding: 0 10px 0 4px; } .st.r > span { padding: 0 4px 0 10px; } }
 .st:hover > span { color: var(--link); }
 .st > i { position: relative; flex: none; width: 16px; height: 16px; } .st > i::before { content: ""; position: absolute; inset: 2px; border-radius: 4px; background: var(--card); box-shadow: 0 0 0 2px var(--ink); transition: box-shadow .4s, transform .5s var(--spring); }
 .st.station > i::before { border-radius: 50%; } .st.end > i::before { inset: -5px; border-radius: 8px; } .st.end > i > svg { position: absolute; left: -.5px; top: -.5px; } .st.stop > i::before { inset: 4px; border-radius: 3px; }
@@ -320,8 +333,8 @@ body.img #side2 { opacity: 1; visibility: visible; transform: none; transition: 
 #stoptip button + button { border-top: 1px solid var(--line); } #stoptip button:hover { background: var(--press); }
 #stoptip b { font-weight: 600; } #stoptip small { display: block; font-size: 12px; color: var(--ink2); }
 #stoptip .t { margin-left: auto; text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; } #stoptip button:first-of-type .t b { color: var(--link); }
-/* the vehicle's picture, as in the map tooltip (cell 2, 1 of its 8 x 6 sheet), at two thirds the size */
-#stoptip .veh { flex: none; width: 56px; height: 40px; background: no-repeat -113px -66px / 448px 336px; }
+/* the same picture as in the map tooltip, at two thirds the size */
+#stoptip .veh { flex: none; width: 56px; height: 36px; background: center / contain no-repeat; }
 #stoptip p { margin: 0; padding: 5px 12px 7px; border-top: 1px solid var(--line); font-size: 11.5px; color: var(--ink2); }
 .dia .note { position: absolute; left: 20px; right: 20px; bottom: 10px; margin: 0; text-align: center; }
 
@@ -356,19 +369,31 @@ body.img #side2 { opacity: 1; visibility: visible; transform: none; transition: 
 #imgpct { min-width: 42px; text-align: center; color: #6e6e73; font-variant-numeric: tabular-nums; }
 
 /* ---------- map controls ---------- */
-#controls { position: fixed; z-index: 9; right: calc(16px + env(safe-area-inset-right, 0px)); bottom: calc(16px + var(--in-b, 0px)); display: flex; flex-direction: column; gap: 10px; transform: translate3d(calc(-1 * var(--in-r, 0px)), 0, 0); transition: transform .5s var(--spring); }
+#controls { position: fixed; z-index: 9; right: calc(16px + env(safe-area-inset-right, 0px)); bottom: calc(16px + var(--in-b, 0px)); display: flex; flex-flow: column wrap-reverse; justify-content: flex-end; gap: 10px; max-height: calc(100dvh - var(--in-b, 0px) - 16px); transform: translate3d(calc(-1 * var(--in-r, 0px)), 0, 0); transition: transform .5s var(--spring); }      /* too low for them all: a second column */
 .ctl { border-radius: 22px; background: var(--glass); -webkit-backdrop-filter: blur(20px) saturate(180%); backdrop-filter: blur(20px) saturate(180%); box-shadow: var(--shadow); overflow: hidden; }
-.ctl button { display: grid; place-items: center; width: 44px; height: 44px; transition: background .2s; }
+.ctl :is(button, a) { display: grid; place-items: center; width: 44px; height: 44px; color: inherit; transition: background .2s; } svg.solid { fill: currentColor; stroke: none; }
+/* what the button under the mouse does (src/labels.ts) */
+#label { position: absolute; right: calc(100% + 10px); top: 0; display: flex; align-items: center; gap: 11px; width: max-content; max-width: 260px; padding: 9px 14px 10px; border-radius: 14px; background: var(--card); box-shadow: var(--shadow); font-size: 13.5px; line-height: 1.35;
+         pointer-events: none; opacity: 0; visibility: hidden; transform: translate3d(6px, 0, 0); transition: opacity .14s, transform .22s var(--spring), visibility 0s .14s; }
+#label.on { opacity: 1; visibility: visible; transform: none; transition: opacity .14s, transform .22s var(--spring); } #label b { display: block; font-weight: 700; } #label small { display: block; font-size: 12px; color: var(--ink2); }
+#label.star { background: var(--field); color: #fff; } #label.star small { color: #dbe7ff; } #label svg { width: 24px; height: 24px; flex: none; fill: #ffc400; stroke: none; } #label.star.on svg { animation: star .5s cubic-bezier(.3, 1.6, .5, 1); } @keyframes star { from { transform: scale(0) rotate(-70deg); } }
+/* the one tip for someone who skipped the welcome screen (src/labels.ts) */
+#tour { position: absolute; right: calc(100% + 12px); top: 0; display: flex; align-items: center; gap: 4px; width: max-content; padding: 11px 6px 12px 16px; border-radius: 16px; background: var(--field); color: #fff; box-shadow: var(--shadow); font-size: 14px; line-height: 1.35; white-space: nowrap;
+        opacity: 0; visibility: hidden; transform: translate3d(10px, 0, 0); transition: opacity .2s, transform .4s var(--spring), visibility 0s .2s; }
+#tour.on { opacity: 1; visibility: visible; transform: none; transition: opacity .2s, transform .4s var(--spring); } #tour::after { content: ""; position: absolute; right: -5px; top: var(--y, 50%); width: 12px; height: 12px; margin-top: -6px; background: inherit; transform: rotate(45deg); }
+#tour b { display: block; font-weight: 700; } #tour small { display: block; font-size: 12.5px; color: #dbe7ff; } #tour :focus-visible { outline-color: #fff; }
+#tour .go { height: 36px; margin-left: 14px; padding: 0 15px; border-radius: 18px; background: #fff; color: var(--field); font-size: 13.5px; font-weight: 600; } #tour .x { display: grid; place-items: center; width: 36px; height: 36px; border-radius: 50%; color: #fff; } #tour .x:hover { background: rgba(255, 255, 255, .16); }
+@media (max-width: 420px) { #tour { display: grid; grid-template-columns: 1fr auto; padding: 8px 8px 14px 16px; } #tour .x { order: 1; } #tour .go { order: 2; grid-column: 1 / -1; margin: 6px 8px 0 0; } }
 .ctl button + button:not([hidden]) { border-top: 1px solid var(--line); } .ctl button[hidden] + button { border-top: 0; }
-.ctl button:hover { background: var(--press); } .ctl button:active svg { transform: scale(.88); } .ctl svg { transition: transform .25s var(--spring); }
+.ctl :is(button, a):hover { background: var(--press); } .ctl :is(button, a):active svg { transform: scale(.88); } .ctl svg { transition: transform .25s var(--spring); }
 #c-route { color: var(--link); }
-#c-3d { font-size: 15px; font-weight: 600; letter-spacing: -.01em; } #c-north { touch-action: none; cursor: grab; perspective: 60px; } #c-north:active { cursor: grabbing; } #c-north svg { transition: none; }
-/* shown while following a bus, over the middle of the visible map */
-#followbar { z-index: 9; top: 16px; left: calc((100vw + var(--in-l, 0px) - var(--in-r, 0px)) / 2); width: 250px; margin-left: -125px; padding: 5px; border-radius: 17px;
+:is(#c-3d, #c-lang) { font-size: 15px; font-weight: 600; letter-spacing: -.01em; } #c-north { touch-action: none; cursor: grab; perspective: 60px; } #c-north:active { cursor: grabbing; } #c-north svg { transition: none; }
+/* shown while following a bus, over the middle of the visible map; on a narrow one, left of the map buttons */
+#followbar { z-index: 9; top: 16px; left: min((100vw + var(--in-l, 0px) - var(--in-r, 0px)) / 2, 100vw - var(--in-r, 0px) - env(safe-area-inset-right, 0px) - 68px - var(--follow) / 2); width: var(--follow); margin-left: calc(var(--follow) / -2); padding: 5px; border-radius: 17px;
              opacity: 0; visibility: hidden; transform: translate3d(0, -16px, 0) scale(.96); transition: opacity .2s, transform .45s var(--spring), left .5s var(--spring), visibility 0s .45s; }
 #followbar.on { opacity: 1; visibility: visible; transform: none; transition: opacity .25s, transform .45s var(--spring), left .5s var(--spring); }
 #followbar .seg { border-radius: 12px; } #followbar .seg button { border-radius: 10px; padding: 7px 8px; white-space: nowrap; }
-#opts { right: 70px; bottom: calc(16px + var(--in-b, 0px)); width: 236px; padding: 12px; border-radius: 20px; transform-origin: calc(100% + 30px) calc(100% - 22px);
+#opts { right: 70px; bottom: calc(16px + var(--in-b, 0px)); width: min(416px, calc(100vw - 76px)); max-height: calc(100dvh - 32px); overflow-y: auto; padding: 12px; border-radius: 20px; transform-origin: calc(100% + 30px) calc(100% - 130px);
         opacity: 0; visibility: hidden; transform: translate3d(calc(-1 * var(--in-r, 0px)), 0, 0) scale(.9); transition: opacity .18s, transform .35s var(--spring), visibility 0s .35s; }
 #opts.on { opacity: 1; visibility: visible; transform: translate3d(calc(-1 * var(--in-r, 0px)), 0, 0); transition: opacity .18s, transform .35s var(--spring); }
 /* where every part of the map comes from: opens from the (i) button at the bottom right, like Map options */
@@ -378,24 +403,24 @@ body.img #side2 { opacity: 1; visibility: visible; transform: none; transition: 
 #srcs.on { opacity: 1; visibility: visible; transform: translate3d(calc(-1 * var(--in-r, 0px)), 0, 0); transition: opacity .18s, transform .35s var(--spring); }
 #srcs h2 { margin: 0 2px 6px; } #srcs h2 small { display: block; margin-top: 1px; font-size: 12px; font-weight: 400; letter-spacing: 0; color: var(--ink2); }
 #srcs ul { margin: 0; padding: 0; list-style: none; }
-#srcs li { display: grid; grid-template-columns: 118px 1fr; column-gap: 10px; padding: 7px 2px; border-top: 1px solid var(--line); font-size: 12.5px; line-height: 1.35; }
+#srcs a { overflow-wrap: anywhere; } #srcs li { display: grid; grid-template-columns: 118px minmax(0, 1fr); column-gap: 10px; padding: 7px 2px; border-top: 1px solid var(--line); font-size: 12.5px; line-height: 1.35; }
 #srcs .k { grid-row: span 3; color: var(--ink2); } #srcs b { font-weight: 600; } #srcs .n { color: var(--ink2); font-size: 11.5px; }
 #srcs em { display: inline-block; margin-right: 5px; padding: 0 5px; border-radius: 5px; background: var(--fill); color: var(--ink2); font-style: normal; font-size: 10.5px; font-weight: 600; }
 #srcs em.of { background: var(--rainbg); color: var(--rainink); } #srcs em.un { background: color-mix(in srgb, var(--moderate) 16%, transparent); color: var(--warn); } /* .os (open source): the plain grey */
-#srcs a { justify-self: start; color: var(--link); font-size: 11.5px; text-decoration: none; } #srcs a:hover { text-decoration: underline; }
+#srcs li > a { grid-column: 2; } #srcs a { justify-self: start; color: var(--link); font-size: 11.5px; text-decoration: none; } #srcs a:hover { text-decoration: underline; }
 .seg { display: flex; padding: 2px; border-radius: 10px; background: var(--fill); }
 .seg button { flex: 1; padding: 6px 12px; border-radius: 8px; font-size: 13px; font-weight: 500; transition: background .25s, box-shadow .25s; }
 .seg button.on { background: var(--seg); box-shadow: 0 1px 4px rgba(0, 0, 0, .14); }
 #imgtabs { background: rgba(29, 29, 31, .07); border-radius: 16px; } #imgtabs button { border-radius: 14px; padding: 5px 10px; } #imgtabs .on { background: #fff; }
-.sw { display: flex; align-items: center; justify-content: space-between; height: 44px; padding: 0 4px; font-size: 15px; cursor: pointer; }
-.seg + .sw, .seg + #lang, #lang + .sw { margin-top: 8px; } .hello .langs { margin-bottom: 18px; } .sw + .sw { border-top: 1px solid var(--line); }
-.sw input { position: absolute; opacity: 0; } .sw i { width: 46px; height: 28px; border-radius: 14px; background: var(--quiet); position: relative; transition: background .25s; }
-.sw i::after { content: ""; position: absolute; left: 2px; top: 2px; width: 24px; height: 24px; border-radius: 50%; background: var(--knob); box-shadow: 0 2px 5px rgba(0, 0, 0, .2); transition: transform .35s var(--spring); }
-.sw input:checked + i { background: var(--accent); } .sw input:checked + i::after { transform: translateX(18px); }
-.sw input:focus-visible + i { outline: 3px solid color-mix(in srgb, var(--accent) 55%, transparent); outline-offset: 1px; }
-
-.sw small { display: block; margin-top: -2px; font-size: 11.5px; line-height: 14px; color: var(--ink2); }
-#again { width: 100%; height: 40px; margin-top: 2px; border-top: 1px solid var(--line); color: var(--link); font-size: 14px; }
+#opts #lang { margin: 8px 0; } .hello .langs { margin-bottom: 18px; }
+/* Map options: a name with a line that says what is chosen, and its two choices. The chosen one is solid blue in this card (owner's pick) */
+.pr { display: grid; grid-template-columns: minmax(0, 1fr) 192px; align-items: center; gap: 12px; padding: 8px 4px; } .pr + .pr { border-top: 1px solid var(--line); }
+.pr b { display: block; font-size: 15px; font-weight: 400; } .pr small { display: block; font-size: 12px; line-height: 15px; color: var(--ink2); } .pr[data-on="1"] .n, .pr:not([data-on="1"]) .y { display: none; }
+.pr .seg button { flex: 1 0 auto; padding: 6px 8px; font-size: 12.5px; white-space: nowrap; } #opts .seg button.on { background: var(--accent); color: #fff; box-shadow: none; }
+@media (max-width: 900px) and (max-height: 600px) { #opts { width: min(352px, calc(100vw - 76px)); } }      /* a phone on its side: clear of the side panel */
+@media (max-width: 460px) { .pr { grid-template-columns: 1fr; gap: 6px; } .pr > span { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; } .pr small { text-align: right; } }      /* no room side by side */
+#again, #git { display: grid; place-items: center; width: 100%; height: 40px; border-top: 1px solid var(--line); color: var(--link); font-size: 14px; text-decoration: none; } #again { margin-top: 2px; }
+#theme, #lang, #git { display: none; }                    /* they have their own buttons on the map, except on a small screen (below) */
 
 /* ---------- the first visit (guide.ts) ---------- */
 /* the card behind "Live, about a minute behind" */
@@ -437,36 +462,66 @@ body.img #side2 { opacity: 1; visibility: visible; transform: none; transition: 
 .nav { display: flex; align-items: center; justify-content: space-between; margin-top: 8px; } #guide .nav .skip { margin-left: -14px; }
 #guide .next { background: var(--accent); color: #fff; font-weight: 500; } .nav .next { min-height: 36px; padding: 0 18px; border-radius: 18px; font-size: 15px; }
 
-/* ---------- narrow windows: the panel becomes a bottom sheet ---------- */
-@media (max-width: 760px) {
+/* ---------- while something loads (src/loading.ts) ---------- */
+/* grey shapes with a soft light passing over them. They wait a moment before they show, so a quick load doesn't flash */
+.bone { --k: rgba(29, 29, 31, .085); --shine: rgba(255, 255, 255, .75); position: relative; display: block; flex: none; height: 11px; border-radius: 5px; overflow: hidden; background: var(--k); }
+:root[data-theme="dark"] .bone { --k: rgba(245, 245, 247, .1); --shine: rgba(255, 255, 255, .09); } #side .head .bone { --k: rgba(255, 255, 255, .2); --shine: rgba(255, 255, 255, .28); }
+.bone::after { content: ""; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 25%, var(--shine) 50%, transparent 75%); transform: translateX(-100%); animation: shine 1.7s ease-in-out infinite; }
+@keyframes shine { 60%, 100% { transform: translateX(100%); } }
+.sk, .boot .bone, .boot .group { animation: appear .25s .15s both; } .sk, .boot { pointer-events: none; } .boot .scroll { overflow: hidden; }
+:is(.sk, .boot) .main { display: flex; flex-direction: column; justify-content: center; gap: 8px; min-height: 38px; } :is(.sk, .boot) .main .bone + .bone { height: 9px; } .group.sk + .group.sk { margin-top: 14px; } .sk .opt .t { align-items: center; height: 25px; }
+.boot h1 { display: flow-root; } :is(.boot, .sk) .row, .row.sk { content-visibility: visible; } .ctl { transition: opacity .3s; } #controls:has(#c-home:empty) .ctl { opacity: 0; }      /* the buttons get their icons from the code */
+/* the bus on its line: a short, wide dash that runs along the path and back */
+.ln { width: 92px; overflow: visible; stroke-linecap: butt; stroke-width: 1; } .ln .t { stroke: color-mix(in srgb, var(--link) 20%, transparent); } .ln .s { fill: var(--link); stroke: none; }
+.ln .b { stroke: #eb30a2; stroke-width: 1.24; stroke-dasharray: 12 200; animation: ride 2.4s cubic-bezier(.5, 0, .2, 1) infinite; }
+@keyframes ride { 0%, 4% { stroke-dashoffset: 0; } 46%, 54% { stroke-dashoffset: -88; } 96%, 100% { stroke-dashoffset: 0; } }
+#maploading { position: absolute; inset: 0 0 var(--in-b, 0px) var(--in-l, calc(var(--side) + var(--gap))); display: grid; place-content: center; justify-items: center; gap: 12px; color: var(--ink2); font-size: 13.5px; font-weight: 500; pointer-events: none; animation: appear .3s .15s both; }
+#maploading.done { opacity: 0; animation: none; transition: opacity .35s; } body.hide1 #maploading { left: 0; } :root:lang(id) #maploading [lang="en"], :root:not(:lang(id)) #maploading [lang="id"] { display: none; }
+#show1:empty { display: none; }
+.camcard .ln, #imgbox .ln { position: absolute; left: 50%; display: none; } .camcard .ln { --link: #fff; top: 44%; width: 62px; margin: -21px 0 0 -31px; } #imgbox .ln { top: 45%; width: 76px; margin: -26px 0 0 -38px; }
+.camcard .starting .ln, #imgbox.waiting .ln { display: block; animation: appear .3s .3s both; }
+.camcard .vid::before { content: ""; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 25%, rgba(255, 255, 255, .1) 50%, transparent 75%); transform: translateX(-100%); } .camcard .fetching::before { animation: shine 2s .3s ease-in-out infinite; }
+.camcard .still { animation: appear .3s; }
+#imgbox.waiting { background: transparent; } #side2:has(.waiting) #imgbar { visibility: hidden; } #routeimg { transition: opacity .3s; } #imgbox.waiting #routeimg { opacity: 0; }
+.vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* ---------- narrow windows: the panel becomes a bottom sheet (the same rule as `sheet` in sheet.ts). Not on a small phone on its side: that is too low for one ---------- */
+@media (max-width: 480px), (max-width: 760px) and (min-height: 481px) {
   :root { --gap: 8px; }
   /* low, half or full height (--sheet, set by sheet.ts); the handle and the rest of the panel can be dragged */
   #side { top: auto; right: 8px; bottom: max(8px, env(safe-area-inset-bottom, 0px) - 14px); width: auto; height: var(--sheet, 50vh); transition: transform .5s var(--spring), opacity .3s, height .42s var(--spring); }
   #side.dragging { transition: none; }
   #side:not(.full) { touch-action: none; } #side:not(.full) .scroll { overflow: hidden; touch-action: none; }
-  #grab { display: block; position: absolute; z-index: 2; left: 50%; top: 0; width: 120px; height: 22px; margin-left: -60px; touch-action: none; cursor: grab; }
+  #grab { display: block; position: absolute; z-index: 2; left: 50%; top: 0; width: 120px; height: 24px; margin-left: -60px; touch-action: none; cursor: grab; }
   #grab::before { content: ""; position: absolute; left: 50%; top: 7px; width: 38px; height: 5px; margin-left: -19px; border-radius: 3px; background: rgba(255, 255, 255, .6); }
   #side > .view { --at: 48px; } #side > .view:not(.top) { --at: 56px; } #side > .view[data-art="stop"] { --aw: 70px; --ah: 60px; --room: 80px; } #side > .view[data-art="trip"] { --aw: 90px; --ah: 60px; } #side .bar { margin-top: 20px; } #side .view.top .bar { margin-top: 18px; }
   #side .bar + .head { margin-top: -52px; padding-top: 56px; } #side .view.top .head { margin-top: 0; padding-top: 22px; padding-bottom: 16px; } #side .head h1 { min-height: 52px; } #side .view.top h1 { min-height: 78px; }
   .hello { top: auto; bottom: max(8px, env(safe-area-inset-bottom, 0px)); width: calc(100% - 16px); transform: translateX(-50%); }
   #controls { transition: transform .5s var(--spring), bottom .42s var(--spring); }
   body.hide1 #side { transform: translate3d(0, calc(100% + 16px), 0); }
+  #maploading { left: 0; bottom: var(--in-b, 50vh); }
   .head { padding: 4px 18px 12px; } h1 { font-size: 22px; } .search { margin-top: 12px; }
   #side2 { z-index: 20; left: 8px; width: auto !important; }
-  body.hide1 #followbar { top: 64px; }
   #wxtime button { padding: 5px 9px; }
-  #controls { right: 8px; } #opts, #srcs { right: 60px; } #opts { bottom: min(16px + var(--in-b, 0px), 100dvh - 336px); } #wxbar b { font-size: 14px; } #srcs { width: min(360px, calc(100vw - 76px)); }
+  #controls { right: 8px; } #opts, #srcs { right: 60px; } #opts { bottom: min(16px + var(--in-b, 0px), max(8px, 100dvh - 528px)); } :is(#opts, #srcs) { background: var(--ground); } #wxbar b { font-size: 14px; } #srcs { width: min(360px, calc(100vw - 76px)); } #srcs li { grid-template-columns: 90px minmax(0, 1fr); }
 }
-@media (max-width: 380px) { #side > .view[data-art="home"] { --at: 46px; --aw: 70px; --ah: 60px; --room: 84px; } #legend { padding: 4px 12px 10px 8px; } #legend li { gap: 4px; font-size: 11.5px; } }      /* the narrowest phones */
-@media (max-width: 760px) and (max-height: 900px) and (pointer: coarse) { .ctl:has(#c-in) { display: none; } }      /* a short phone: no room for every button, and fingers can pinch */
+@media (max-width: 760px) { body.hide1 #followbar { top: 64px; } }      /* under the "show the panel" pill */
+@media (max-width: 310px) { h1 { font-size: 19px; } .acts .pill { padding-inline: 11px; font-size: 13.5px; white-space: nowrap; } }      /* a folded phone */
+@media (max-width: 340px) { #side .view.top:lang(en) h1 { min-height: 101px; } }      /* the English title takes four lines there: keep the room for it from the start */
+@media (max-width: 380px) { #side > .view[data-art="home"] { --at: 46px; --aw: 70px; --ah: 60px; --room: 84px; } }      /* the narrowest phones */
+@media (max-width: 760px) and (max-height: 900px) and (pointer: coarse), (max-height: 480px) and (pointer: coarse) { .ctl:has(#c-in) { display: none; } }      /* a short phone, or one on its side: no room for every button, and fingers can pinch */
+@media (max-width: 480px) and (max-height: 639px) { #controls { gap: 6px; bottom: calc(8px + var(--in-b, 0px)); } .ctl :is(button, a) { height: 38px; } }
+@media (min-width: 481px) and (max-width: 760px) and (max-height: 480px) { :root { --gap: 8px; --side: max(304px, 50vw); } h1 { font-size: 22px; } .head { padding: 8px 18px 12px; } .search { margin-top: 10px; } #side .head h1 { min-height: 52px; } #side .view.top h1 { min-height: 78px; } #side > .view[data-art="stop"] { --aw: 70px; --ah: 60px; --room: 80px; } #side > .view[data-art="trip"] { --aw: 90px; --ah: 60px; } #side > .view[data-art="home"] { --aw: 70px; --ah: 60px; --room: 84px; } #controls { right: calc(8px + env(safe-area-inset-right, 0px)); bottom: 8px; gap: 8px; } #opts, #srcs { right: 60px; bottom: 8px; max-height: calc(100dvh - 16px); background: var(--ground); } #followbar .seg button { padding-inline: 3px; } .tipcard { width: calc(100vw - var(--side) - 52px); padding: 13px 14px 8px 15px; } .tipcard p { font-size: 13.5px; line-height: 1.35; } }      /* a small phone on its side: half panel, half map */
+@media (max-width: 760px), (max-height: 600px) { #c-lang, #c-theme, .ctl:has(#c-git) { display: none; } .ctl #c-opts { border-top: 0; } #theme { display: flex; } #lang { display: block; } #git { display: flex; align-items: center; justify-content: center; gap: 7px; } #git svg { width: 17px; height: 17px; } }      /* no room for more buttons: language, theme and GitHub are in Map options */
 #wxtime.slim .lead { font-size: 0; gap: 0; padding-right: 6px; } #wxtime.slim button { padding: 5px 7px; }      /* short of room: only the icon */
 @media (max-width: 1100px) { #side2 { z-index: 20; background: var(--ground); } }      /* no room beside the list: the route map lies over the map (app.ts, `tight`), solid so the blue under it doesn't shine through */
 /* fingers: a bigger area to hit around the small round buttons, and text fields large enough that iOS doesn't zoom in on them */
 @media (pointer: coarse) {
-  .round, .back { position: relative; } .round::before, .back::before { content: ""; position: absolute; inset: -6px; }
+  .round, .back, .chips button, #wxpop .foot button { position: relative; } :is(.round, .back, #wxpop .foot button)::before { content: ""; position: absolute; inset: -6px; } #wxpop .foot button::before { inset: -10px -12px; } .chips button::before { content: ""; position: absolute; inset: -8px -3px; }
   .search input, .ab input { font-size: 16px; }
 }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { transition-duration: .01ms !important; animation: none !important; } }
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) { .panel, .ctl, .pill-open { background: var(--ground); } }      /* a browser that can't blur: no text over text */
 @media (prefers-reduced-transparency: reduce) { .panel, .ctl, .pill-open { background: var(--ground); backdrop-filter: none; -webkit-backdrop-filter: none; } }
 
 /* ---------- plan a trip (trip.ts) ---------- */
@@ -480,7 +535,8 @@ body.img #side2 { opacity: 1; visibility: visible; transform: none; transition: 
 .ab .swap { position: absolute; z-index: 1; right: 13px; top: 40px; background: linear-gradient(var(--fill), var(--fill)), var(--card); box-shadow: 0 0 0 3px var(--card); }      /* solid, so the blue frame of a box doesn't run through it */
 .pt { width: 13px; height: 13px; flex: none; border-radius: 50%; border: 4px solid var(--ink); background: var(--card); } .pt.b { background: var(--accent); border: 0; box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 25%, transparent); }
 .sug { background: var(--card); border-radius: 16px; overflow: hidden; } .sug:empty { display: none; } .view.typing .ways { display: none; }
-.sug .clear { justify-content: center; min-height: 42px; font-size: 14px; color: var(--link); } .sug .hint { padding: 11px 16px 5px; font-size: 13px; color: var(--ink2); } .sug .row { min-height: 50px; padding: 7px 16px; } .sug .row.on { background: var(--press); } .sug .main b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .sug .mine b { color: var(--link); }
+.sug .clear { justify-content: center; min-height: 42px; font-size: 14px; color: var(--link); } .sug .hint { padding: 11px 16px 5px; font-size: 13px; color: var(--ink2); } .sug .row { min-height: 50px; padding: 7px 16px; } .sug .row.on { background: var(--press); } .sug .main b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .sug .mine b, .sug .link b { color: var(--link); }
+.sug .ic { flex: none; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 10px; background: color-mix(in srgb, var(--accent) 12%, transparent); color: var(--link); } .sug .ic.g { background: var(--fill); color: var(--ink2); }
 .opt { position: relative; display: block; width: 100%; padding: 12px 16px 13px; text-align: left; transition: background .18s; } .opt + .opt { border-top: 1px solid var(--line); } .opt:hover { background: var(--press); }
 .opt.on { background: color-mix(in srgb, var(--accent) 9%, transparent); } .opt.on::before { content: ""; position: absolute; inset: 0 auto 0 0; width: 4px; background: var(--accent); } .opt:focus-visible { outline-offset: -3px; border-radius: 14px; }
 .opt .t { display: flex; align-items: baseline; justify-content: space-between; } .opt .t b { font-size: 20px; line-height: 1.25; font-weight: 600; letter-spacing: -.012em; }

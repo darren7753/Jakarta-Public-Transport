@@ -1,5 +1,5 @@
 {
- "about": "Every camera's picture, looked at one by one (night pictures, 2026-12-19). good: clearly shows the road; poor: partly blocked, dark or blurred; bad: leaves, its own pole, another place. not_on: routes (or * for all) whose road the camera's own address doesn't confirm, or that pass above or below the street it shows (the elevated corridor 13, flyovers, tunnels). first: the view to prefer at its spot, because it has the bus lane in the picture. shows: the headings (degrees) of the buses a view shows. Overpasses have one camera per side of the road: found from real buses passing (UNJ, Bermis, Jati Padang, Pulo Mas, Pesakih) or from the BRT station being in one view only (Jembatan Baru, Indosiar, Rawa Selatan, Samsat Barat, Sumur Bor, Matraman 001). A camera on a pole sees its own side of a divided road: worked out from the route lines. A camera in no list has not been looked at. Used by build_cctv.py. On 2026-12-20, by day, 93 real passes at 81 spots were recorded and looked at, most with the bus's own number readable: shows was corrected from them (the remaining overpasses; Bendungan Hilir 008 shows the other side than thought). hides: headings a view does not show, for views where the other directions were not tested. place: where the camera really stands, when its listed position is off (checked against OpenStreetMap's footbridges and a passing bus).",
+ "about": "Every camera's picture, looked at one by one (night pictures, 2026-12-19). good: clearly shows the road; poor: partly blocked, dark or blurred; bad: leaves, its own pole, another place. not_on: routes (or * for all) whose road the camera's own address doesn't confirm, or that pass above or below the street it shows (the elevated corridor 13, flyovers, tunnels). first: the view to prefer at its spot, because it has the bus lane in the picture. shows: the headings (degrees) of the buses a view shows. Overpasses have one camera per side of the road: found from real buses passing (UNJ, Bermis, Jati Padang, Pulo Mas, Pesakih) or from the BRT station being in one view only (Jembatan Baru, Indosiar, Rawa Selatan, Samsat Barat, Sumur Bor, Matraman 001). A camera on a pole sees its own side of a divided road: worked out from the route lines. A camera in no list has not been looked at. Used by build_cctv.py. On 2026-12-20, by day, 93 real passes at 81 spots were recorded and looked at, most with the bus's own number readable: shows was corrected from them (the remaining overpasses; Bendungan Hilir 008 shows the other side than thought). hides: headings a view does not show, for views where the other directions were not tested. place: where the camera really stands, when its listed position is off (checked against OpenStreetMap's footbridges and a passing bus). On 2026-12-30, by day, every toll camera's picture was looked at (ids tol-...): bad: it shows a crossing or elevated road the routes don't use (all of Jalan Layang MBZ, JORR 2 at Kunciran and Benda, W2U at Kembangan and Ulujami, GT Dukuh); poor: toll gates, tunnels and ramps, where only one side or not the main road is seen. names, and most tol- places: several JORR S and Depok-Antasari pictures print another KM post than BPJT's list has, and the picture counts.",
  "good": [
   "balitower-m-1000",
   "balitower-m-1029",
@@ -447,7 +447,106 @@
   "jakcctv-503303-jkp-polda-jl-jend-gatot-subroto-c14-cctv-01",
   "jakcctv-503303-jkp-polda-jl-jend-gatot-subroto-c14-cctv-02",
   "jakcctv-503343-jkp-dbm-jpo-jl-cideng-timur-c02-cctv-01",
-  "jakcctv-503343-jkp-dbm-jpo-jl-cideng-timur-c02-cctv-02"
+  "jakcctv-503343-jkp-dbm-jpo-jl-cideng-timur-c02-cctv-02",
+  "tol-dalam-kota-km-0-400-halim",
+  "tol-dalam-kota-km-0-700",
+  "tol-dalam-kota-km-12-000",
+  "tol-dalam-kota-km-13-200",
+  "tol-dalam-kota-km-14-000",
+  "tol-dalam-kota-km-17-000",
+  "tol-dalam-kota-km-18-200",
+  "tol-dalam-kota-km-2-100",
+  "tol-dalam-kota-km-3-800",
+  "tol-dalam-kota-km-7-000",
+  "tol-depok-antasari-km-1-600-b",
+  "tol-jakarta-bogor-ciawi-km-10-350-b",
+  "tol-jakarta-bogor-ciawi-km-12-150",
+  "tol-jakarta-bogor-ciawi-km-13-150-b",
+  "tol-jakarta-bogor-ciawi-km-15-000-a",
+  "tol-jakarta-bogor-ciawi-km-15-500-b",
+  "tol-jakarta-bogor-ciawi-km-16-400",
+  "tol-jakarta-bogor-ciawi-km-17-500",
+  "tol-jakarta-bogor-ciawi-km-18-400",
+  "tol-jakarta-bogor-ciawi-km-24-000-b-ss-gunung-putri",
+  "tol-jakarta-bogor-ciawi-km-30-400-b",
+  "tol-jakarta-bogor-ciawi-km-38-400-b",
+  "tol-jakarta-bogor-ciawi-km-4-500-b",
+  "tol-jakarta-bogor-ciawi-km-5-000-b",
+  "tol-jakarta-bogor-ciawi-km-5-500-b",
+  "tol-jakarta-bogor-ciawi-km-6-000",
+  "tol-jakarta-bogor-ciawi-km-7-000-b",
+  "tol-jakarta-bogor-ciawi-km-8-000-b",
+  "tol-jakarta-bogor-ciawi-km-9-200-b",
+  "tol-jakarta-cikampek-km-1-000",
+  "tol-jakarta-cikampek-km-11-000",
+  "tol-jakarta-cikampek-km-14-000",
+  "tol-jakarta-cikampek-km-18-000",
+  "tol-jakarta-cikampek-km-20-000",
+  "tol-jakarta-cikampek-km-22-000",
+  "tol-jakarta-cikampek-km-24-000",
+  "tol-jakarta-cikampek-km-26-000",
+  "tol-jakarta-cikampek-km-28-000",
+  "tol-jakarta-cikampek-km-3-000",
+  "tol-jakarta-cikampek-km-4-000",
+  "tol-jakarta-cikampek-km-5-000",
+  "tol-jakarta-cikampek-km-7-000",
+  "tol-jakarta-cikampek-km-9-000",
+  "tol-jakarta-tangerang-km-10-600",
+  "tol-jakarta-tangerang-km-11-600",
+  "tol-jakarta-tangerang-km-13-600",
+  "tol-jakarta-tangerang-km-15-500",
+  "tol-jakarta-tangerang-km-17-600",
+  "tol-jakarta-tangerang-km-19-300",
+  "tol-jakarta-tangerang-km-4-600",
+  "tol-jakarta-tangerang-km-7-200",
+  "tol-jorr-e-km-42-000",
+  "tol-jorr-e-km-43-000",
+  "tol-jorr-e-km-44-050",
+  "tol-jorr-e-km-45-700",
+  "tol-jorr-s-km-19-850",
+  "tol-jorr-s-km-20-300",
+  "tol-jorr-s-km-21-300",
+  "tol-jorr-s-km-21-800",
+  "tol-jorr-s-km-22-400",
+  "tol-jorr-s-km-23-000",
+  "tol-jorr-s-km-23-200",
+  "tol-jorr-s-km-23-600",
+  "tol-jorr-s-km-24-000",
+  "tol-jorr-s-km-24-450",
+  "tol-jorr-s-km-24-900",
+  "tol-jorr-s-km-25-200",
+  "tol-jorr-s-km-25-950",
+  "tol-jorr-s-km-26-450",
+  "tol-jorr-s-km-27-250",
+  "tol-jorr-s-km-27-800",
+  "tol-jorr-s-km-28-000",
+  "tol-jorr-s-km-28-350",
+  "tol-jorr-s-km-29-000",
+  "tol-jorr-s-km-29-650",
+  "tol-jorr-w2s-gt-pondok-ranji-a",
+  "tol-jorr-w2s-km-0-100",
+  "tol-jorr-w2s-km-17-000",
+  "tol-jorr-w2s-km-18-800",
+  "tol-jorr-w2s-km-2-800",
+  "tol-sedyatmo-km-20-500",
+  "tol-sedyatmo-km-23-200",
+  "tol-sedyatmo-km-24-000-a",
+  "tol-sedyatmo-km-27-200-a",
+  "tol-sedyatmo-km-28-200-a",
+  "tol-sedyatmo-km-29-050",
+  "tol-sedyatmo-km-30-200",
+  "tol-sedyatmo-km-30-650",
+  "tol-sedyatmo-km-32-000",
+  "tol-serpong-balaraja-km-13-200-a",
+  "tol-serpong-balaraja-km-13-200-b",
+  "tol-serpong-balaraja-km-13-700-a",
+  "tol-serpong-balaraja-km-13-700-b",
+  "tol-serpong-balaraja-km-14-200-a",
+  "tol-serpong-balaraja-km-14-200-b",
+  "tol-serpong-balaraja-km-15-200-a",
+  "tol-serpong-balaraja-km-15-200-b",
+  "tol-serpong-balaraja-km-15-650-a",
+  "tol-serpong-balaraja-km-15-650-b"
  ],
  "poor": [
   "balitower-m-1010",
@@ -579,7 +678,47 @@
   "jakcctv-501862-jkb-dishub-jl-letjen-s-parman-c01-cctv-01",
   "jakcctv-501862-jkb-dishub-jl-letjen-s-parman-c01-cctv-03",
   "jakcctv-501941-jkp-satpolpp-jl-mh-thamrin-c02-cctv-01",
-  "jakcctv-503301-jkp-polda-jl-tentara-pelajar-c04-cctv-02"
+  "jakcctv-503301-jkp-polda-jl-tentara-pelajar-c04-cctv-02",
+  "tol-bekasi-cawang-kampung-melayu-loop-pasar-gembrong",
+  "tol-dalam-kota-km-0-400-a",
+  "tol-dalam-kota-km-0-400-b",
+  "tol-dalam-kota-km-0-400-cawang-cililitan",
+  "tol-dalam-kota-km-10-100",
+  "tol-dalam-kota-km-16-100",
+  "tol-dalam-kota-km-19-000",
+  "tol-dalam-kota-km-6-000",
+  "tol-jakarta-bogor-ciawi-bogor-exit",
+  "tol-jakarta-bogor-ciawi-km-19-600-b",
+  "tol-jakarta-cikampek-gt-cibitung-3",
+  "tol-jakarta-cikampek-gt-cikarang-barat-3",
+  "tol-jakarta-cikampek-gt-cikarang-barat-4",
+  "tol-jakarta-cikampek-gt-pondok-gede-barat-1",
+  "tol-jakarta-cikampek-gt-pondok-gede-barat-2",
+  "tol-jakarta-tangerang-gt-meruya-2",
+  "tol-jakarta-tangerang-km-0-600",
+  "tol-jorr-s-gt-ampera-1",
+  "tol-jorr-s-gt-ampera-2",
+  "tol-jorr-s-gt-fatmawati-2",
+  "tol-jorr-s-gt-gedong-2",
+  "tol-jorr-s-gt-kp-rambutan",
+  "tol-jorr-s-gt-lenteng-1",
+  "tol-jorr-s-gt-lenteng-agung-2",
+  "tol-jorr-s-tunnel-ampera-a",
+  "tol-jorr-s-tunnel-ampera-b",
+  "tol-jorr-s-tunnel-pasar-rebo-b",
+  "tol-jorr-s-tunnel-ragunan-a",
+  "tol-jorr-s-tunnel-ragunan-b",
+  "tol-jorr-s-tunnel-ranco-a",
+  "tol-jorr-s-tunnel-ranco-b",
+  "tol-jorr-w2s-gt-pondok-ranji-arah-jakarta",
+  "tol-sedyatmo-gt-cengkareng-lajur",
+  "tol-sedyatmo-km-24-000-b",
+  "tol-sedyatmo-km-26-000-a",
+  "tol-sedyatmo-km-26-800",
+  "tol-sedyatmo-km-28-200-b",
+  "tol-serpong-balaraja-gt-bsd-barat-1",
+  "tol-serpong-balaraja-gt-bsd-timur-1",
+  "tol-serpong-balaraja-on-ramp-bsd-timur-1"
  ],
  "bad": [
   "balitower-m-1001",
@@ -677,7 +816,27 @@
   "balitower-m-959",
   "balitower-m-970",
   "balitower-m-981",
-  "balitower-m-996"
+  "balitower-m-996",
+  "tol-jalan-layang-mbz-km-10-000-b",
+  "tol-jalan-layang-mbz-km-10-500-a",
+  "tol-jalan-layang-mbz-km-11-000",
+  "tol-jalan-layang-mbz-km-12-000",
+  "tol-jalan-layang-mbz-km-13-000",
+  "tol-jalan-layang-mbz-km-14-000",
+  "tol-jalan-layang-mbz-km-18-000",
+  "tol-jalan-layang-mbz-km-19-000",
+  "tol-jalan-layang-mbz-km-20-000",
+  "tol-jalan-layang-mbz-km-23-000",
+  "tol-jalan-layang-mbz-km-24-000",
+  "tol-jalan-layang-mbz-km-25-000",
+  "tol-jalan-layang-mbz-km-26-000",
+  "tol-jalan-layang-mbz-km-28-000",
+  "tol-jalan-layang-mbz-on-ramp-pertemuan-jalur-a",
+  "tol-jorr-2-km-1-300",
+  "tol-jorr-2-km-14-000",
+  "tol-jorr-s-gt-dukuh-1",
+  "tol-jorr-w2u-km-15-800",
+  "tol-jorr-w2u-km-8-400"
  ],
  "not_on": {
   "balitower-m-1213": [
@@ -1002,6 +1161,48 @@
   ],
   "balitower-m-2486": [
    "*"
+  ],
+  "tol-dalam-kota-km-0-700": [
+   "B11",
+   "B21"
+  ],
+  "tol-jorr-s-km-25-200": [
+   "D21",
+   "D31"
+  ],
+  "tol-jorr-s-km-28-350": [
+   "D21"
+  ],
+  "tol-jorr-s-km-21-800": [
+   "D21",
+   "D41"
+  ],
+  "tol-jorr-s-km-22-400": [
+   "S31"
+  ],
+  "tol-jorr-s-km-23-200": [
+   "D21",
+   "D41"
+  ],
+  "tol-jorr-s-km-24-900": [
+   "D21",
+   "D31"
+  ],
+  "tol-jorr-w2s-km-18-800": [
+   "S14",
+   "S14R"
+  ],
+  "tol-jorr-s-km-20-300": [
+   "D21",
+   "D41",
+   "S14",
+   "S14R",
+   "S21"
+  ],
+  "tol-jorr-s-km-23-000": [
+   "D21",
+   "D41",
+   "S31"
   ]
  },
  "first": [
@@ -1759,6 +1960,54 @@
   "balitower-m-2474": [
    -6.179496,
    106.822816
+  ],
+  "tol-jorr-s-km-20-300": [
+   -6.284911,
+   106.775311
+  ],
+  "tol-jorr-s-km-21-300": [
+   -6.290715,
+   106.781734
+  ],
+  "tol-jorr-s-km-21-800": [
+   -6.291986,
+   106.785978
+  ],
+  "tol-jorr-s-km-22-400": [
+   -6.29213,
+   106.790527
+  ],
+  "tol-jorr-s-km-23-000": [
+   -6.292156,
+   106.795136
+  ],
+  "tol-jorr-s-km-23-200": [
+   -6.292231,
+   106.79957
+  ],
+  "tol-jorr-s-km-24-450": [
+   -6.292068,
+   106.813026
+  ],
+  "tol-jorr-s-km-24-900": [
+   -6.292291,
+   106.817519
+  ],
+  "tol-jorr-s-km-25-200": [
+   -6.293516,
+   106.821819
   ]
+ },
+ "names": {
+  "tol-jorr-s-km-20-300": "Tol JORR S KM 20+050",
+  "tol-jorr-s-km-21-300": "Tol JORR S KM 21+050",
+  "tol-jorr-s-km-21-800": "Tol JORR S KM 21+550",
+  "tol-jorr-s-km-22-400": "Tol JORR S KM 22+050",
+  "tol-jorr-s-km-23-000": "Tol JORR S KM 22+550",
+  "tol-jorr-s-km-23-200": "Tol JORR S KM 23+050",
+  "tol-jorr-s-km-24-450": "Tol JORR S KM 24+550",
+  "tol-jorr-s-km-24-900": "Tol JORR S KM 25+050",
+  "tol-jorr-s-km-25-200": "Tol JORR S KM 25+550",
+  "tol-depok-antasari-km-1-600-b": "Tol Depok-Antasari KM 2+100"
  }
 }

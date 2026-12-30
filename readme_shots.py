@@ -126,7 +126,7 @@ with sync_playwright() as p:
             page.keyboard.press("Escape"); page.wait_for_timeout(500)
 
     def theme(v):
-        page.click("#c-opts"); page.click(f'#theme [data-v="{v}"]'); page.click("#c-opts"); settle()
+        page.evaluate("v=>document.querySelector(`#theme [data-v='${v}']`).click()", v); settle()
 
     settle()
     for name in ("hero", "city"):

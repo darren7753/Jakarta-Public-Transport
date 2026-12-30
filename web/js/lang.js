@@ -17,7 +17,7 @@ export function setLang(l) {
     paintPage();
     told.forEach(f => f());
 }
-// The switch: in Map options and on the first screen. Each language is called by its own name.
+// The switch: on the first screen, and in Map options where the map has no room for its own button. Each language is called by its own name.
 export const langSwitch = () => `<div class="seg langs" role="group" aria-label="${tr("Language", "Bahasa")}">${[["en", "English"], ["id", "Indonesia"]].map(([l, name]) => `<button type="button" lang="${l}" data-lang="${l}" class="${l === lang ? "on" : ""}" aria-pressed="${l === lang}">${name}</button>`).join("")}</div>`;
 // ============================== the texts written in index.html ==============================
 const PAGE = {
@@ -26,19 +26,20 @@ const PAGE = {
     "Fit page": "Paskan", "Zoom out": "Perkecil", "Zoom in": "Perbesar", "Weather forecast time": "Waktu prakiraan cuaca", "Weather for this area": "Cuaca di area ini",
     "While following the bus": "Saat mengikuti bus", "Turn with bus": "Ikut arah bus", "The map turns so the bus always heads up": "Peta berputar sehingga bus selalu menghadap ke atas",
     "Fixed map": "Peta tetap", "The map does not turn; the bus stays in the centre": "Peta tidak berputar; bus tetap di tengah",
-    "Show the whole route": "Lihat seluruh rute", "Show the whole network": "Lihat seluruh jaringan", "Compass: click to face north": "Kompas: klik untuk menghadap utara", "Drag to turn the map, click to face north": "Geser untuk memutar peta, klik untuk menghadap utara",
-    "Map options": "Opsi peta", "Light": "Terang", "Dark": "Gelap", "All buses": "Semua bus", "More data and battery": "Boros kuota & baterai", "All stops": "Semua halte", "Cameras": "Kamera", "Weather": "Cuaca", "Show the guide": "Lihat panduan",
+    "Show the whole route": "Lihat seluruh rute", "Show the whole network": "Lihat seluruh jaringan", "Compass: click to face north": "Kompas: klik untuk menghadap utara",
+    "Map options": "Opsi peta", "Light": "Terang", "Dark": "Gelap", "Buses": "Bus", "Whole city, uses more data": "Seluruh kota, boros kuota", "Your route, stop or trip": "Rute, halte, perjalanan kamu", "All": "Semua", "Only what I open": "Yang dibuka saja",
+    "Stops": "Halte", "Whole city": "Seluruh kota", "Tap one to watch": "Ketuk untuk menonton", "Not on the map": "Tidak tampil di peta", "Forecast by area": "Prakiraan tiap wilayah", "Warnings still show": "Peringatan tetap tampil", "Show": "Tampilkan", "Hide": "Sembunyikan", "Cameras": "Kamera", "Weather": "Cuaca", "Show the guide": "Lihat panduan", "Like this map? Give it a star": "Suka peta ini? Beri bintang", "Like this map? Give it a star on GitHub": "Suka peta ini? Beri bintang di GitHub",
     "Sources": "Sumber data", "Where every part of this map comes from": "Asal setiap bagian peta ini", "Unofficial": "Tidak resmi", "Official": "Resmi", "Open source": "Sumber terbuka", "Account": "Akun",
     "Live buses": "Posisi bus", "Transjakarta TiJe app API": "API aplikasi TiJe Transjakarta", "Routes, stops, schedule": "Rute, halte, jadwal", ", adapted for this map": ", disesuaikan untuk peta ini", "Fares": "Tarif",
-    "Royaltrans and airport bus: Transjakarta GTFS, 2026": "Royaltrans dan bus bandara: GTFS Transjakarta, 2026", "Route colours": "Warna rute", "Official route maps": "Peta rute resmi",
-    "Bus types": "Jenis bus", "Wikipedia, Commons photos & Damri": "Wikipedia, foto Commons & Damri", "Traffic cameras, DKI": "Kamera lalu lintas, DKI", "Traffic cameras, Bali Tower": "Kamera lalu lintas, Bali Tower", "Traffic cameras, others": "Kamera lalu lintas, lainnya",
+    "Transjakarta, Dishub and JakLingko": "Transjakarta, Dishub, dan JakLingko", "Route colours": "Warna rute", "Official route maps": "Peta rute resmi",
+    "Bus types": "Jenis bus", "Wikipedia, Commons photos & Damri": "Wikipedia, foto Commons & Damri", "Traffic cameras, DKI": "Kamera lalu lintas, DKI", "Traffic cameras, Bali Tower": "Kamera lalu lintas, Bali Tower", "Traffic cameras, toll roads": "Kamera lalu lintas, jalan tol", "Bina Marga and BPJT": "Bina Marga dan BPJT",
     "Region codes": "Kode wilayah", "Map": "Peta", "OpenFreeMap · © OpenMapTiles · © OpenStreetMap contributors": "OpenFreeMap · © OpenMapTiles · © kontributor OpenStreetMap", "Software": "Perangkat lunak",
-    "Footpaths and places": "Jalan kaki dan tempat", "OpenStreetMap, via Geofabrik": "OpenStreetMap, lewat Geofabrik", "Icons": "Ikon", "Font": "Huruf", "Plus Jakarta Sans, by Tokotype": "Plus Jakarta Sans, dari Tokotype",
+    "Footpaths and places": "Jalan kaki dan tempat", "OpenStreetMap, via Geofabrik": "OpenStreetMap, lewat Geofabrik", "House numbers": "Nomor rumah", "Overture Maps, from Meta, Foursquare and others": "Overture Maps, dari Meta, Foursquare, dan lainnya", "Icons": "Ikon", "Font": "Huruf", "Plus Jakarta Sans, by Tokotype": "Plus Jakarta Sans, dari Tokotype",
 };
 // The dates in Sources, so a new date there needs no translating
 const MONTHS = { May: "Mei", Aug: "Agu", Oct: "Okt", Dec: "Des" }, day = (s) => s.replace(/\b(May|Aug|Oct|Dec)\b/g, m => MONTHS[m]);
 const DATED = [
-    [/^Copy of (\d.+)$/, (_, d) => `Salinan ${day(d)}`], [/^Version of (\d.+)$/, (_, d) => `Versi ${day(d)}`], [/^Version (\d.+)$/, (_, v) => `Versi ${v}`],
+    [/^List of (\d.+)$/, (_, d) => `Daftar ${day(d)}`], [/^Copy of (\d.+)$/, (_, d) => `Salinan ${day(d)}`], [/^Version of (\d.+)$/, (_, d) => `Versi ${day(d)}`], [/^Version (\d.+)$/, (_, v) => `Versi ${v}`],
     [/^From (\d.+), copy of (\d.+)$/, (_, a, b) => `Mulai ${day(a)}, salinan ${day(b)}`],
 ];
 const inId = (s) => { if (PAGE[s])

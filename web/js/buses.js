@@ -35,7 +35,7 @@ function progress(e, now) {
 // way, reps: the same reports as { t, s: metres along that road }, pts: those with their times put right (timed), and what is left of the last correction, fading out since `at`:
 // off (metres along the road), shift (map position), turn (radians) }
 const BEHIND = 12, FADE = 2500;
-// A video that can't be as fresh as that (the relay, 10-20 s) is not waited for: the map waits for the video instead (delayMap). It gets there gently.
+// A video that can't be as fresh as that (a toll camera, 10-20 s) is not waited for: the map waits for the video instead (delayMap). It gets there gently.
 let delay = { from: BEHIND, to: BEHIND, at: 0 };
 const behindAt = (now) => delay.from + Math.sign(delay.to - delay.from) * Math.min(Math.abs(delay.to - delay.from), Math.max(0, now - delay.at) / 5000);
 function delayMap(sec) { if (Math.abs(sec - delay.to) > .7) {
@@ -483,31 +483,35 @@ const FSP = F2 + `
 uniform sampler2DArray uPics; uniform vec3 uSheet; varying vec3 vAt; varying vec2 vCell; varying float vA;
 void main() { colour = texture(uPics, vec3((vAt.xy + clamp(vCell, .01, .99)) / uSheet.xy, vAt.z), -.4) * vA; }`;
 const VSS = V2 + CAMERA + BIG + `
-attribute vec4 aPos; attribute vec3 aNor; attribute vec2 aUv; varying vec2 vUv, vRoad; varying float vA, vLight, vShade, vShine;
+attribute vec4 aPos, aNor; attribute vec2 aUv; varying vec2 vUv, vRoad; varying vec3 vNor; varying float vA, vDay, vShade;
 void main() {
   int i = int(aKind + .5); vec3 q = aPos.xyz * .001;
   float h = aTurn.y > -50. ? heading() : 1.5708, k = uPx[i] * grown();
   vec2 f = vec2(sin(h), -cos(h)), r = vec2(cos(h), sin(h));
-  vA = mix(aLook.x, aLook.y, uMix) * smoothstep(0., .5, uSolid); vShade = aPos.w; vRoad = q.xy; vUv = aUv;
-  vec2 n = f * aNor.x + r * aNor.y, v = vec2(n.x * uTurn.y + n.y * uTurn.x, n.y * uTurn.y - n.x * uTurn.x);      // the light comes from the upper left of the screen, however the map is turned
-  vLight = .8 + .2 * max(aNor.z, 0.) + .16 * dot(v, vec2(-.75, .5)); vShine = max(0., dot(normalize(vec3(v, aNor.z)), normalize(vec3(-.35, .55, .75))));
-  gl_Position = vA < .01 ? vec4(2., 2., 0., 1.) : clip(through(vec3(ground() + (f * q.x + r * q.y) * k, q.z * k)));
+  vA = mix(aLook.x, aLook.y, uMix) * smoothstep(0., .5, uSolid); vShade = aPos.w; vRoad = q.xy; vUv = aUv; vDay = aNor.w;
+  vec2 n = f * aNor.x + r * aNor.y; vNor = vec3(n.x * uTurn.y + n.y * uTurn.x, n.y * uTurn.y - n.x * uTurn.x, aNor.z);      // which way this bit faces: right on the screen, towards you, up
+  vec2 g = ground() + (f * q.x + r * q.y + aPos.w * vec2(uTurn.y, uTurn.x) * .16 * uHigh[i]) * k;      // the shadow falls to the right of the screen
+  gl_Position = vA < .01 ? vec4(2., 2., 0., 1.) : clip(through(vec3(g, q.z * k)));
 }`;
+// Light as in bus_models/studio.js, so a bus looks the same as its picture: the sun from the upper left of the screen, however the map is turned; a bright sky; and dark, glossy parts (the windows) mirror that sky.
 const FSS = F2 + `
-uniform sampler2D uSkin; uniform vec2 uHalf; varying vec2 vUv, vRoad; varying float vA, vLight, vShade, vShine;
+uniform sampler2D uSkin; uniform vec2 uHalf; uniform vec4 uTurn; varying vec2 vUv, vRoad; varying vec3 vNor; varying float vA, vDay, vShade;
 void main() {
   if (vShade > .5) {                                     // the soft shadow on the road
-    float d = length(max(abs(vRoad) - uHalf + .7, 0.));
-    colour = vec4(0., 0., 0., vA * .4 * (1. - smoothstep(.2, 2.1, d))); return;
+    float d = length(max(abs(vRoad) - uHalf + .7, 0.)) * 1.27 / uHalf.y;      // a van's is smaller than a bus's
+    colour = vec4(0., 0., 0., vA * .36 * (1. - smoothstep(0., 2.1, d))); return;
   }
-  vec3 c = texture(uSkin, vUv, -.5).rgb * vLight + .1 * pow(vShine, 12.);
-  colour = vec4(min(c, 1.) * vA, vA);
+  vec3 n = normalize(vNor), sun = vec3(-.434, .237, .868), eye = vec3(0., uTurn.zw), c = texture(uSkin, vUv, -.5).rgb, up = reflect(-eye, n);
+  float edge = pow(1. - max(dot(n, eye), 0.), 4.), dark = 1. - smoothstep(.05, .3, max(c.r, max(c.g, c.b)));
+  c = mix(vec3(dot(c, vec3(.3, .59, .11))), c, 1.16) * vDay * (.62 + .13 * n.z + .27 * max(dot(n, sun), 0.));
+  c += vDay * smoothstep(-.1, .9, up.z) * (.015 + .1 * dark + .25 * edge) + .16 * pow(max(dot(up, sun), 0.), 40.);
+  colour = vec4(clamp(c, 0., 1.) * vA, vA);
 }`;
 const busCanvas = document.getElementById("buses"), halo = document.getElementById("halo");
 const asked = { alpha: true, antialias: true, premultipliedAlpha: true, powerPreference: "high-performance" };
 const gl2 = busCanvas.getContext("webgl2", asked), gl = (gl2 || busCanvas.getContext("webgl", asked)); // WebGL 2 calls only where gl2 is there
 const STRIDE = 14, SPAN = 300, EVERY = 250; // ms: how much movement each upload covers, and how often to upload
-let dots, pics, solid, quad, shapes, busBuffer, busCount = 0, rounds = [], busData = new Float32Array(0), busesReady = false, modelsReady = false;
+let dots, pics, solid, quad, corners, triangles, busBuffer, busCount = 0, rounds = [], busData = new Float32Array(0), busesReady = false, modelsReady = false;
 let uploadAt = 0, uploadView = null, lookAt = 0, lastDraw = 0;
 const busLayer = { show: true, halo: null, beforeFrame: null }; // set by app.ts: buses on/off, which bus has the halo, per-frame hook
 const LOOK_MS = 320;
@@ -543,9 +547,12 @@ function initGl() {
             quad = gl.createBuffer();
             gl.bindBuffer(gl.ARRAY_BUFFER, quad);
             gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-.5, -.5, .5, -.5, -.5, .5, .5, .5]), gl.STATIC_DRAW);
-            shapes = gl.createBuffer();
-            gl.bindBuffer(gl.ARRAY_BUFFER, shapes);
-            gl.bufferData(gl.ARRAY_BUFFER, m.bin, gl.STATIC_DRAW);
+            corners = gl.createBuffer();
+            gl.bindBuffer(gl.ARRAY_BUFFER, corners);
+            gl.bufferData(gl.ARRAY_BUFFER, new Uint8Array(m.bin, 0, m.corners * 16), gl.STATIC_DRAW);
+            triangles = gl.createBuffer();
+            gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, triangles);
+            gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint8Array(m.bin, m.corners * 16), gl.STATIC_DRAW);
             const tex = (type, unit) => { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(type, gl.createTexture()); }, smooth = (type) => {
                 gl.generateMipmap(type);
                 gl.texParameteri(type, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
@@ -561,13 +568,13 @@ function initGl() {
             uploadBuses();
         }).catch(err => console.warn("No bus models, drawing dots instead:", err));
 }
-let models = null, loading = null; // models: per kind { span, len, wid, high, first, count }
+let models = null, loading = null; // models.bin: `corners` x 16 bytes, then the triangles
 function loadModels() {
     const get = (f, as) => fetch("buses/" + f, { cache: "no-cache" }).then(r => { if (!r.ok)
         throw new Error(f + " " + r.status); return r[as](); });
     const picture = (f) => get(f, "blob").then(b => createImageBitmap(b, { premultiplyAlpha: "premultiply" }));
     return loading ||= Promise.all([get("buses.json", "json"), get("models.bin", "arrayBuffer"), Promise.all(MODELS.map(id => picture(id + ".webp"))), Promise.all(MODELS.map(id => picture(id + "-skin.webp")))])
-        .then(([meta, bin, pics, skins]) => { models = MODELS.map(id => meta.models[id]); return { sheet: sheet = meta.sheet, bin, pics, skins }; });
+        .then(([meta, bin, pics, skins]) => { models = MODELS.map(id => meta.models[id]); return { sheet: sheet = meta.sheet, corners: meta.corners, bin, pics, skins }; });
 }
 let sheet = null;
 busCanvas.addEventListener("webglcontextlost", e => { e.preventDefault(); busesReady = modelsReady = false; });
@@ -729,11 +736,12 @@ function drawBuses() {
     if (busLayer.show && modelsReady && v.solid > 0) {
         const u = use(solid);
         shape(0, 1, 2);
-        gl.bindBuffer(gl.ARRAY_BUFFER, shapes);
+        gl.bindBuffer(gl.ARRAY_BUFFER, corners);
+        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, triangles);
         gl.vertexAttribPointer(SHAPE, 4, gl.SHORT, false, 16, 0);
-        gl.vertexAttribPointer(SHAPE + 1, 3, gl.BYTE, true, 16, 8);
+        gl.vertexAttribPointer(SHAPE + 1, 4, gl.BYTE, true, 16, 8);
         gl.vertexAttribPointer(SHAPE + 2, 2, gl.UNSIGNED_SHORT, true, 16, 12);
-        const draw = (g, from, n) => { const m = models[g.kind]; buses(g.at, 1); gl.uniform1i(u.uSkin, 1 + g.kind); gl.uniform2f(u.uHalf, m.len / 2, m.wid / 2); gl.drawArraysInstanced(gl.TRIANGLES, m.first + from, n, g.n); };
+        const draw = (g, from, n) => { const m = models[g.kind]; buses(g.at, 1); gl.uniform1i(u.uSkin, 1 + g.kind); gl.uniform2f(u.uHalf, m.len / 2, m.wid / 2); gl.drawElementsInstanced(gl.TRIANGLES, n, gl.UNSIGNED_SHORT, (m.first + from) * 2, g.n); };
         rounds.forEach(round => {
             round.forEach(g => draw(g, 0, 6));
             gl.clear(gl.DEPTH_BUFFER_BIT);

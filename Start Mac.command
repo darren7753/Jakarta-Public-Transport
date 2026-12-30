@@ -1,5 +1,5 @@
 #!/bin/bash
-# Double-click to start the map. The first time it downloads what it needs (uv, Python, one library); after that it starts at once.
+# Double-click to start the map. The first time it downloads what it needs (uv, Python, two small libraries); after that it starts at once.
 cd "$(dirname "$0")" || exit 1
 export PATH="$HOME/.local/bin:/opt/homebrew/bin:/usr/local/bin:$HOME/.cargo/bin:$PATH"
 

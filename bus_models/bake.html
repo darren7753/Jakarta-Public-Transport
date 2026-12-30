@@ -1,99 +1,97 @@
-<!doctype html><meta charset="utf-8"><title>Bus model baker</title>
-<!-- Renders the models to sprite sheets, and exports each as a light mesh + one livery picture. Run it through bake.py; open ?show for a big preview of every model. -->
-<style>body{margin:12px;font:13px sans-serif;background:#dfe2e4}canvas{max-width:100%}</style>
+<!doctype html><meta charset="utf-8"><title>Bus model baker</title><link rel="icon" href="data:,">
+<!-- Photographs the models for the map, the list of services and the tooltips, and exports each as a light mesh + one livery picture. Run it through bake.py. -->
 <script type="importmap">{"imports":{"three":"https://unpkg.com/three@0.160.0/build/three.module.min.js"}}</script>
 <script type="module">
 import * as THREE from "three";
-import { MODELS, buildModel } from "./models.js";
+import { MODELS, buildModel, wheelFace } from "./models.js";
+import { renderer, studio } from "./studio.js";
 
-export const FRAMES = 48, COLS = 8, SIZE = 192, ELEV = 50 * Math.PI / 180;      // one picture every 7.5 degrees; camera looks north, 50 degrees above the ground
-const SS = 4;                                                        // supersampling: render this much larger, then shrink
-const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
-renderer.setClearColor(0, 0);
-renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-
-function stage(id) {
-  const m = MODELS[id], scene = new THREE.Scene(), bus = buildModel(id), pivot = new THREE.Group();
-  pivot.add(bus); scene.add(pivot);
-  scene.add(new THREE.HemisphereLight("#ffffff", "#8f99a4", 1.75));
-  const sun = new THREE.DirectionalLight("#fff6e8", 2.0);             // from the upper left, the usual map convention
-  sun.position.set(-11, 22, 6); sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.radius = 5; sun.shadow.normalBias = .03;
-  Object.assign(sun.shadow.camera, { left: -13, right: 13, top: 13, bottom: -13, near: 1, far: 50 });
-  scene.add(sun);
-  const ground = new THREE.Mesh(new THREE.PlaneGeometry(60, 60), new THREE.ShadowMaterial({ opacity: .38 }));
-  ground.rotation.x = -Math.PI / 2; ground.receiveShadow = true; scene.add(ground);
-  const span = m.L + 2.6;                                             // metres covered by one (square) picture
-  const cam = new THREE.OrthographicCamera(-span / 2, span / 2, span / 2, -span / 2, .1, 100), mid = m.H / 2;
-  cam.position.set(0, mid + 40 * Math.sin(ELEV), 40 * Math.cos(ELEV)); cam.lookAt(0, mid, 0);
-  return { m, scene, pivot, cam, span };
-}
-// Face the bus so that it POINTS along compass bearing `deg` on the screen. The tilted camera squashes north-south
-// distances, so the model is turned by a slightly different angle to stay lined up with the streets.
-function face(st, deg) {
-  const a = deg * Math.PI / 180, h = Math.atan2(Math.sin(a), Math.cos(a) / Math.sin(ELEV));
-  st.pivot.rotation.y = Math.PI / 2 - h;
-}
-const shrink = (src, size) => {                                       // halve repeatedly: clean edges, no aliasing
-  let c = src, w = src.width;
-  while (w > size) { const n = document.createElement("canvas"); n.width = n.height = w = Math.max(size, w / 2); const x = n.getContext("2d"); x.imageSmoothingQuality = "high"; x.drawImage(c, 0, 0, w, w); c = n; }
-  return c;
+const FRAMES = 48, COLS = 8, SIZE = 192, ELEV = 50 * Math.PI / 180;      // one picture every 7.5 degrees; camera looks north, 50 degrees above the ground
+const canvas = (w, h = w) => { const c = document.createElement("canvas"); c.width = w; c.height = h; const g = c.getContext("2d"); g.imageSmoothingQuality = "high"; return g; };
+const fade = (g, n) => {                                             // the shadow ends softly, n px from the edge of the picture
+  const { width: w, height: h } = g.canvas; g.globalCompositeOperation = "destination-in";
+  [[w, 0], [0, h]].forEach(([x, y]) => { const k = g.createLinearGradient(0, 0, x, y), e = n / (x || y); k.addColorStop(0, "#0000"); k.addColorStop(e, "#000"); k.addColorStop(1 - e, "#000"); k.addColorStop(1, "#0000"); g.fillStyle = k; g.fillRect(0, 0, w, h); });
+  g.globalCompositeOperation = "source-over"; return g.canvas;
 };
-window.bake = async id => {
-  const st = stage(id), size = SIZE;
-  renderer.setPixelRatio(1); renderer.setSize(size * SS, size * SS, false);
-  const out = document.createElement("canvas"); out.width = COLS * size; out.height = Math.ceil(FRAMES / COLS) * size;
-  const g = out.getContext("2d");
-  for (let i = 0; i < FRAMES; i++) {
-    face(st, i * 360 / FRAMES); renderer.render(st.scene, st.cam);
-    g.drawImage(shrink(renderer.domElement, size), (i % COLS) * size, Math.floor(i / COLS) * size);
-  }
-  return { url: out.toDataURL("image/webp", .9), meta: { span: st.span, len: st.m.L, wid: st.m.W, high: st.m.H } };
-};
+window.modelIds = Object.keys(MODELS);
 window.sheet = { size: SIZE, cols: COLS, frames: FRAMES };
 
-// The mesh for the 3D view. Every corner is 16 bytes: position (3 x int16, millimetres: forward, right, up; a 4th one is 1 for the shadow),
-// normal (3 x int8 + 1 spare), place in the livery picture (2 x uint16). The picture holds both sides, the roof, front, back and the plain colours.
-const SKIN = 512;
+// The map's pictures. The bus must POINT along compass bearing `a` on the screen: the tilted camera squashes north-south
+// distances, so the model is turned by a slightly different angle to stay lined up with the streets.
+const span = m => m.L + 2.6;                                         // metres covered by one (square) picture
+window.above = id => {
+  const m = MODELS[id], pivot = new THREE.Group(), s = span(m) / 2, cam = new THREE.OrthographicCamera(-s, s, s, -s, .1, 100), out = canvas(COLS * SIZE, FRAMES / COLS * SIZE);
+  pivot.add(buildModel(id)); const st = studio(pivot, SIZE, { reach: m.L * .6 + 2, lamps: 22, bright: .86 });
+  cam.position.set(0, m.H / 2 + 40 * Math.sin(ELEV), 40 * Math.cos(ELEV)); cam.lookAt(0, m.H / 2, 0);
+  for (let i = 0; i < FRAMES; i++) {
+    const a = i * 2 * Math.PI / FRAMES; pivot.rotation.y = Math.PI / 2 - Math.atan2(Math.sin(a), Math.cos(a) / Math.sin(ELEV)); pivot.updateMatrixWorld(true);
+    const one = canvas(SIZE); one.drawImage(st.shoot(cam), 0, 0); out.drawImage(fade(one, 9), i % COLS * SIZE, Math.floor(i / COLS) * SIZE);
+  }
+  st.close(); return out.canvas.toDataURL("image/webp", .9);
+};
+
+// Pictures from close by, with perspective, as if you stood next to the bus. az: degrees to the side of its nose, el: degrees up,
+// away: metres from the point it looks at, aim: how far along the bus that point is (0 = nose). The bus fills most of the picture, whatever its length.
+function portrait(id, w, h, { az, el, away, aim = 0, fill }) {
+  const m = MODELS[id], bus = buildModel(id), size = Math.max(w, h), a = az * Math.PI / 180, e = el * Math.PI / 180, d = away * m.H / 3.1, x = -aim * m.L, cam = new THREE.PerspectiveCamera(60, 1, .1, 200);
+  bus.position.x = -m.L / 2; const st = studio(bus, size, { sun: [12, 16, -7], reach: m.L * .75 + 2, lamps: 48, bright: 1.04, shadow: .6, blur: .012, cut: .15 });
+  cam.position.set(x + d * Math.cos(a) * Math.cos(e), m.H / 2 + d * Math.sin(e), d * Math.sin(a) * Math.cos(e)); cam.lookAt(x, m.H / 2, 0);
+  const [x0, y0, x1, y1] = st.find(cam), s = Math.max((x1 - x0) * size / w, (y1 - y0) * size / h * 1.06) / fill, out = canvas(w, h);
+  out.drawImage(st.shoot(cam, [(x0 + x1 - s) / 2, (y0 + y1 - s) / 2, s]), (w - size) / 2, (h - size) / 2); st.close(); return fade(out, w / 24);
+}
+window.front = (id, w = 120) => portrait(id, w, w, { az: -24, el: 18, away: 8, fill: .86 }).toDataURL("image/webp", .92);                                         // the list of services
+window.side = (id, w = 264) => portrait(id, w, w * 7 / 11, { az: -52, el: 13, away: MODELS[id].L * .93 + 5, aim: .42, fill: .95 }).toDataURL("image/webp", .92);      // the tooltips: long enough to tell 12 m from 18 m
+
+// The mesh for the 3D view. Every corner is 16 bytes: position (3 x int16, millimetres: forward, right, up; a 4th one is 1 for the shadow), normal (3 x int8),
+// how much daylight reaches it (int8), place in the livery picture (2 x uint16). The picture holds both sides, the front, back and roof, a wheel and the plain colours.
+// The five panels are photographed flat from the full model, so its lamps, grille and wheel arches are in the paint.
+const SKIN = 512, WHEEL = 84;
+function flat(id) {                                                  // [right, left, front, back, roof], each w x h px for w x h metres
+  const m = MODELS[id], { L, W, H } = m, bus = buildModel(id), scene = new THREE.Scene(), px = 90, white = "#f7f8f9";
+  bus.getObjectByName("loose").visible = false; scene.add(bus);
+  bus.traverse(o => { if (!o.isMesh || o.material.isMeshBasicMaterial) return; const plain = q => new THREE.MeshBasicMaterial({ map: q.map, color: q.color, alphaTest: q.alphaTest, side: q.side }); o.material = Array.isArray(o.material) ? o.material.map(plain) : plain(o.material); });
+  const shots = [[L, H, [0, 0, 1], m.van ? white : m.main], [L, H, [0, 0, -1], m.van ? white : m.main], [W, H, [1, 0, 0], m.van || m.deck ? white : m.main], [W, H, [-1, 0, 0], m.main], [L, W, [0, 1, 0], m.van || m.deck ? white : m.main]];
+  return shots.map(([w, h, from, behind], i) => {
+    const cam = new THREE.OrthographicCamera(-w / 2, w / 2, h / 2, -h / 2, .1, 100), y = i < 4 ? H / 2 : 0, g = canvas(Math.round(w * px), Math.round(h * px));
+    if (i === 4) cam.up.set(0, 0, 1); cam.position.set(...from).multiplyScalar(50).add(new THREE.Vector3(0, y, 0)); cam.lookAt(0, y, 0);
+    scene.background = new THREE.Color(behind); renderer.setRenderTarget(null); renderer.setPixelRatio(1); renderer.setSize(g.canvas.width * 2, g.canvas.height * 2, false); renderer.render(scene, cam);
+    if (i === 4) { g.translate(0, g.canvas.height); g.scale(1, -1); }      // the roof's picture counts from the bus's right side
+    g.drawImage(renderer.domElement, 0, 0, g.canvas.width, g.canvas.height); return g.canvas;
+  });
+}
 window.mesh = id => {
-  const m = MODELS[id], bus = buildModel(id, true), pad = 3, c = document.createElement("canvas"); c.width = c.height = SKIN;
-  const g = c.getContext("2d"), px = Math.min((SKIN - 2 * pad) / m.L, (SKIN - 5 * pad) / (3 * m.H + m.W)); g.imageSmoothingQuality = "high";
+  const m = MODELS[id], { L, W, H } = m, bus = buildModel(id, true), pad = 3, g = canvas(SKIN), px = Math.min((SKIN - 2 * pad) / L, (SKIN - 5 * pad) / (3 * H + W));
   g.fillStyle = "#1a1c1f"; g.fillRect(0, 0, SKIN, SKIN);
-  const y1 = pad + m.H * px + pad, y2 = y1 + m.H * px + pad, y3 = y2 + m.W * px + pad, x1 = pad + m.W * px + pad;
-  const spots = [[pad, pad, m.L, m.H], [pad, y1, m.L, m.H], [pad, y3, m.W, m.H], [x1, y3, m.W, m.H], [pad, y2, m.L, m.W]].map(([x, y, w, h]) => [x, y, w * px, h * px]);
-  const plain = new Map(), sx = x1 + m.W * px + pad;
+  const y1 = 2 * pad + H * px, y2 = y1 + H * px + pad, y3 = y2 + W * px + pad, x1 = 2 * pad + W * px, x2 = x1 + W * px + pad;
+  const spots = [[pad, pad, L, H], [pad, y1, L, H], [pad, y3, W, H], [x1, y3, W, H], [pad, y2, L, W]].map(([x, y, w, h]) => [x, y, w * px, h * px]), wheel = [x2, y3, WHEEL, WHEEL], plain = new Map();
+  const halves = flat(id).map(c => { const half = canvas(c.width / 2, c.height / 2); half.drawImage(c, 0, 0, c.width / 2, c.height / 2); return half.canvas; });
+  [1.5, 0].forEach(more => halves.forEach((c, i) => { const [x, y, w, h] = spots[i]; g.drawImage(c, x - more, y - more, w + 2 * more, h + 2 * more); }));      // first a little too large, so no dark gap shows along the edges
+  g.drawImage(wheelFace(!m.van, true), ...wheel);
   const swatch = col => {
-    if (!plain.has(col)) { const i = plain.size, x = sx + (i % 2) * 20, y = y3 + (i >> 1) * 20; g.fillStyle = col; g.fillRect(x, y, 20, 20); plain.set(col, [(x + 10) / SKIN, (y + 10) / SKIN]); }
+    if (!plain.has(col)) { const i = plain.size, x = x2 + WHEEL + pad + i % 2 * 20, y = y3 + (i >> 1) * 20; g.fillStyle = col; g.fillRect(x, y, 20, 20); plain.set(col, [(x + 10) / SKIN, (y + 10) / SKIN]); }
     return plain.get(col);
   };
-  const X = m.L / 2 + 1.6, Z = m.W / 2 + 1.6, out = [[-X, -Z], [X, -Z], [X, Z], [-X, -Z], [X, Z], [-X, Z]].map(([x, z]) => [x, z, 0, 0, 0, 1, 0, 0]);      // first its shadow: a flat patch on the road
-  const v = new THREE.Vector3(), n = new THREE.Vector3(), N = new THREE.Matrix3(); bus.updateMatrixWorld(true);
+  const corners = [], index = [], ids = new Map(), data = new DataView(new ArrayBuffer(16)), v = new THREE.Vector3(), n = new THREE.Vector3(), N = new THREE.Matrix3(), day = y => 1 - .3 * (1 - Math.min(1, Math.max(0, (y - .15) / 1)));
+  const corner = (p, q, light, uv, shadow = 0) => {                  // each corner once, however many triangles meet there
+    p.forEach((k, i) => data.setInt16(i * 2, Math.round(k * 1000), true)); data.setInt16(6, shadow, true); q.forEach((k, i) => data.setInt8(8 + i, Math.round(k * 127))); data.setInt8(11, Math.round(light * 127));
+    uv.forEach((k, i) => data.setUint16(12 + i * 2, Math.round(Math.min(1, Math.max(0, k)) * 65535), true));
+    const bytes = String.fromCharCode(...new Uint8Array(data.buffer)); if (!ids.has(bytes)) { ids.set(bytes, corners.length); corners.push(bytes); } index.push(ids.get(bytes));
+  };
+  const X = L / 2 + 1.6, Z = W / 2 + 1.6; [[-X, -Z], [X, -Z], [X, Z], [-X, -Z], [X, Z], [-X, Z]].forEach(([x, z]) => corner([x, z, 0], [0, 0, 1], 0, [0, 0], 1));      // first its shadow: a flat patch on the road
+  bus.updateMatrixWorld(true);
   bus.traverse(o => {
     if (!o.isMesh) return;
-    const geo = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry, many = Array.isArray(o.material), P = geo.attributes; N.getNormalMatrix(o.matrixWorld);
-    (many ? geo.groups : [{ start: 0, count: P.position.count, materialIndex: 0 }]).forEach(gr => {
-      const mat = many ? o.material[gr.materialIndex] : o.material, s = mat.map && spots[gr.materialIndex];
-      if (s) g.drawImage(mat.map.image, ...s);
+    const geo = o.geometry.index ? o.geometry.toNonIndexed() : o.geometry, P = geo.attributes, many = Array.isArray(o.material), sheet = o.userData.sheet; N.getNormalMatrix(o.matrixWorld);
+    (many ? geo.groups : [{ start: 0, count: P.position.count }]).forEach(gr => {
+      const s = many ? spots[gr.materialIndex] : sheet === "wheel" ? wheel : null;
       for (let i = gr.start; i < gr.start + gr.count; i++) {
         v.fromBufferAttribute(P.position, i).applyMatrix4(o.matrixWorld); n.fromBufferAttribute(P.normal, i).applyMatrix3(N).normalize();
-        out.push([v.x, v.z, v.y, n.x, n.z, n.y, ...(s ? [(s[0] + P.uv.getX(i) * s[2]) / SKIN, (s[1] + (1 - P.uv.getY(i)) * s[3]) / SKIN] : swatch("#" + mat.color.getHexString()))]);
+        const at = (q, a, b) => [(q[0] + a * q[2]) / SKIN, (q[1] + (1 - b) * q[3]) / SKIN];
+        corner([v.x, v.z, v.y], [n.x, n.z, n.y], sheet === "wheel" ? .8 : day(v.y), s ? at(s, P.uv.getX(i), P.uv.getY(i)) : sheet === "roof" ? at(spots[4], (L / 2 - v.x) / L, (W / 2 - v.z) / W) : swatch("#" + (many ? o.material[gr.materialIndex] : o.material).color.getHexString()));
       }
     });
   });
-  const d = new DataView(new ArrayBuffer(out.length * 16));
-  out.forEach((q, i) => {
-    d.setInt16(i * 16 + 6, i < 6 ? 1 : 0, true);
-    for (let k = 0; k < 3; k++) { d.setInt16(i * 16 + k * 2, Math.round(q[k] * 1000), true); d.setInt8(i * 16 + 8 + k, Math.round(q[3 + k] * 127)); }
-    for (let k = 0; k < 2; k++) d.setUint16(i * 16 + 12 + k * 2, Math.round(Math.min(1, Math.max(0, q[6 + k])) * 65535), true);
-  });
-  let bin = ""; new Uint8Array(d.buffer).forEach(b => { bin += String.fromCharCode(b); });
-  return { skin: c.toDataURL("image/webp", .92), mesh: btoa(bin), count: out.length };
+  return { skin: g.canvas.toDataURL("image/webp", .92), corners: btoa(corners.join("")), index, meta: { span: span(m), len: L, wid: W, high: H } };
 };
-window.modelIds = Object.keys(MODELS);
-if (location.search.includes("show")) {
-  const S = 420, ids = window.modelIds, c = document.createElement("canvas"), A = [215, 135, 60, 300];
-  c.width = S * A.length; c.height = S * ids.length; document.body.append(c); const g = c.getContext("2d"); g.fillStyle = "#e4e6e8"; g.fillRect(0, 0, c.width, c.height);
-  ids.forEach((id, r) => { const st = stage(id); renderer.setPixelRatio(1); renderer.setSize(S * 2, S * 2, false);
-    A.forEach((d, k) => { face(st, d); renderer.render(st.scene, st.cam); g.drawImage(renderer.domElement, k * S, r * S, S, S); }); g.fillStyle = "#222"; g.font = "16px sans-serif"; g.fillText(id, 8, r * S + 20); });
-}
 window.ready = true;
 </script>

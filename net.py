@@ -1,16 +1,25 @@
-"""HTTPS requests that don't wait long for a dead address. Importing this makes urllib's urlopen use it.
+"""HTTPS requests that don't wait long for a dead address, and that know the newer certificate authorities. Importing this makes
+urllib's urlopen use it.
 
 A site can have several addresses (IPv6 and IPv4). Python gives the first one the whole timeout before it tries the next. Some
 networks make up an IPv6 address (64:ff9b::...) for sites that have none, and on the owner's it never answered (2026-12-25): the
 live map stayed almost empty and the Molecool sign-in showed nothing for a minute.
+
+Certificates are checked against this computer's own list of authorities plus certifi's (Mozilla's list). macOS's list for command-line
+programs lacks some newer ones: when Molecool's camera server got a new certificate (Dec 2026), every camera went dark.
 """
 import http.client
 import socket
+import ssl
 import time
 import urllib.request
 
+import certifi
+
 CONNECT_S = 2                                                          # seconds an address gets to answer before the next one is tried
 last_good = {}                                                         # host -> its address that answered last
+TRUST = ssl.create_default_context()
+TRUST.load_verify_locations(certifi.where())
 
 
 def connect(address, timeout=None, source_address=None, **_):
@@ -52,7 +61,7 @@ class Connection(http.client.HTTPSConnection):
 
 class Handler(urllib.request.HTTPSHandler):
     def https_open(self, req):
-        return self.do_open(Connection, req)
+        return self.do_open(Connection, req, context=TRUST)
 
 
 def opener(*handlers):
