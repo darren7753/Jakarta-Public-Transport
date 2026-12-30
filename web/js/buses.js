@@ -660,8 +660,10 @@ function uploadBuses() {
     gl.bufferData(gl.ARRAY_BUFFER, busData.subarray(0, i), gl.DYNAMIC_DRAW);
     lastDraw = 0;
 }
+const sharpness = () => Math.min(devicePixelRatio || 1, 2);
+let sized = 1; // the sharpness the canvas was made for: it changes when the window moves to another screen
 function sizeBuses() {
-    const c = map.getContainer(), d = Math.min(devicePixelRatio || 1, 2);
+    const c = map.getContainer(), d = sized = sharpness();
     busCanvas.width = Math.round(c.clientWidth * d);
     busCanvas.height = Math.round(c.clientHeight * d);
     gl.viewport(0, 0, busCanvas.width, busCanvas.height);
@@ -687,7 +689,7 @@ function drawBuses() {
     const v = viewNow(), u0 = uploadView;
     if (busLayer.show && (performance.now() - uploadAt >= EVERY || rounds.length && Math.hypot(v.cx - u0.cx, v.cy - u0.cy) * v.world + Math.abs(v.z - u0.z) * 600 > 250))
         uploadBuses();
-    const now = performance.now(), d = Math.min(devicePixelRatio || 1, 2);
+    const now = performance.now(), d = sized;
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     lastDraw = now;
@@ -762,6 +764,8 @@ function drawBuses() {
 map.on("render", drawBuses);
 map.on("resize", sizeBuses);
 function busLoop(now) {
+    if (sharpness() !== sized)
+        map.setPixelRatio(sharpness()); // another screen: this resizes the map, and the buses with it
     if (busLayer.beforeFrame)
         busLayer.beforeFrame(); // app.ts keeps a followed bus centred here
     const mpp = 78271 / 2 ** map.getZoom(), every = Math.min(250, 20 * mpp);
