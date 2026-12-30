@@ -3,6 +3,7 @@
     uv run live_server.py 8799                                                                (first, in another window)
     uv run --no-project --with playwright --with pillow readme_shots.py glide                 (one or more names, or: all)
     ... --out DIR   save somewhere else than docs/media, to look at first
+    ... --url URL   use a server that already runs, such as http://127.0.0.1:8765/index.html
 
 city, dark, route, 3d, trip   pictures          glide   animation; only a stretch where no bus jumps
 hero                    picture; the server must run with --demo-warning when there is no real warning
@@ -23,7 +24,7 @@ from PIL import Image
 from playwright.sync_api import Error as PlaywrightError, sync_playwright
 
 # ============================== the places (change these only on purpose) ==============================
-URL = "http://127.0.0.1:8799/index.html"
+URL = "http://127.0.0.1:8799/index.html"                    # another address: --url
 WINDOW, SCALE = {"width": 1152, "height": 720}, 1.5625      # -> every picture 1800x1125
 GIF = (900, 563)                                            # every animation
 PLACES = {                                                  # center: [lon, lat]; pitch/bearing only in 3D
@@ -50,6 +51,8 @@ args = sys.argv[1:]
 OUT = ROOT / "docs" / "media"
 if "--out" in args:
     i = args.index("--out"); OUT = Path(args[i + 1]); del args[i:i + 2]; OUT.mkdir(parents=True, exist_ok=True)
+if "--url" in args:
+    i = args.index("--url"); URL = args[i + 1]; del args[i:i + 2]
 NAMES = ["city", "dark", "route", "trip", "3d", "glide", "follow", "bus", "camera", "drill"]
 todo = NAMES if args == ["all"] else args
 if not todo or set(todo) - set(NAMES) - {"hero"}:
@@ -105,8 +108,10 @@ with sync_playwright() as p:
     browser = p.chromium.launch(channel="chrome", args=["--use-angle=metal", "--autoplay-policy=no-user-gesture-required"])
     page = browser.new_page(viewport=WINDOW, device_scale_factor=SCALE)
     page.on("pageerror", lambda e: print("page error:", e, flush=True))
+    page.add_init_script("localStorage.setItem('tj.show','all')")      # every bus, without the first-visit question
     page.goto(URL)
     page.wait_for_function("window.tj&&tj.fleet.size>1000&&!document.body.innerText.includes('Still finding')", timeout=180000)
+    page.evaluate("document.querySelectorAll('dialog[open]').forEach(d=>d.close())")
 
     def settle(ms=1500):
         page.wait_for_timeout(400); page.wait_for_function("tj.map.loaded()&&!tj.map.isMoving()", timeout=30000); page.wait_for_timeout(ms)
