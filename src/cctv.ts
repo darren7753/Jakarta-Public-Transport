@@ -167,6 +167,7 @@ export function stillOf(id: string) {
 const emit = () => onchange?.();
 // Cameras that gave no picture: id -> when. One is not asked again for RETRY (a tap does ask), and a bus's card goes to the next one meanwhile.
 const failures = new Map<string | null, number>(), RETRY = 30000, SKIP = 90000;
+const full = new Set<string>();      // of those, the ones that work, but the server passes on as many videos as it can (its --max-cameras)
 const back = () => front === A ? B : A;
 // early: loaded for later, hidden. idle: not downloading, because the card can't be seen. over: its stream broke off, the other slot connects again. dry: seconds without a new picture. again: connects once more
 type State = "off" | "loading" | "playing" | "error";
@@ -220,8 +221,8 @@ async function playHls(s: Slot, id: string, url: string, cfg: Partial<HlsConfig>
 // No token (not logged in, session expired, or an offline camera), or nothing came through: the card says so.
 async function loadMol(s: Slot, id: string, fail: () => void, gen: number | undefined) {
   const v = s.v;
-  let url = null;
-  try { const r = await fetch("/api/cctv-token?cam=" + encodeURIComponent(id)); if (r.ok) url = new URL((await r.json()).url, location.href).href; } catch (e) {}   // absolute: mpegts.js reads it in a worker
+  let url = null; full.delete(id);
+  try { const r = await fetch("/api/cctv-token?cam=" + encodeURIComponent(id)); if (r.ok) { const j = await r.json(); if (j.full) full.add(id); else url = new URL(j.url, location.href).href; } } catch (e) {}   // absolute: mpegts.js reads it in a worker
   if (s.cam !== id || s.gen !== gen) return;              // stopped or replaced while we waited
   if (!url) { fail(); return; }
   try { await loadMpegts(); } catch (e) { fail(); return; }
@@ -247,7 +248,7 @@ async function loadMol(s: Slot, id: string, fail: () => void, gen: number | unde
         start(s);
       }, s.tries === 1 ? 300 : 4000);
     };
-    mp.on(E.ERROR, (kind, why) => { if (why === "HttpStatusCodeInvalid" && v.readyState < 2 && s.mpegts === mp) none(); else again(); });      // the server can't reach this camera: asking again won't help
+    mp.on(E.ERROR, (kind, why, info) => { if (info?.code === 503) full.add(id); if (why === "HttpStatusCodeInvalid" && v.readyState < 2 && s.mpegts === mp) none(); else again(); });      // the server can't reach this camera: asking again won't help
     mp.on(E.LOADING_COMPLETE, again);
     mp.attachMediaElement(v);
   };
@@ -360,6 +361,7 @@ export const player = {
   failed(id: string) {                                           // gave no picture just now; or before, and another camera is on: no reason to leave that one for it
     const at = failures.get(id); return at != null && (Date.now() - at < SKIP || !!front?.cam && front.cam !== id && front.state !== "error");
   },
+  full(id: string) { return full.has(id); },               // gave no picture because too many people are watching
   tapped() { failures.clear(); },                        // someone asks for a camera: try it, whatever happened before
   bind(v1: HTMLVideoElement, v2: HTMLVideoElement) {                                         // the card's two video elements
     if (A?.v === v1) return;

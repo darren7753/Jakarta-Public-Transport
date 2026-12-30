@@ -220,6 +220,7 @@ export function stillOf(id) {
 const emit = () => onchange?.();
 // Cameras that gave no picture: id -> when. One is not asked again for RETRY (a tap does ask), and a bus's card goes to the next one meanwhile.
 const failures = new Map(), RETRY = 30000, SKIP = 90000;
+const full = new Set(); // of those, the ones that work, but the server passes on as many videos as it can (its --max-cameras)
 const back = () => front === A ? B : A;
 const slot = (v) => ({ v, hls: null, mpegts: null, cfg: null, early: false, idle: false, over: false, dry: 0, again: null, edge: null, delay: null, cam: null, state: "off", tries: 0, retry: 0 });
 async function load(s, id, early = false) {
@@ -320,10 +321,16 @@ async function playHls(s, id, url, cfg, fail, gen) {
 async function loadMol(s, id, fail, gen) {
     const v = s.v;
     let url = null;
+    full.delete(id);
     try {
         const r = await fetch("/api/cctv-token?cam=" + encodeURIComponent(id));
-        if (r.ok)
-            url = new URL((await r.json()).url, location.href).href;
+        if (r.ok) {
+            const j = await r.json();
+            if (j.full)
+                full.add(id);
+            else
+                url = new URL(j.url, location.href).href;
+        }
     }
     catch (e) { } // absolute: mpegts.js reads it in a worker
     if (s.cam !== id || s.gen !== gen)
@@ -386,7 +393,8 @@ async function loadMol(s, id, fail, gen) {
                 start(s);
             }, s.tries === 1 ? 300 : 4000);
         };
-        mp.on(E.ERROR, (kind, why) => { if (why === "HttpStatusCodeInvalid" && v.readyState < 2 && s.mpegts === mp)
+        mp.on(E.ERROR, (kind, why, info) => { if (info?.code === 503)
+            full.add(id); if (why === "HttpStatusCodeInvalid" && v.readyState < 2 && s.mpegts === mp)
             none();
         else
             again(); }); // the server can't reach this camera: asking again won't help
@@ -615,6 +623,7 @@ export const player = {
         const at = failures.get(id);
         return at != null && (Date.now() - at < SKIP || !!front?.cam && front.cam !== id && front.state !== "error");
     },
+    full(id) { return full.has(id); }, // gave no picture because too many people are watching
     tapped() { failures.clear(); }, // someone asks for a camera: try it, whatever happened before
     bind(v1, v2) {
         if (A?.v === v1)

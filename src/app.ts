@@ -675,9 +675,9 @@ function camCard(pin: boolean): CamCard {
       const id = c.spot?.v[c.view], st = player.cam === id ? player.state : "loading", lag = player.lag(), behind = lag == null && player.slow ? tr("10–30 seconds", "10–30 detik") : lag == null || lag < 4 ? tr("a few seconds", "beberapa detik") : sec(Math.round(lag));
       if (st === "playing" && c.pic) { c.pic.at = 0; c.pic.done = true; }      // from now on its own last frame is newer
       img.hidden = !(st === "loading" && c.pic?.id === id && c.pic!.at); q(".live").hidden = false;      // a stream takes 4-8 s to start: its picture stays meanwhile
-      put(q(".live"), st === "playing" ? `${tr("LIVE", "LANGSUNG")} <em>· ${tr(`${behind} behind`, `tertinggal ${behind}`)}${pin && lag != null && Math.abs(lag - behindAt(performance.now())) < 1.5 ? tr(", like the map", ", seperti peta") : ""}</em>` : st === "error" ? "OFFLINE" : st === "switching" ? tr("Loading next camera", "Memuat kamera berikutnya") : tr("Loading", "Memuat"));
+      put(q(".live"), st === "playing" ? `${tr("LIVE", "LANGSUNG")} <em>· ${tr(`${behind} behind`, `tertinggal ${behind}`)}${pin && lag != null && Math.abs(lag - behindAt(performance.now())) < 1.5 ? tr(", like the map", ", seperti peta") : ""}</em>` : st === "error" ? player.full(id!) ? tr("BUSY", "PENUH") : "OFFLINE" : st === "switching" ? tr("Loading next camera", "Memuat kamera berikutnya") : tr("Loading", "Memuat"));
       q(".live").className = "live " + st; on.toggle("frozen", st === "switching"); on.toggle("starting", st === "loading" || st === "switching");
-      q(".msg").hidden = st !== "error"; q(".msg").textContent = tr("This camera isn't sending video right now.", "Kamera ini sedang tidak mengirim video.");
+      q(".msg").hidden = st !== "error"; q(".msg").textContent = player.full(id!) ? tr("Too many people are watching cameras right now. Try again in a minute.", "Terlalu banyak orang sedang menonton kamera. Coba lagi sebentar lagi.") : tr("This camera isn't sending video right now.", "Kamera ini sedang tidak mengirim video.");
     },
   };
   return c;
@@ -732,7 +732,7 @@ function ride(v: Panel, e: LiveBus, on: boolean) {
   box.hidden = waiting; gap.hidden = !waiting;
   if (waiting) {
     if (player.cam) player.stop(); selCam(null);
-    put(gap, !cur && all.some(p => p.d > -25 && !list.includes(p)) ? `${camGlyph(26)}<b>${tr("The cameras ahead aren't sending video", "Kamera di depan tidak mengirim video")}</b>${tr("They are tried again in a minute.", "Dicoba lagi dalam semenit.")}` : !all.length ? `${camGlyph(26)}<b>${tr("No traffic cameras on this trip", "Tidak ada kamera lalu lintas di perjalanan ini")}</b>` : !cur ? `${camGlyph(26)}<b>${tr("No more cameras on this trip", "Tidak ada kamera lagi di perjalanan ini")}</b>` :
+    put(gap, !cur && all.some(p => p.d > -25 && !list.includes(p)) ? `${camGlyph(26)}<b>${all.some(p => player.full(p.spot.v[p.view])) ? tr("Too many people are watching cameras", "Terlalu banyak orang sedang menonton kamera") : tr("The cameras ahead aren't sending video", "Kamera di depan tidak mengirim video")}</b>${tr("They are tried again in a minute.", "Dicoba lagi dalam semenit.")}` : !all.length ? `${camGlyph(26)}<b>${tr("No traffic cameras on this trip", "Tidak ada kamera lalu lintas di perjalanan ini")}</b>` : !cur ? `${camGlyph(26)}<b>${tr("No more cameras on this trip", "Tidak ada kamera lagi di perjalanan ini")}</b>` :
       `${camGlyph(26)}<b>${tr(`No camera for ${far(cur.d)}`, `Tidak ada kamera sampai ${far(cur.d)} lagi`)}</b>${tr("Next", "Berikutnya")}: ${esc(cur.spot.n)}, ${soon(secondsTo(e, cur.d))}<button class="pill" type="button" data-act="camwatch">${tr("Watch now", "Tonton sekarang")}</button>`);
   } else {
     const d = ((lag != null && camsAhead(e, now, lag)?.find(p => p.spot === cur!.spot && Math.abs(p.s - cur!.s) < 1)) as CamAhead | undefined)?.d ?? cur!.d;      // in the video

@@ -18,6 +18,7 @@ No session file -> nothing happens and those cameras stay dark.
 
 Usage: uv run live_server.py [port]      (default 8765, bound to 127.0.0.1 only)
        uv run live_server.py --demo-warning   (adds an example weather warning over central Jakarta, to see how one looks)
+       uv run live_server.py --max-cameras=40 (for a public server: at most 40 Molecool videos at once, see `watching`)
        uv run live_server.py --open           (opens the map in the browser; what the double-click launchers run)
 """
 import gzip
@@ -55,6 +56,7 @@ IMG_TYPES = {".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png", "
 ARGS = [a for a in sys.argv[1:] if not a.startswith("--")]
 PORT = int(ARGS[0]) if ARGS else 8765
 DEMO_WARNING = "--demo-warning" in sys.argv                            # add an example weather warning, to see how one looks
+MAX_CAMERAS = next((int(a.partition("=")[2]) for a in sys.argv if a.startswith("--max-cameras=")), 0)      # 0: no limit
 OPEN = "--open" in sys.argv                                            # started by a double-click launcher: open the browser, keep the window quiet
 buses = {}  # bus_body_no -> slim dict, the latest message per bus (in memory only; the page decides who is "live")
 full = {}   # bus_body_no -> every upcoming stop [stop_id, name, eta], sent only for the bus being looked at
@@ -564,6 +566,25 @@ def mol_stream_url(view_id):
     return f"https://cctv.molecool.id/{name}/mpegts?token={tok}"
 
 
+# Every Molecool video passes through this server, ~0.85 Mbit/s each. On a public one, too many would leave no room for the buses,
+# so only MAX_CAMERAS play at once. The page is told when it is full, and says so. (The other cameras play straight from their owners.)
+watching = {"n": 0}
+watch_lock = threading.Lock()
+
+
+def cameras_full():
+    return 0 < MAX_CAMERAS <= watching["n"]
+
+
+def take_camera():
+    """A place for one more video, if there is one. Whoever gets it gives it back (watching["n"] -= 1)."""
+    with watch_lock:
+        if cameras_full():
+            return False
+        watching["n"] += 1
+        return True
+
+
 mol_told = {"at": 0.0}
 
 
@@ -896,7 +917,8 @@ class Handler(SimpleHTTPRequestHandler):
             if cam and mol_stream_url(cam):
                 # still: the camera's current picture, shown before the video is asked for. Through this server too: loaded straight
                 # from Molecool in the browser it was sometimes refused (403) when the same token worked from here.
-                self.send_json({"url": "/api/cctv-stream?cam=" + quote(cam, safe=""), "still": "/api/cctv-still?cam=" + quote(cam, safe="")})
+                self.send_json({"url": "/api/cctv-stream?cam=" + quote(cam, safe=""), "still": "/api/cctv-still?cam=" + quote(cam, safe=""),
+                                "full": cameras_full()})
             else:
                 self.send_error(404)
             return
@@ -932,7 +954,14 @@ class Handler(SimpleHTTPRequestHandler):
             if not url:
                 self.send_error(404)
                 return
-            self.stream_molecool(url)
+            if not take_camera():
+                self.send_error(503)
+                return
+            try:
+                self.stream_molecool(url)
+            finally:
+                with watch_lock:
+                    watching["n"] -= 1
             return
         if path == "/api/weather/warnings":
             self.send_json(warnings())
