@@ -84,8 +84,14 @@ export function ask(from, to) {
         if (x && stopsNear(x).length)
             return x;
     } return reach(p, NEAR[1]); };
-    return { from, to, a: r(from), b: r(to) };
+    const own = (e) => { const l = (e.stops || []).map(x => num.get(x)).filter((s) => s != null && at[s].length > 0); return l.length ? l : null; }; // a stop the timetable no longer has is just a place
+    const start = own(from), goal = own(to), calls = (l, id) => id && l && routesFrom(l).has(id) ? id : null;
+    return { from: from.at, to: to.at, a: r(from.at), b: r(to.at), start, goal, first: calls(start, from.route), last: calls(goal, to.route) };
 }
+// The stops a trip can start from or end at, with the metres to walk; strict: only the ones you chose
+const ends = (r, own, strict) => { const l = new Map(strict && own || !r ? [] : stopsNear(r)); own?.forEach(s => l.set(s, 0)); return l; };
+export const startsOf = (q) => [...ends(q.a, q.start, false)];
+export const goalsOf = (q) => [...ends(q.b, q.goal, false)];
 const cache = new WeakMap();
 export function stopsNear(r) {
     let l = cache.get(r);
@@ -108,19 +114,19 @@ export function stopsNear(r) {
 }
 let where = [];
 export function placeStops(D) { where = P.stops.map(s => D.stops[s] ? [D.stops[s][1], D.stops[s][2]] : [0, 0]); }
-export function rounds(q, now, live, banned) {
-    const best = new Float64Array(P.stops.length).fill(Infinity), goal = new Map(stopsNear(q.b)), ends = [];
+export function rounds(q, now, live, banned, strict = false) {
+    const best = new Float64Array(P.stops.length).fill(Infinity), goal = ends(q.b, q.goal, strict), here = new Set(q.start), there = new Set(q.goal), first = strict && q.first, last = strict && q.last, res = [];
     let goalBest = Infinity;
     let marked = new Map();
-    for (const [s, m] of stopsNear(q.a)) {
-        const w = m / WALK + gate(s), l = { t: now + w, c: now + w * 1.5, s, prev: null, kind: "start", m };
+    for (const [s, m] of ends(q.a, q.start, strict)) {
+        const w = here.has(s) ? 0 : m / WALK + gate(s), l = { t: now + w, c: now + w * 1.5, s, prev: null, kind: "start", m };
         best[s] = l.c;
         marked.set(s, l);
     }
     for (let n = 0; n < RIDES && marked.size; n++) {
         const todo = new Map(), got = new Map(), done = [];
         marked.forEach((_, s) => { for (const [k, i] of at[s])
-            if (!banned.has(runs[k].r.id) && !(todo.get(k) <= i))
+            if (!banned.has(runs[k].r.id) && !(first && !n && runs[k].r.id !== first) && !(todo.get(k) <= i))
                 todo.set(k, i); });
         todo.forEach((i0, k) => {
             const run = runs[k];
@@ -129,6 +135,10 @@ export function rounds(q, now, live, banned) {
                 const s = run.s[i];
                 if (on) {
                     const go = (run.off[i] - run.off[on.i]), c = on.c + go;
+                    if (there.has(s) && c < goalBest && (!last || run.r.id === last)) {
+                        goalBest = c;
+                        done.push({ t: on.t + go, c, s, prev: on.l, kind: "ride", m: 0, way: { run, i: on.i, j: i } });
+                    } // at the stop you chose: you are there
                     if (c < best[s] && c < goalBest) {
                         best[s] = c;
                         got.set(s, { t: on.t + go, c, s, prev: on.l, kind: "ride", m: 0, way: { run, i: on.i, j: i } });
@@ -146,12 +156,12 @@ export function rounds(q, now, live, banned) {
         got.forEach((l, s) => {
             const arrive = (m) => { const w = m / WALK + gate(s), e = { t: l.t + w, c: l.c + w * 1.5, s: -1, prev: l, kind: "walk", m }; done.push(e); if (e.c < goalBest)
                 goalBest = e.c; };
-            if (goal.has(s))
+            if (goal.has(s) && !there.has(s))
                 arrive(goal.get(s));
             const k = P.links[s];
             for (let i = 0; i < k.length; i += 2) {
                 const o = k[i], w = k[i + 1] / WALK + (P.station[o] === P.station[s] ? 0 : gate(o) + gate(s)), c = l.c + w * 1.5;
-                if (goal.has(o))
+                if (goal.has(o) && !(strict && q.goal))
                     arrive(k[i + 1] + goal.get(o)); // or on foot past a nearer stop that hardly any bus goes to
                 if (c < best[o]) {
                     best[o] = c;
@@ -160,22 +170,25 @@ export function rounds(q, now, live, banned) {
             }
         });
         done.sort((x, y) => x.c - y.c);
-        ends.push(done.slice(0, 1));
+        res.push(done.slice(0, 1));
     }
-    return ends;
+    return res;
 }
-function toOption(e, now, live) {
+function toOption(q, e, now, live, strict) {
     const legs = [];
     for (let l = e; l; l = l.prev) {
         if (l.kind === "ride") {
             const { run, i, j } = l.way, from = run.s[i], to = run.s[j];
             legs.unshift({ kind: "ride", from, to, ways: sameWay(run, i, j), ready: 0, start: 0, end: 0, route: run.r, trip: run.t, i, j, live: false, bus: null, every: 0, also: [] });
         }
-        else {
+        else if (l.kind !== "start" || !q.start?.includes(l.s)) { // you are at that stop already: no walk
             const from = l.kind === "start" ? -1 : l.prev.s, extra = l.kind === "start" ? gate(l.s) : l.s < 0 ? gate(from) : P.station[l.s] === P.station[from] ? 0 : gate(l.s) + gate(from);
             legs.unshift({ kind: "walk", from, to: l.s, m: l.m, secs: l.m / WALK + extra, start: 0, end: 0 });
         }
     }
+    if (strict)
+        [[q.first, legs[0]], [q.last, legs.at(-1)]].forEach(([id, l]) => { if (id && l.kind === "ride")
+            l.ways = l.ways.filter(w => w.run.r.id === id); }); // the route you chose, and no other
     const o = { key: "", legs, start: now, end: 0, walk: 0, wait: 0, ride: 0, m: 0 };
     o.key = legs.filter(x => x.kind === "ride").map(x => [...new Set(x.ways.map(w => w.run.r.id))].sort().join("/")).join(">") || "walk";
     return retime(o, now, live);
@@ -246,20 +259,27 @@ export function retime(o, now, live) {
     n.end = t;
     return n;
 }
-// The best ways, fastest first. Looks again without each route of the best way, so the others are really different.
+// The ways to go. When you chose a stop: first those that keep to it, then those that are faster but take a walk or another bus.
 export function search(q, now, live) {
+    if (!q.start && !q.goal)
+        return ways(q, now, live, false);
+    const own = ways(q, now, live, true).map(o => ({ ...o, own: true })), top = own[0];
+    return [...own, ...ways(q, now, live, false).filter(o => !top || o.end < top.end - 60).slice(0, top ? 2 : 4).map(o => ({ ...o, own: false, key: o.key === "walk" ? o.key : "+" + o.key }))];
+}
+// Fastest first. Looks again without each route of the best way, so the others are really different.
+function ways(q, now, live, strict) {
     const all = new Map();
     const add = (o) => { if (!isFinite(o.end))
         return; const old = all.get(o.key); if (!old || o.end < old.end)
         all.set(o.key, o); };
     const apart = metres(q.from, q.to);
-    if (q.a && q.b && apart < 2500) { // near enough to walk?
+    if (q.a && q.b && apart < 2500 && !strict) { // near enough to walk?
         const r = apart * 1.6 + 400 <= q.a.max ? q.a : reach(q.from, 3000), m = r ? metresTo(r, q.b.on) : Infinity;
         if (m <= 2000)
             add({ key: "walk", legs: [{ kind: "walk", from: -1, to: -1, m, secs: m / WALK, start: now, end: now + m / WALK }], start: now, end: now + m / WALK, walk: m / WALK, wait: 0, ride: 0, m });
     }
-    if (q.a && q.b && stopsNear(q.a).length && stopsNear(q.b).length) {
-        const look = (ban) => rounds(q, now, live, new Set(ban)).flat().map(l => toOption(l, now, live)).forEach(add);
+    if (startsOf(q).length && goalsOf(q).length) {
+        const look = (ban) => rounds(q, now, live, new Set(ban), strict).flat().map(l => toOption(q, l, now, live, strict)).forEach(add);
         look([]);
         const best = [...all.values()].filter(o => o.key !== "walk").sort((x, y) => x.end - y.end)[0];
         if (best) {
@@ -289,7 +309,7 @@ export function walkLine(q, l) {
     if (l.from < 0)
         return pathTo(q.a, spot(l.to), where[l.to]);
     if (l.to < 0) {
-        const p = spot(l.from), r = isFinite(metresTo(q.b, { ...p, gap: 0 })) ? q.b : reach(q.to, 3000);
+        const p = spot(l.from), r = q.b && isFinite(metresTo(q.b, { ...p, gap: 0 })) ? q.b : reach(q.to, 3000);
         return r ? pathTo(r, p, where[l.from]).reverse() : [where[l.from], q.to];
     }
     if (P.station[l.from] && P.station[l.from] === P.station[l.to] || !P.at[l.from] || !P.at[l.to])

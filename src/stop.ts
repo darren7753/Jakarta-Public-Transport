@@ -55,6 +55,30 @@ function callOf(r: Route, t: Trip, i: number): Call | null {      // null: it en
   if (i && to.toLowerCase() === here.toLowerCase()) return null;
   return { r, t, i, to, key: r.id + ">" + place(t.stops[out ? k : last]), then: t.stops.slice(i + 1, i + 5).map(place) };
 }
+// The directions of a route, each with every stop on the way. A route has short runs and variants: those that go the same way are one direction,
+// and a stop only some of them call at stands where they do. "A dan B" is two directions, before and after the turn.
+export interface Direction { to: string; stops: string[] }
+// Only what runs around `now`, as the planner leaves now: a Sunday or night detour would only be in the way. When nothing does: what runs today, or else everything.
+export function directionsOf(r: Route, now = Date.now() / 1000): Direction[] {
+  const soon = r.trips.filter(t => gapNow(t, now) || gapNow(t, now + 1800)), today = r.trips.filter(t => D.services[t.svc]?.includes(local(now).day)), trips = [soon, today, r.trips].find(l => l.length)!;
+  const all: Direction[] = [], out: Direction[] = [], key = (s: string) => halts.get(s)?.key || s;
+  trips.forEach(t => {
+    const k = turnOf(t), cut = t.head.indexOf(" dan "), add = (to: string, l: string[]) => { l = l.filter((s, i) => D.stops[s] && key(s) !== key(l[i - 1] || "")); if (l.length > 1) all.push({ to: plain(to), stops: l }); };
+    if (cut > 0 && k > 0 && k < t.stops.length - 1) { add(t.head.slice(0, cut), t.stops.slice(0, k + 1)); add(t.head.slice(cut + 5), t.stops.slice(k)); } else add(t.head, t.stops);
+  });
+  all.sort((a, b) => b.stops.length - a.stops.length).forEach(v => {
+    let best: Direction | null = null, most = 0;
+    for (const w of out) {                               // how many of its stops the other has too, in the same order
+      const at = new Map(w.stops.map((s, i) => [key(s), i])), run: number[] = []; let n = 0;
+      v.stops.forEach(s => { const p = at.get(key(s)); if (p == null) return; let len = 0; for (let i = 0; i < p; i++) if (run[i] > len) len = run[i]; run[p] = len + 1; if (len + 1 > n) n = len + 1; });
+      if (n / v.stops.length > most) { most = n / v.stops.length; best = w; }
+    }
+    if (!best || most < .4) { out.push({ to: v.to, stops: [...v.stops] }); return; }
+    const have = new Set(best.stops.map(key)); let after = -1;
+    v.stops.forEach(s => { if (have.has(key(s))) { after = Math.max(after, best!.stops.findIndex(x => key(x) === key(s))); return; } best!.stops.splice(++after, 0, s); have.add(key(s)); });
+  });
+  return out;
+}
 const callsAt = (id: string) => (calls.get(id) || []).map(([r, t, i]) => callOf(r, t, i));
 
 // Minutes between buses of a trip at this moment

@@ -205,7 +205,6 @@ function draw(top = 0) {
     tokens = new Map();
     cur.runs = new Map();
 }
-export const lineWidth = () => cur && !cur.p.up ? 384 : 416;
 export function showLine(r) {
     if (cur?.p.r === r)
         return;

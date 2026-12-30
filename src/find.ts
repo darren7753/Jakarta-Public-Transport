@@ -3,7 +3,7 @@
 import { metres } from "./walk.js";
 import type { Spot } from "./walk.js";
 
-export interface Entry { name: string; low: string; kind: string; at: Spot; rank: number }
+export interface Entry { name: string; low: string; kind: string; at: Spot; rank: number; ids?: string[] }      // ids: of a stop, its ids in the timetable
 export interface Area { name: string; at: Spot }
 
 // Written the same way on both sides: small letters, no signs, "M.H." as "mh", short forms in full

@@ -144,7 +144,7 @@ const map = new maplibregl.Map({
 });
 // What lies over the map (buses, weather, the minutes near you) goes inside it, so a finger, mouse or wheel that starts on a label still moves the
 // map. Its own taps stay with it: the map must not also open what is under the label.
-["halo", "buses", "tripmarks", "nearmarks", "tripbus", "wxchips"].forEach(id => {
+["halo", "buses", "tripmarks", "nearmarks", "litstops", "tripbus", "wxchips"].forEach(id => {
     const el = document.getElementById(id);
     map.getCanvasContainer().append(el);
     ["click", "dblclick", "mousemove", "contextmenu"].forEach(t => el.addEventListener(t, e => e.stopPropagation()));
@@ -228,7 +228,7 @@ function showLines({ visible, all, selected, dim = false, trip, stops }) {
             map.getSource("sel").setData(fc(selected ? linesOf.get(selected) || [] : []));
         }
         if (changed("dim", !!selected || dim))
-            map.setPaintProperty("routes", "line-opacity", selected || dim ? .035 : .62);
+            paintRoutes();
         const tf = trip && tripLine.get(trip);
         if (changed("trip", tf))
             map.getSource("trip").setData(fc(tf ? [tf] : []));
@@ -261,10 +261,20 @@ function showTrip({ walks, rides, dots, ends }) {
     });
 }
 function setWarnings(features) { styleReady.then(() => map.getSource("wx").setData(fc(features))); }
-function peek(rid) {
+const paintRoutes = () => map.setPaintProperty("routes", "line-opacity", shown.dim ? .035 : shown.alone ? .2 : .62);
+function peek(rid, alone = false) {
+    if (changed("alone", !!rid && alone))
+        styleReady.then(paintRoutes);
     if (!changed("peek", rid))
         return;
     styleReady.then(() => map.getSource("peek").setData(fc(rid && rid !== shown.sel ? linesOf.get(rid) || [] : [])));
+}
+// The pointer is on a stop in a list: the other stops fade. null: all as usual
+function fadeStops(but) {
+    if (!changed("faded", but?.join() ?? null))
+        return;
+    const o = but ? ["case", ["in", ["get", "id"], ["literal", but]], 1, .28] : 1;
+    styleReady.then(() => { ["stop-icons", "stop-ends"].forEach(l => map.setPaintProperty(l, "icon-opacity", o)); map.setPaintProperty("stop-names", "text-opacity", o); });
 }
 // ============================== camera ==============================
 // `inset` is how much of each edge the floating panels cover. It is passed as the camera's padding, so "centre" always
@@ -357,4 +367,4 @@ function setInset(next, move = true) {
     if (!same && move)
         map.easeTo({ ...pose(), duration: 500, easing: ease });
 }
-export { map, dark, tilted, inset, pose, turn, setChase, endChase, settle, setTilt, lens, through, calm, ease, mercX, mercY, hex2rgb, mapColour, setTheme, boundStops, buildLines, boundsOf, join, showLines, setCams, showCams, showTrip, setWarnings, peek, cameraFor, fit, setInset };
+export { map, dark, tilted, inset, pose, turn, setChase, endChase, settle, setTilt, lens, through, calm, ease, mercX, mercY, hex2rgb, mapColour, setTheme, boundStops, buildLines, boundsOf, join, showLines, setCams, showCams, showTrip, setWarnings, peek, fadeStops, cameraFor, fit, setInset };

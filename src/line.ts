@@ -173,7 +173,6 @@ function draw(top = 0) {
   tokens = new Map(); cur!.runs = new Map();
 }
 
-export const lineWidth = () => cur && !cur.p.up ? 384 : 416;
 export function showLine(r: Route | null | undefined) {
   if (cur?.p.r === r) return;
   const p = r && plan(r); cur = p ? { p } as Current : null; box.scrollTop = 0; box.innerHTML = ""; tokens = new Map(); tipKey = null;

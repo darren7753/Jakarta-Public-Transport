@@ -151,7 +151,7 @@ const map = new maplibregl.Map({
 });
 // What lies over the map (buses, weather, the minutes near you) goes inside it, so a finger, mouse or wheel that starts on a label still moves the
 // map. Its own taps stay with it: the map must not also open what is under the label.
-["halo", "buses", "tripmarks", "nearmarks", "tripbus", "wxchips"].forEach(id => {
+["halo", "buses", "tripmarks", "nearmarks", "litstops", "tripbus", "wxchips"].forEach(id => {
   const el = document.getElementById(id)!; map.getCanvasContainer().append(el);
   ["click", "dblclick", "mousemove", "contextmenu"].forEach(t => el.addEventListener(t, e => e.stopPropagation()));
 });
@@ -214,7 +214,7 @@ function showLines({ visible, all, selected, dim = false, trip, stops }: { visib
     if (changed("sel", selected)) {
       map.getSource<GeoJSONSource>("sel")!.setData(fc(selected ? linesOf.get(selected) || [] : []));
     }
-    if (changed("dim", !!selected || dim)) map.setPaintProperty("routes", "line-opacity", selected || dim ? .035 : .62);
+    if (changed("dim", !!selected || dim)) paintRoutes();
     const tf = trip && tripLine.get(trip);
     if (changed("trip", tf)) map.getSource<GeoJSONSource>("trip")!.setData(fc(tf ? [tf] : []));
     if (changed("stops", stops.key)) map.getSource<GeoJSONSource>("stops")!.setData(fc(stops.list().map(([id, name, lat, lon, kind]) =>
@@ -241,9 +241,18 @@ function showTrip({ walks, rides, dots, ends }: { walks: Pt[][]; rides: { line: 
   });
 }
 function setWarnings(features: AreaFeature[]) { styleReady.then(() => map.getSource<GeoJSONSource>("wx")!.setData(fc(features))); }
-function peek(rid: string | null) {                                     // highlight one route while the pointer is on it
+const paintRoutes = () => map.setPaintProperty("routes", "line-opacity", shown.dim ? .035 : shown.alone ? .2 : .62);
+function peek(rid: string | null, alone = false) {                      // highlight one route while the pointer is on it; alone: the pointer is in a list, so the other routes fade
+  if (changed("alone", !!rid && alone)) styleReady.then(paintRoutes);
   if (!changed("peek", rid)) return;
   styleReady.then(() => map.getSource<GeoJSONSource>("peek")!.setData(fc(rid && rid !== shown.sel ? linesOf.get(rid) || [] : [])));
+}
+
+// The pointer is on a stop in a list: the other stops fade. null: all as usual
+function fadeStops(but: string[] | null) {
+  if (!changed("faded", but?.join() ?? null)) return;
+  const o = but ? ["case", ["in", ["get", "id"], ["literal", but]], 1, .28] as ExpressionSpecification : 1;
+  styleReady.then(() => { ["stop-icons", "stop-ends"].forEach(l => map.setPaintProperty(l, "icon-opacity", o)); map.setPaintProperty("stop-names", "text-opacity", o); });
 }
 
 // ============================== camera ==============================
@@ -320,4 +329,4 @@ function setInset(next: Inset, move = true) {
   if (!same && move) map.easeTo({ ...pose(), duration: 500, easing: ease });
 }
 
-export { map, dark, tilted, inset, pose, turn, setChase, endChase, settle, setTilt, lens, through, calm, ease, mercX, mercY, hex2rgb, mapColour, setTheme, boundStops, buildLines, boundsOf, join, showLines, setCams, showCams, showTrip, setWarnings, peek, cameraFor, fit, setInset };
+export { map, dark, tilted, inset, pose, turn, setChase, endChase, settle, setTilt, lens, through, calm, ease, mercX, mercY, hex2rgb, mapColour, setTheme, boundStops, buildLines, boundsOf, join, showLines, setCams, showCams, showTrip, setWarnings, peek, fadeStops, cameraFor, fit, setInset };

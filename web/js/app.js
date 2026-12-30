@@ -1,5 +1,5 @@
 // Transjakarta Live: what is selected, and the panels around the map. Uses map.ts, buses.ts and viewer.ts.
-import { map, dark, tilted, inset, pose, turn, setChase, endChase, settle, setTilt, calm, ease, hex2rgb, mapColour, setTheme, boundStops, buildLines, boundsOf, join, showLines, setCams, showCams, showTrip, peek, cameraFor, fit, setInset } from "./map.js";
+import { map, dark, tilted, inset, pose, turn, setChase, endChase, settle, setTilt, calm, ease, hex2rgb, mapColour, setTheme, boundStops, buildLines, boundsOf, join, showLines, setCams, showCams, showTrip, peek, fadeStops, cameraFor, fit, setInset } from "./map.js";
 import { LIVE_AGE, BEHIND, minutesBehind, behindAt, delayMap, watchBus, fleet, busLayer, headingAt, posAt, ageOf, isLive, lngLatOf, ingest, toRoads, styleBuses, uploadBuses, redrawBuses, setServerTime, busAt, viewNow, screenOf } from "./buses.js";
 import { FRONT_MODELS, MODELS, frontsOf, vehicleName, vehicleOf } from "./vehicles.js";
 import { langSwitch, many, min, num, onLang, sec, setLang, tr } from "./lang.js";
@@ -7,10 +7,11 @@ import { ORIGIN, initRoads } from "./road.js";
 import { viewer } from "./viewer.js";
 import { stopKind, glyph, camGlyph } from "./icons.js";
 import { initCams, spotAt, camsAhead, secondsTo, secondsAtMost, far, soon, player, warm, stillOf } from "./cctv.js";
-import { initLine, showLine, updateLine, redrawLine, lineWidth, lineInfo, onLineClick, setFull, clock, forgetNames } from "./line.js";
+import { initLine, showLine, updateLine, redrawLine, lineInfo, onLineClick, setFull, clock, forgetNames } from "./line.js";
 import { initWeather, routeWarning, bolted, showChips, placeWx } from "./weather.js";
-import { clearTrip, initTrip, trip, chosen, tripBus, tripRoutes, tripHead, tripBody, wireTrip, paintTrip, paintSteps, stepsHead, tripBox, draw as drawTrip, setOpen as setTripOpen, setEnd, wantsPoint, pickPoint, tagBus, loadTrip, tripReady, nameAt, placeName, placesLike } from "./trip.js";
-import { askArrivals, boardOf, findStops, haltOf, initStops } from "./stop.js";
+import { clearTrip, initTrip, trip, chosen, tripBus, tripRoutes, tripHead, tripBody, wireTrip, paintTrip, paintSteps, stepsHead, tripBox, draw as drawTrip, setOpen as setTripOpen, setEnd, wantsPoint, tagBus, loadTrip, tripReady, nameAt, placeName, placesLike, placeOf, areaAt, routesLike, stopsBy, stopsLike, usable, busTile } from "./trip.js";
+import { initSpot, openSpot, closeSpot, dropPin, hoverPin, picking, cardRoom, ringStops } from "./spot.js";
+import { askArrivals, boardOf, directionsOf, findStops, haltOf, initStops } from "./stop.js";
 import { away, cards, onFoot, drawNear, lightPin, inTime, lookAround, nowhere, pathThere } from "./near.js";
 import { startGuide, guiding } from "./guide.js";
 import { initLabels, showTour } from "./labels.js";
@@ -85,6 +86,8 @@ function setShow(v) {
 }
 let everyStop = false; // Map options: every stop on the map, not only those of what is open
 let tripOn = false, stepsOn = false; // the trip planner is open (a bus or route opened from it goes back to it); its steps are open (phone: a level of their own)
+const picks = (step, which, r = null, back = null) => ({ step, which, r, back, way: 0, on: -1, off: -1, q: "", here: null });
+let pick = null;
 let camOpen = null, camsOn = true, camSel = null; // camOpen: the camera spot shown in the panel (over whatever was there); camSel: the one ringed on the map
 try {
     camsOn = localStorage.getItem("tj.cams") !== "0";
@@ -114,9 +117,11 @@ function listed() {
     return { q, direct, viaStop };
 }
 // ============================== going somewhere ==============================
-function go(next, { cam = null, dir = 0 } = {}) {
+function go(next, { cam = null, dir = 0, to = null } = {}) {
     const from = depth();
     camOpen = null;
+    pick = to;
+    closeSpot();
     if (next.route && !route && dir >= 0)
         returnCam = { center: map.getCenter(), zoom: map.getZoom() };
     if ("service" in next)
@@ -137,7 +142,7 @@ function go(next, { cam = null, dir = 0 } = {}) {
     openMap(route).then(cam || (() => { })).then(() => { if (chasing && !map.isEasing())
         settle(); }); // nothing else moved the camera: undo the turn here
 }
-const depth = () => bus ? 5 : route ? 4 : halt ? 3.5 : near ? 1.5 : tripOn ? stepsOn ? 3 : 2 : service ? 1 : 0;
+const depth = () => bus ? 5 : pick ? pick.step === "on" ? 4.2 : 2.3 : route ? 4 : halt ? 3.5 : near ? 1.5 : tripOn ? stepsOn ? 3 : 2 : service ? 1 : 0;
 const fitRoute = () => route && boundsOf.has(route) && fit(boundsOf.get(route), { pad: 56 });
 const fitList = () => service ? fit(join(D.routes.filter(r => r.type === service && boundsOf.has(r.id)).map(r => boundsOf.get(r.id)))) : fit(network, { pad: 24 });
 const facing = (e) => { const h = e ? headingAt(e) : -100; if (h < -50)
@@ -164,8 +169,20 @@ function openTrip(which, p) {
     go({});
     if (which)
         setEnd(which, p);
+    nextBox();
+}
+function nextBox() {
     if (!trip.from || !trip.to)
         setTimeout(() => current?.key === "trip" && !sheet.matches && current.$(`input[data-end="${wantsPoint()}"]`)?.focus({ preventScroll: true }), calm.matches ? 0 : 440); // once the panel has slid in
+}
+// The other ways to say where a trip starts or ends (trip.ts shows them under its boxes)
+function choose(how, which, r) {
+    if (how === "map")
+        openSpot(which);
+    else if (how === "on")
+        go({ route: r.id }, { to: picks("on", which, r, pick), cam: () => route === r.id && fitRoute() });
+    else
+        go({}, { to: picks(how, which) });
 }
 function openStop(id) {
     const h = haltOf(id);
@@ -261,6 +278,37 @@ function lightStop(key, by) {
 function litCard() { let on = null; if (nearShown())
     current?.el.querySelectorAll("[data-card]").forEach(c => { const y = c.dataset.card === litStop; c.classList.toggle("lit", y); if (y)
         on = c; }); return on; }
+// The same in the lists where you choose a stop. A row lists its stops in data-ids
+let pickLit = "";
+const choosing = () => !!pick && pick.step !== "route" && camOpen == null, sameStop = (a, b) => a === b || !!haltOf(a) && haltOf(a) === haltOf(b);
+function litRow() { let on = null; const ids = pickLit ? pickLit.split(",") : []; current?.el.querySelectorAll("[data-ids]").forEach(x => { const y = ids.length > 0 && x.dataset.ids.split(",").some(a => ids.some(b => sameStop(a, b))); x.classList.toggle("lit", y); if (y)
+    on ||= x; }); return on; }
+function lightPick(ids, by) {
+    if (!ids && litBy !== by || ids === pickLit)
+        return;
+    pickLit = ids;
+    litBy = by;
+    const row = litRow(), l = ids ? ids.split(",").filter(s => D.stops[s]) : [];
+    only(by === "map" ? row : null);
+    fadeStops(by === "list" && l.length ? l : null);
+    ringStops(l.map(s => [D.stops[s][1], D.stops[s][2]]), by === "list" ? row?.dataset.name || "" : "");
+    if (row && by === "map")
+        row.scrollIntoView({ block: "nearest", behavior: calm.matches ? "auto" : "smooth" });
+}
+const unlight = () => { pickLit = litBy = ""; ringStops([]); fadeStops(null); };
+// The mouse on the map fades the other rows of a list (.only). The mouse in a long list doesn't: you are still reading it, so there only the map fades
+const only = (row) => current?.el.classList.toggle("only", !!row);
+let litTimer = 0;
+function lightRoute(rid) {
+    clearTimeout(litTimer);
+    let on = null;
+    current?.el.querySelectorAll(".results [data-route], .results [data-pickroute]").forEach(x => { const y = !!rid && (x.dataset.route || x.dataset.pickroute) === rid; x.classList.toggle("lit", y); if (y)
+        on ||= x; });
+    if (!choosing())
+        only(on);
+    if (on)
+        litTimer = window.setTimeout(() => on?.scrollIntoView({ block: "nearest", behavior: calm.matches ? "auto" : "smooth" }), 180); // not for every line the mouse only crosses
+}
 const nearShown = () => near && !halt && !route && !bus && camOpen == null;
 const paintNear = () => { if (litStop && !nearShown()) {
     litStop = "";
@@ -280,6 +328,13 @@ function up(move = true) {
     if (camOpen != null) {
         camOpen = null;
         showView(-1);
+        return;
+    }
+    if (pick) {
+        if (pick.which === "both")
+            go({ route }, { dir: -1 });
+        else
+            go({}, { dir: -1, to: pick.back, cam: () => move && !route && !!chosen() && fitTrip() });
         return;
     }
     if (halt) {
@@ -337,14 +392,15 @@ function syncMap() {
     allVisible = !q && !service && !board;
     const around = nearShown() && near.shown.length ? near.shown : null;
     const plan = planning(), way = plan && !!chosen();
-    const key = route ? "r:" + route + namesVer : way ? "" : board ? "h:" + board.key + namesVer : around ? "n:" + around.map(h => h.key).join() + namesVer : everyStop ? "all:" + (allVisible ? "*" : [...visible].join()) + namesVer : "";
+    const every = everyStop || pick?.step === "stop"; // choosing a stop: any of them can be tapped
+    const key = route ? "r:" + route + namesVer : way && pick?.step !== "stop" ? "" : board ? "h:" + board.key + namesVer : around ? "n:" + around.map(h => h.key).join() + namesVer : every ? "all:" + (allVisible ? "*" : [...visible].join()) + namesVer : "";
     document.body.classList.toggle("planning", plan);
     drawTrip(plan);
     paintNear();
     const path = near && halt && !route && !bus ? pathThere(near, halt.h) : null;
     if (path)
         showTrip({ walks: [path.map(([y, x]) => [x, y])], rides: [], dots: [], ends: [] });
-    showLines({ visible, all: allVisible, selected: route, dim: way, trip: bus && fleet.get(bus)?.b.trip,
+    showLines({ visible, all: allVisible, selected: route, dim: way && pick?.step !== "route", trip: bus && fleet.get(bus)?.b.trip,
         stops: { key, list: () => {
                 const ids = new Set(), ends = new Set();
                 if (route)
@@ -354,7 +410,7 @@ function syncMap() {
                 else if (around)
                     around.forEach(h => h.ids.forEach(s => ids.add(s)));
                 else
-                    (route ? [routeById.get(route)] : everyStop ? D.routes.filter(r => visible.has(r.id)) : []).forEach(r => r.trips.forEach(t => t.stops.forEach(s => ids.add(s))));
+                    (route ? [routeById.get(route)] : every ? D.routes.filter(r => visible.has(r.id)) : []).forEach(r => r.trips.forEach(t => t.stops.forEach(s => ids.add(s))));
                 return [...ids].filter(s => D.stops[s]).map((s) => [s, ...D.stops[s], stopKind(s, D.stops[s][0], ends.has(s))]);
             } } });
     $("c-route").hidden = !route && !way;
@@ -396,7 +452,7 @@ function colourBuses() {
 // are kept so their scroll position and search text are still there when you come back.
 let current = null;
 const kept = new Map(), tops = new Map(); // tops: how far a view was scrolled that has to be made again (another language)
-const viewKey = () => camOpen != null ? "cam:" + camOpen : bus ? "bus:" + bus : route ? "route:" + route : halt ? "stop:" + halt.h.key : near ? "near:" + near.id : tripOn ? stepsOn && tight.matches ? "steps" : "trip" : listKey();
+const viewKey = () => camOpen != null ? "cam:" + camOpen : pick ? `pick:${pick.step}:${pick.which}:${pick.r?.id}` : bus ? "bus:" + bus : route ? "route:" + route : halt ? "stop:" + halt.h.key : near ? "near:" + near.id : tripOn ? stepsOn && tight.matches ? "steps" : "trip" : listKey();
 function showView(dir) {
     const key = viewKey(), old = current;
     if (old?.key === key) {
@@ -405,14 +461,18 @@ function showView(dir) {
     }
     if (old?.scroller)
         old.top = old.scroller.scrollTop;
-    if (old)
+    if (old) {
         old.leave?.();
+        clearTimeout(litTimer);
+        old.el.classList.remove("only");
+        old.el.querySelectorAll(".lit").forEach(x => x.classList.remove("lit"));
+    }
     if (aside && aside.id !== bus)
         aside = null; // that bus was left for good
     watchBus(bus); // drawn at a fixed delay, also while a camera tapped on the map is open over it
-    const v = kept.get(key) || (camOpen != null ? camView(spotAt(camOpen)) : bus ? busView(bus) : route ? routeView(routeById.get(route)) : halt ? stopView(halt) : near ? nearView(near) : key === "steps" ? stepsView() : tripOn ? tripView() : listView());
+    const v = kept.get(key) || (camOpen != null ? camView(spotAt(camOpen)) : pick ? pick.step === "on" ? stopsView(pick) : chooserView(pick) : bus ? busView(bus) : route ? routeView(routeById.get(route)) : halt ? stopView(halt) : near ? nearView(near) : key === "steps" ? stepsView() : tripOn ? tripView() : listView());
     v.key = key;
-    if (!bus && !route && !halt && !near && camOpen == null)
+    if (!bus && !route && !halt && !near && !pick && camOpen == null)
         kept.set(key, v);
     v.top ??= tops.get(key);
     tops.delete(key);
@@ -423,7 +483,7 @@ function showView(dir) {
     v.update();
     v.scroller.scrollTop = v.top || 0;
     pillText();
-    if (dir > 0 && (bus || route || halt || near || camOpen != null) || stageNow() === "low" && dir > 0)
+    if (dir > 0 && (bus || route || halt || near || pick || camOpen != null) || stageNow() === "low" && dir > 0)
         setStage("half"); // phone: something new was opened, show it and the map
     if (!old) { // the first screen fades in over the grey shapes index.html started with
         const boot = $("side").querySelector(".boot"), gone = () => boot?.remove();
@@ -585,7 +645,7 @@ function routeView(r) {
         return `<div class="trip"><b>${tr("To", "Ke")} ${esc(t.head)}</b>${t.freq.length ? t.freq.map(x => `<p>${tr("Every", "Setiap")} ${hm(x[2])}, ${esc(x[0])}–${esc(x[1])} · ${days}</p>`).join("") : `<p>${tr("Departure times not listed", "Jam berangkat tidak tercantum")} · ${days}</p>`}
       ${mins > 0 ? `<p>${tr(`About ${hm(mins)} end to end`, `Sekitar ${hm(mins)} dari ujung ke ujung`)}</p>` : ""}<details data-trip="${esc(t.id)}"><summary>${many(t.stops.length, "stop", "stops", "halte")} ${ICON.chev}</summary></details></div>`;
     }).join("");
-    const v = shell("line", halt ? halt.h.name : near ? nearName(near) : tripOn ? tr("Your trip", "Perjalanan kamu") : service || (query.home ? tr("Search results", "Hasil pencarian") : tr("All services", "Semua layanan")), `<h1></h1><div class="warn wxline" hidden></div><div class="acts"><button class="pill" type="button" data-act="image"></button></div>`, `<h2>${tr("Live now", "Sedang beroperasi")}</h2><div class="group live"></div><h2>${tr("Schedule", "Jadwal")}</h2><div class="group">${trips}</div>`);
+    const v = shell("line", halt ? halt.h.name : near ? nearName(near) : tripOn ? tr("Your trip", "Perjalanan kamu") : service || (query.home ? tr("Search results", "Hasil pencarian") : tr("All services", "Semua layanan")), `<h1></h1><div class="warn wxline" hidden></div><div class="acts">${usable(r) ? `<button class="pill on" type="button" data-act="plan">${tr("Plan with this route", "Pakai rute ini")}</button>` : ""}<button class="pill" type="button" data-act="image"></button></div>`, `<h2>${tr("Live now", "Sedang beroperasi")}</h2><div class="group live"></div><h2>${tr("Schedule", "Jadwal")}</h2><div class="group">${trips}</div>`);
     v.el.addEventListener("toggle", e => {
         const d = e.target;
         if (d.open && !d.querySelector("ol"))
@@ -614,6 +674,165 @@ function routeView(r) {
         }
         imageButton(v.$('[data-act="image"]'));
     };
+    return v;
+}
+// ============================== choosing a stop or a route for the planner ==============================
+// Where you are, without asking for it unless `ask`: only to put the closest first
+async function whereAmI(ask) {
+    if (near?.at && !near.name)
+        return near.at;
+    const mine = [trip.from, trip.to].find(p => p?.name === "My location");
+    if (mine)
+        return mine.at;
+    if (!navigator.geolocation || !ask && (await navigator.permissions?.query({ name: "geolocation" }).catch(() => null))?.state !== "granted")
+        return null;
+    return new Promise(ok => navigator.geolocation.getCurrentPosition(g => ok([g.coords.latitude, g.coords.longitude]), () => ok(null), { enableHighAccuracy: true, timeout: 10000, maximumAge: 60000 }));
+}
+// A list of stops or of routes, with a search box
+function chooserView(p) {
+    const stops = p.step === "stop", v = shell("trip", tr("Plan a trip", "Rencanakan perjalanan"), `<h1></h1><label class="search">${ICON.search}<input type="search" autocomplete="off" spellcheck="false" aria-label="${tr("Search", "Cari")}" placeholder="${stops ? tr("Name of the stop", "Nama halte") : tr("Route number or place", "Nomor rute atau tempat")}"></label>`, `<div class="results"></div>`);
+    const input = v.$("input"), box = v.$(".results"), which = p.which;
+    let state = p.here ? "here" : "asking";
+    const lines = (ids) => { const rs = [...new Set(ids.flatMap(s => routesAt.get(s) || []))].filter(usable).sort(byShort); return rs.slice(0, 6).map(r => esc(r.short)).join(", ") + (rs.length > 6 ? ` +${rs.length - 6}` : ""); };
+    let shown = [];
+    const stopRows = (l) => { shown = l.map(x => placeOf(x.e)); return `<div class="group">${l.map(({ e, m }, i) => `<button class="row" type="button" data-pick="${i}" data-ids="${esc(e.ids.join())}" data-name="${esc(e.name)}">${busTile()}<span class="main"><b>${esc(e.name)}</b><small>${[m != null ? far(m) : areaAt(e.at), lines(e.ids)].filter(Boolean).join(" · ")}</small></span></button>`).join("")}</div>`; };
+    const fill = () => { draw(); litRow(); };
+    const draw = () => {
+        const q = p.q.trim();
+        if (stops && !tripReady()) {
+            put(box, `<div class="group">${greyRows(5, tr("Loading the stops…", "Memuat daftar halte…"), 34)}</div>`);
+            return;
+        }
+        if (stops) {
+            const l = q.length > 1 ? stopsLike(q) : null;
+            put(box, l ? l.length ? stopRows(l.map(e => ({ e }))) : `<div class="group empty">${tr(`No stop called “${esc(q)}”.`, `Tidak ada halte bernama “${esc(q)}”.`)}</div>`
+                : state === "here" ? stopRows(stopsBy(p.here, 20)) : state === "asking" ? `<div class="group">${greyRows(5, tr("Finding you…", "Mencari lokasi kamu…"), 34)}</div>`
+                    : `<div class="group empty">${tr("Your location isn't available, so the closest stops can't be shown. Type the name of the stop, or tap it on the map.", "Lokasi kamu tidak tersedia, jadi halte terdekat tidak bisa ditampilkan. Ketik nama haltenya, atau ketuk di peta.")}</div>`);
+        }
+        else {
+            const low = q.toLowerCase(), some = q ? [...new Set([...routesLike(q), ...low.length > 2 ? D.routes.filter(r => usable(r) && r.long.toLowerCase().includes(low)).sort(byShort) : []])] : D.routes.filter(usable).sort(byShort);
+            put(box, some.length ? `<div class="group">${some.map(r => `<button class="row" type="button" data-pickroute="${esc(r.id)}">${badge(r)}<span class="main"><span class="name">${esc(dash(r.long))}</span></span></button>`).join("")}</div>` : `<div class="group empty">${tr(`No route matches “${esc(q)}”.`, `Tidak ada rute yang cocok dengan “${esc(q)}”.`)}</div>`);
+        }
+    };
+    input.value = p.q;
+    input.oninput = () => { p.q = input.value; fill(); v.scroller.scrollTop = 0; };
+    input.onkeydown = e => { if (e.key === "Enter")
+        box.querySelector("[data-pick],[data-pickroute]")?.click(); };
+    box.onclick = e => {
+        const d = e.target.closest("[data-pick],[data-pickroute]")?.dataset;
+        if (!d)
+            return;
+        if (d.pickroute)
+            choose("on", which, routeById.get(d.pickroute));
+        else
+            openTrip(which, shown[+d.pick]);
+    };
+    v.take = s => { const h = haltOf(s); if (h && stops)
+        openTrip(which, { name: h.name, at: h.at, stops: h.ids }); };
+    v.update = () => put(v.$("h1"), stops ? `<b>${tr("Choose a stop", "Pilih halte")}.</b> ${state === "here" ? tr("Closest first.", "Mulai dari yang terdekat.") : which === "from" ? tr("Where you get on.", "Tempat kamu naik.") : tr("Where you get off.", "Tempat kamu turun.")}` : `<b>${tr("Choose a route", "Pilih rute")}.</b> ${tr("Then your stop.", "Lalu haltenya.")}`);
+    if (stops) {
+        loadTrip().then(fill);
+        if (!p.here)
+            whereAmI(true).then(at => {
+                p.here = at;
+                state = at ? "here" : "none";
+                fill();
+                v.update();
+                if (at && current === v && !p.q.trim()) {
+                    const [y, x] = at, b = [x - .0016, y - .0016, x + .0016, y + .0016];
+                    shown.slice(0, 8).forEach(({ at: [q, z] }) => { b[0] = Math.min(b[0], z); b[1] = Math.min(b[1], q); b[2] = Math.max(b[2], z); b[3] = Math.max(b[3], q); });
+                    fit(b, { pad: sheet.matches ? 44 : 110 });
+                }
+            });
+    }
+    v.leave = unlight;
+    fill();
+    if (!sheet.matches)
+        setTimeout(() => current === v && input.focus({ preventScroll: true }), calm.matches ? 0 : 440);
+    return v;
+}
+// The stops of one route: where you get on, where you get off, or first one and then the other
+function stopsView(p) {
+    const r = p.r, ways = directionsOf(r), both = p.which === "both", offs = p.which === "to";
+    const v = shell("trip", both ? tr("Route ", "Rute ") + r.short : p.back ? tr("All routes", "Semua rute") : tr("Plan a trip", "Rencanakan perjalanan"), "<h1></h1>", `${ways.length > 1 ? `<div class="seg dirs">${ways.map((w, i) => `<button type="button" data-dir="${i}">${tr("To", "Ke")} ${esc(w.to)}</button>`).join("")}</div>` : `<h2>${tr("To", "Ke")} ${esc(ways[0].to)}</h2>`}<div class="group"><ol class="stops choosing" style="--c:${r.color}"></ol></div>`);
+    const list = v.$(".choosing"), at = (s) => [D.stops[s][1], D.stops[s][2]], place = (s) => { const h = haltOf(s); return { name: D.stops[s][0], at: at(s), stops: h?.ids || [s], route: r.id }; };
+    let near = -1, going = 0;
+    const closest = () => { near = -1; if (!p.here || offs)
+        return; let d = 3000; ways[p.way].stops.slice(0, -1).forEach((s, i) => { const [y, x] = at(s), m = Math.hypot((y - p.here[0]) * 110600, (x - p.here[1]) * 110900); if (m < d) {
+        d = m;
+        near = i;
+    } }); };
+    const show = () => { const go = () => list.children[near]?.scrollIntoView({ block: "center" }); go(); const was = v.scroller.scrollTop; setTimeout(() => current === v && p.on < 0 && Math.abs(v.scroller.scrollTop - was) < 2 && go(), 480); }; // again once a phone's panel has its new height
+    v.update = () => {
+        const w = ways[p.way], last = w.stops.length - 1;
+        put(v.$("h1"), both ? `<b class="whole">${tr(`Plan with ${esc(r.short)}`, `Pakai ${esc(r.short)}`)}.</b> ${p.on < 0 ? `<span class="whole">${tr("Tap where you get on.", "Ketuk tempat naik.")}</span>` : `<span class="whole">${tr("Tap where you get off.", "Ketuk tempat turun.")}</span>`}` : `<b class="whole">${offs ? tr(`Get off ${esc(r.short)}`, `Turun dari ${esc(r.short)}`) : tr(`Get on ${esc(r.short)}`, `Naik ${esc(r.short)}`)}.</b> ${`<span class="whole">${tr("At which stop?", "Di halte mana?")}</span>`}`);
+        v.el.querySelectorAll("[data-dir]").forEach((b, i) => { b.classList.toggle("on", i === p.way); b.setAttribute("aria-pressed", String(i === p.way)); });
+        put(list, w.stops.map((s, i) => {
+            const no = p.on >= 0 ? i < p.on : offs ? !i : i === last, tag = i === p.on ? `<em class="a">${tr("Get on", "Naik")}</em>` : i === p.off ? `<em class="b">${tr("Get off", "Turun")}</em>` : p.on < 0 && no ? `<em>${offs ? tr("First stop", "Halte pertama") : tr("Last stop", "Halte terakhir")}</em>` : i === near && p.on < 0 ? `<em>${tr("Closest", "Terdekat")}</em>` : ""; // the greyed one says why: nobody gets on at the last stop, or off at the first
+            return `<li class="${no ? "no" : i === p.on || i === p.off ? "hit" : i === near && p.on < 0 ? "hit close" : ""}"><button type="button" data-i="${i}" data-ids="${esc(s)}" data-name="${esc(D.stops[s][0])}"${no ? ` aria-disabled="true" tabindex="-1"` : ""}><span>${esc(D.stops[s][0])}</span>${tag}</button></li>`;
+        }).join(""));
+        litRow();
+    };
+    v.leave = unlight;
+    const tap = (i) => {
+        const w = ways[p.way].stops;
+        if (going || !w[i] || list.children[i]?.classList.contains("no"))
+            return;
+        if (!both) {
+            openTrip(p.which, place(w[i]));
+            return;
+        }
+        if (i === p.on)
+            p.on = -1;
+        else if (p.on < 0)
+            p.on = i;
+        else { // both are known: shown for a moment, then the ways to go
+            p.off = i;
+            going = window.setTimeout(() => { if (current !== v)
+                return; const a = place(w[p.on]), b = place(w[i]); clearTrip(); openTrip(); setEnd("from", a); setEnd("to", b); }, 450);
+        }
+        v.update();
+    };
+    v.el.addEventListener("click", e => {
+        const d = e.target.closest("[data-i],[data-dir]")?.dataset;
+        if (!d || going)
+            return;
+        if (d.dir) {
+            if (+d.dir !== p.way) {
+                p.way = +d.dir;
+                p.on = p.off = -1;
+                closest();
+                v.update();
+                v.scroller.scrollTop = 0;
+                show();
+            }
+        }
+        else
+            tap(+d.i);
+    });
+    v.take = s => {
+        const h = haltOf(s), find = (k) => ways[k].stops.findIndex((x, i) => haltOf(x) === h && (p.on < 0 || i > p.on));
+        let i = find(p.way);
+        if (i < 0 && p.on < 0) {
+            const k = ways.findIndex((_, k) => find(k) >= 0);
+            if (k >= 0) {
+                p.way = k;
+                closest();
+                v.update();
+                i = find(k);
+            }
+        }
+        if (i >= 0) {
+            tap(i);
+            list.children[i]?.scrollIntoView({ block: "nearest" });
+        }
+    };
+    if (p.here)
+        closest();
+    else if (!offs)
+        whereAmI(false).then(at => { if (!at || p.on >= 0)
+            return; p.here = at; closest(); v.update(); if (current === v)
+            show(); });
     return v;
 }
 // A stop: what comes next, one line per route and direction. Asked every few seconds while it is what the panel shows.
@@ -1061,7 +1280,11 @@ $("side").addEventListener("click", e => {
         return;
     } // trip.ts has chosen it already; on a phone or an upright iPad its steps are a level deeper
     if (d.end && halt) {
-        openTrip(d.end, { name: halt.h.name, at: halt.h.at });
+        openTrip(d.end, { name: halt.h.name, at: halt.h.at, stops: halt.h.ids });
+        return;
+    }
+    if (d.act === "plan" && route) {
+        go({ route }, { to: picks("on", "both", routeById.get(route)), dir: 1 });
         return;
     }
     if (d.stop) {
@@ -1092,10 +1315,12 @@ $("side").addEventListener("click", e => {
     else if (d.act === "follow")
         setFollow(!follow);
 });
-$("side").addEventListener("pointerover", e => { const d = e.target.closest("[data-route],[data-line]")?.dataset; peek(d?.route || d?.line || null); });
+$("side").addEventListener("pointerover", e => { const d = e.target.closest("[data-route],[data-line],[data-pickroute]")?.dataset; peek(d?.route || d?.line || d?.pickroute || null, e.pointerType === "mouse"); });
 $("side").addEventListener("pointerover", e => { if (e.pointerType === "mouse" && nearShown())
     lightStop(e.target.closest("[data-card]")?.dataset.card || "", "list"); });
-$("side").addEventListener("pointerleave", () => { peek(null); lightStop("", "list"); });
+$("side").addEventListener("pointerover", e => { if (e.pointerType === "mouse" && choosing())
+    lightPick(e.target.closest("[data-ids]")?.dataset.ids || "", "list"); });
+$("side").addEventListener("pointerleave", () => { peek(null); lightStop("", "list"); lightPick("", "list"); });
 // ============================== layout: what covers the map ==============================
 // The right-hand panel shows the route as our live diagram, or as the official picture.
 let image = null, imageFor = null, imageIndex = 0; // image: the loaded official picture for the focused route, or null
@@ -1113,26 +1338,25 @@ const tight = matchMedia("(max-width: 1100px)");
 let show2 = false; // asked for, on such a screen; forgotten at the next route
 const mapHidden = () => tight.matches ? !show2 : hide2;
 function layout(move = true) {
-    const way = planning() && !!chosen() && !tight.matches, m = shownMode(), showImg = way || !!(route && !mapHidden() && (m === "live" ? lineInfo() : imageFor)), side = $("side"), s2 = $("side2"), g = sheet.matches ? 8 : 16;
+    const way = planning() && !!chosen() && !tight.matches, m = shownMode(), showImg = way || !!(route && !pick && !mapHidden() && (m === "live" ? lineInfo() : imageFor)), side = $("side"), s2 = $("side2"), g = sheet.matches ? 8 : 16;
     document.body.classList.toggle("hide1", hide1);
     document.body.classList.toggle("img", showImg);
     if (route)
         s2.dataset.mode = m;
     else if (way)
         s2.dataset.mode = "trip";
-    $("side").inert = hide1;
+    $("side").inert = hide1 || !!picking() && sheet.matches;
     s2.inert = !showImg;
     paintSheet();
-    if (showImg && !sheet.matches) { // exactly as wide as the whole image needs, so no empty strip beside it
+    if (showImg && !sheet.matches) { // the live map: as wide as the list on the left; an official picture: exactly as wide as it needs, so no empty strip beside it
+        const most = side.offsetWidth;
         s2.style.width = Math.round(Math.max(280, Math.min(520, innerWidth * .36, (innerHeight - 2 * g - BAR) * (viewer.ratio || .4)))) + "px";
-        if (m === "live")
-            s2.style.width = Math.min(lineWidth(), innerWidth * .36) + "px";
-        if (way)
-            s2.style.width = Math.min(416, innerWidth * .36) + "px";
+        if (m === "live" || way)
+            s2.style.width = Math.min(most, innerWidth * .36) + "px";
         if (tight.matches)
-            s2.style.width = Math.min(420, innerWidth - side.offsetLeft - side.offsetWidth - 2 * g) + "px";
+            s2.style.width = Math.min(m === "live" ? most : 420, innerWidth - side.offsetLeft - side.offsetWidth - 2 * g) + "px";
     }
-    const next = { left: hide1 || sheet.matches ? 0 : side.offsetLeft + side.offsetWidth, right: showImg && !tight.matches ? parseInt(s2.style.width) + g : 0, top: planning() && chosen() && !$("wxbar").hidden ? $("wxbar").offsetHeight + g : 0, bottom: sheet.matches && !hide1 ? covers() : 0 };
+    const next = { left: hide1 || sheet.matches ? 0 : side.offsetLeft + side.offsetWidth, right: showImg && !tight.matches ? parseInt(s2.style.width) + g : 0, top: planning() && chosen() && !$("wxbar").hidden ? $("wxbar").offsetHeight + g : 0, bottom: picking() ? cardRoom() : sheet.matches && !hide1 ? covers() : 0 };
     const st = document.documentElement.style;
     st.setProperty("--in-l", next.left + "px");
     st.setProperty("--in-r", next.right + "px");
@@ -1365,7 +1589,7 @@ busLayer.beforeFrame = () => {
 const tip = $("tip"), canvas = map.getCanvas();
 let pt = null, hoverRaf = 0, hoverKey = "";
 function lineAt(p, r = 5) {
-    if (planning())
+    if (planning() && pick?.step !== "route")
         return undefined; // planning a trip: a click is a place, not a route
     const hit = map.queryRenderedFeatures([[p.x - r, p.y - r], [p.x + r, p.y + r]], { layers: ["sel", "routes"] })[0];
     return hit && hit.properties;
@@ -1425,8 +1649,12 @@ const camTip = (sp) => {
 function hover() {
     hoverRaf = 0;
     let key = "", html = "", rid = null, hb = null, on = "";
-    if (pt && !map.isMoving()) {
-        const id = busAt(pt);
+    if (picking()) {
+        const s = pt && stopAt(pt);
+        hoverPin(pt, s?.name);
+    }
+    else if (pt && !map.isMoving()) {
+        const id = choosing() && stopAt(pt) ? null : busAt(pt); // a click there takes the stop, also under a bus
         if (id) {
             hb = id;
             key = "b" + id;
@@ -1458,9 +1686,12 @@ function hover() {
     if (key === hoverKey)
         return;
     hoverKey = key;
-    lightStop(on, "map");
+    if (on || !document.querySelector("#nearmarks button:hover"))
+        lightStop(on, "map"); // the mouse went from the map onto a stop's minutes: those light it themselves
+    lightPick(choosing() && key[0] === "s" ? key.slice(1) : "", "map");
+    lightRoute(rid);
     tip.classList.toggle("on", !!key);
-    canvas.style.cursor = key ? "pointer" : "";
+    canvas.style.cursor = picking() ? "" : key ? "pointer" : "";
     peek(rid);
     if (hb !== hoverBus) {
         hoverBus = hb;
@@ -1474,9 +1705,24 @@ map.on("mouseout", () => { pt = null; queueHover(); });
 map.on("movestart", queueHover);
 map.on("click", e => {
     const s = stopAt(e.point);
-    if (planning() && wantsPoint() && camOpen == null) {
-        pickPoint(s ? [D.stops[s.id][1], D.stops[s.id][2]] : [e.lngLat.lat, e.lngLat.lng], s?.name);
-        document.activeElement?.blur();
+    if (pick && camOpen == null) {
+        const l = pick.step === "route" && lineAt(e.point);
+        if (l && usable(routeById.get(l.rid)))
+            choose("on", pick.which, routeById.get(l.rid));
+        else if (s)
+            current?.take?.(s.id);
+        return;
+    }
+    if (picking() || planning() && wantsPoint() && camOpen == null) { // a tap while a box is empty also starts choosing on the map
+        if (!picking()) {
+            openSpot(wantsPoint());
+            document.activeElement?.blur();
+        }
+        const h = s && haltOf(s.id);
+        if (h)
+            dropPin([D.stops[s.id][1], D.stops[s.id][2]], { name: h.name, ids: h.ids, sub: () => `${kindName(h.kind)} · ${h.routes.slice(0, 6).map(r => r.short).join(", ")}${h.routes.length > 6 ? ` +${h.routes.length - 6}` : ""}` });
+        else
+            dropPin([e.lngLat.lat, e.lngLat.lng]);
         return;
     }
     if (nearShown() && near.asking != null) {
@@ -1520,6 +1766,8 @@ $("nearmarks").onclick = e => { const b = e.target.closest("[data-stop]"); if (b
 $("tripbus").onclick = e => openBus(e.currentTarget.dataset.bus);
 $("steps").onclick = e => { const b = e.target.closest("[data-bus],[data-route]"); if (b)
     b.dataset.bus ? openBus(b.dataset.bus) : openRoute(b.dataset.route, true); };
+// Choosing on the map (spot.ts)
+initSpot({ layout: move => { layout(move); queueHover(); }, ok: (w, p) => { closeSpot(); setEnd(w, p); setStage("half"); nextBox(); }, cancel: () => closeSpot() });
 // ============================== controls ==============================
 [["c-route", "route"], ["c-home", "home"], ["c-in", "plus"], ["c-out", "minus"], ["c-opts", "opts"], ["c-src", "info"], ["c-git", "git"], ["hide2", "close"], ["imgzoomin", "plus"], ["imgzoomout", "minus"]].forEach(([id, k]) => $(id).innerHTML = ICON[k]);
 const zoomBy = (d) => {
@@ -1681,7 +1929,7 @@ const tilt = (v) => { if (tilted !== v) {
     setTilt(v);
     paintTilt();
 } };
-const closeAll = () => { halt = null; closeNear(); tripOn = stepsOn = false; setTripOpen(false); drawTrip(); };
+const closeAll = () => { pick = null; closeSpot(); halt = null; closeNear(); tripOn = stepsOn = false; setTripOpen(false); drawTrip(); };
 async function showMe(what) {
     const mine = ++turnNo;
     opts(false);
@@ -1844,6 +2092,10 @@ document.addEventListener("keydown", e => {
     }
     if (e.key !== "Escape" || !D || guiding() || howBox.open)
         return;
+    if (picking()) {
+        closeSpot();
+        return;
+    }
     if ($("opts").classList.contains("on"))
         opts(false);
     else if ($("srcs").classList.contains("on"))
@@ -1992,7 +2244,7 @@ Promise.all([fetch("data.json").then(r => r.json()), fetch("route_images.json").
     initRoads(d);
     initLine(d);
     initStops(d);
-    initTrip(d, { esc, badge, put, svg, icon: ICON, changed: tripChanged, lite, warning: r => bolted(routeWarning(r)) });
+    initTrip(d, { esc, badge, put, svg, icon: ICON, changed: tripChanged, choose, lite, warning: r => bolted(routeWarning(r)) });
     setCams(initCams(cams));
     routeById = new Map(D.routes.map(r => [r.id, r]));
     D.routes.forEach(r => stopText.set(r.id, [...new Set(r.trips.flatMap(t => t.stops.map(s => D.stops[s]?.[0] || "")))]));
