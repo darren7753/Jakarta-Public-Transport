@@ -1541,9 +1541,10 @@ busLayer.beforeFrame = () => {
     }
     const now = performance.now(), e = fleet.get(bus), p = posAt(e, now), v = viewNow();
     if (!cam)
-        cam = { x: v.cx - p[0], y: v.cy - p[1], p, t: now };
+        cam = { x: v.cx - p[0], y: v.cy - p[1], p, t: now, hop: e.hop?.at };
     const dt = Math.min(100, now - cam.t), k = Math.exp(-dt / 220), z = map.getZoom(), to = {};
-    if (Math.hypot(p[0] - cam.p[0], p[1] - cam.p[1]) * v.world > 60) {
+    if (e.hop?.at !== cam.hop || Math.hypot(p[0] - cam.p[0], p[1] - cam.p[1]) * v.world > 60) {
+        cam.hop = e.hop?.at;
         cam.x += cam.p[0] - p[0];
         cam.y += cam.p[1] - p[1];
     }

@@ -3,7 +3,7 @@
 // reported position to the next follows the trip's road. JavaScript works out where every bus is four times a second and hands the
 // GPU the next quarter second of movement; per frame it only says what time it is and where the camera is.
 import { map, dark, tilted, lens, through, mercX, mercY } from "./map.js";
-import { ORIGIN, X, Y, nearest, onRoad, pointAt } from "./road.js";
+import { ORIGIN, X, Y, metres, nearest, onRoad, pointAt } from "./road.js";
 import { MODELS, vehicleOf, pxPerMetre } from "./vehicles.js";
 const LIVE_AGE = 240; // a bus counts as "live" if we heard from it within this many seconds (the feed is
 // sometimes slow or away for a few minutes)
@@ -34,7 +34,7 @@ function progress(e, now) {
 // e.track: { raws: its reports of the last minute { t: the report's own time, p: map position, m: [x, y] in metres }, g: its road (null: on none we know),
 // way, reps: the same reports as { t, s: metres along that road }, pts: those with their times put right (timed), and what is left of the last correction, fading out since `at`:
 // off (metres along the road), shift (map position), turn (radians) }
-const BEHIND = 12, FADE = 2500;
+const BEHIND = 12, FADE = 2500; // FADE: ms, longer for a big correction, so it doesn't race along the road
 // A video that can't be as fresh as that (a toll camera, 10-20 s) is not waited for: the map waits for the video instead (delayMap). It gets there gently.
 let delay = { from: BEHIND, to: BEHIND, at: 0 };
 const behindAt = (now) => delay.from + Math.sign(delay.to - delay.from) * Math.min(Math.abs(delay.to - delay.from), Math.max(0, now - delay.at) / 5000);
@@ -93,7 +93,7 @@ function timed(reps, way) {
 }
 const rawAt = (e, t, k = "p") => { const [a, b, q] = between(e.track.raws, t); return [a[k][0] + (b[k][0] - a[k][0]) * q, a[k][1] + (b[k][1] - a[k][1]) * q]; };
 const shownAt = (now) => serverNow() + (now - performance.now()) / 1000 - behindAt(now); // the moment the map shows
-const left = (k, now) => { const t = Math.min(1, Math.max(0, (now - k.at) / FADE)); return 1 - t * t * (3 - 2 * t); };
+const left = (k, now) => { const t = Math.min(1, Math.max(0, (now - k.at) / Math.max(FADE, Math.abs(k.off) * 50))); return 1 - t * t * (3 - 2 * t); };
 const alongAt = (e, now) => e.track?.g ? trackAt(e, shownAt(now)) + e.track.off * left(e.track, now) : e.s0m + (e.s1m - e.s0m) * progress(e, now);
 const rawOf = (t, b, raw) => ({ t, p: raw, m: [X(b.lon), Y(b.lat)] });
 function keepTrack(e, was) {
@@ -140,6 +140,11 @@ function keepTrack(e, was) {
     const h = headingAt(e, now);
     if (was.h !== NONE && h !== NONE && far < 200)
         k.turn = turnBy(was.h, h);
+    if (tooFar(was.p, was.h, p, h)) {
+        k.shift = [0, 0];
+        k.turn = 0;
+        hop(e, was.p, was.h, now);
+    }
 }
 function watchBus(id) {
     if (chosen === id)
@@ -174,6 +179,18 @@ function watchBus(id) {
 // Where the chosen bus was `behind` seconds ago, for a video that is that far behind: metres along its road, or (spotBehind) a place [x, y]. null when it isn't followed this way.
 const alongBehind = (e, behind) => e.track?.g ? trackAt(e, serverNow() - behind) : null;
 const spotBehind = (e, behind) => e.track ? rawAt(e, serverNow() - behind, "m") : null;
+// A bus is never dragged sideways across the blocks. When a report puts it on another road (a new trip, the other side, off its route) and it can't
+// drive there from where it is drawn, it fades out there and in at the new place: e.hop = { at: when, p, h: the place it left and how it stood there }.
+const HOP_MS = 500, SIDE = 8, NEAR = 20, FASTEST = 28; // SIDE, NEAR: metres sideways (as when changing lanes) and in all that a bus may still be eased over; FASTEST: m/s, about 100 km/h (toll roads)
+const hopAt = (e, now) => e.hop ? Math.min(1, Math.max(0, (now - e.hop.at) / HOP_MS)) : 1; // 0: still at the old place, 1: all of it at the new one
+/** How far to the side of a bus pointing at h a move from a to b is, in metres. */
+const sideways = (a, b, h) => h === NONE ? 0 : Math.abs((b[0] - a[0]) * Math.cos(h) + (b[1] - a[1]) * Math.sin(h)) / METRE;
+// From a, pointing at h, to b, pointing at h2: too far to ease over, or turned right round (it would spin while driving off)
+const tooFar = (a, h, b, h2) => apart(a, b) > NEAR || sideways(a, b, h) > SIDE || sideways(a, b, h2) > SIDE || h !== NONE && h2 !== NONE && Math.abs(turnBy(h, h2)) > 2;
+function hop(e, p, h, now) {
+    if (hopAt(e, now) >= 1)
+        e.hop = { at: now, p, h }; // still changing places: it goes on leaving the first one
+}
 const fade = (e, now) => { const t = Math.min(1, Math.max(0, (now - e.t0) / Math.min(e.dur, 2500))); return 1 - t * t * (3 - 2 * t); };
 /** How many minutes the travelling buses on the map are behind: each glides to its newest report for about as long as the time between its last two. */
 function minutesBehind() {
@@ -227,6 +244,7 @@ function headingAt(e, now = performance.now(), half = 8) {
 }
 const lngLatOf = (e) => { const p = posAt(e); return new maplibregl.MercatorCoordinate(p[0] + ORIGIN[0], p[1] + ORIGIN[1]).toLngLat(); };
 const METRE = 1 / (40075017 * Math.cos(6.2 * Math.PI / 180)), apart = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) / METRE;
+const NEW_GAP = 3000; // before a bus has sent its second report
 // A standing bus's GPS wanders 15 m and more, which looks like driving backwards. So a bus only turns round (or changes to the other leg of
 // a road it drives out and back) once it is TURN metres from e.mark: the furthest it got the way it was going. Less (GUESS) while its
 // direction is only a first guess, not yet driven. A leg its next stop points to needs no proof.
@@ -254,7 +272,7 @@ function take(b) {
     const sameTrip = e && e.g && e.b.trip === b.trip, step = e ? apart(e.raw, raw) : 0, soon = e && b.recv - e.b.recv < 60, sure = e && apart(e.mark, raw) >= (e.known ? TURN : GUESS), moved = step > 15 && soon ? bearing(e.raw, raw) : null, at = sameTrip ? e.seen : null;
     let road = onRoad(b, at, moved), way = wayOf(e, road, moved, said);
     if (!e) {
-        e = { b, kind: MODELS.indexOf(vehicleOf(b.id, b.type)), t0: now, dur: 1, gap: 3000, a0: 0, a1: 0, s0: .4, s1: .4, rgb: [.6, .6, .6] };
+        e = { b, kind: MODELS.indexOf(vehicleOf(b.id, b.type)), t0: now, dur: 1, gap: NEW_GAP, a0: 0, a1: 0, s0: .4, s1: .4, rgb: [.6, .6, .6] };
         fleet.set(b.id, e);
         rest(e, road, raw, said, way);
         mark(e, road, raw, true);
@@ -278,7 +296,8 @@ function take(b) {
     }
     const gap = (b.recv - e.b.recv) * 1000, still = raw[0] === e.raw[0] && raw[1] === e.raw[1]; // gap: time between this bus's last two reports
     measure(e, b, road, raw);
-    e.gap = gap > e.gap * 1.6 ? gap : e.gap * .6 + gap * .4;
+    // its first glide on this page: the server may have kept it from a minute or two ago (--keep-warm), so catch up instead of staying that far behind
+    e.gap = e.gap === NEW_GAP ? Math.min(gap, 60000) : gap > e.gap * 1.6 ? gap : e.gap * .6 + gap * .4;
     e.b = b;
     const cur = posAt(e, now), was = headingAt(e, now), along = e.g && alongAt(e, now), to = road ? pointAt(road.g, road.s) : raw, far = apart(cur, to);
     const gone = bearing(e.mark, raw); // which way it went since the mark; the mark moves along with it, and stays put while it wanders back
@@ -288,8 +307,10 @@ function take(b) {
         e.lag = turnBy(was, h); };
     if (gap > SILENT * 1000 || far > 150 + gap * .035) {
         rest(e, road, raw, road || was === NONE ? said : !sure ? was : said === NONE || against(gone, said) ? gone : said, way);
+        if (!e.track && far > SIDE)
+            hop(e, cur, was, now);
         return;
-    } // long silence, or faster than 35 m/s: jump, don't streak across the map
+    } // long silence, or faster than 35 m/s: don't streak across the map
     if (still && far < 1 && !!road === !!e.g && (!road || road.g === e.g)) {
         e.raw = raw;
         return;
@@ -298,30 +319,48 @@ function take(b) {
     if (road) {
         e.way = way;
         const onSame = e.g === road.g && Math.abs(road.s - along) < far * 2.5 + 60; // much longer by road than straight across: it was on the other side, don't race around
-        e.s0m = onSame ? along : Math.max(0, road.s - far * e.way); // joining a road: start as far back as it has to travel
+        // joining a road: from where that road passes the bus, if it does; else start as far back as it has to travel
+        const reach = far * 2.5 + 60, near = onSame ? null : nearest(road.g, metres(cur), e.way > 0 ? road.s - reach : road.s, e.way > 0 ? road.s : road.s + reach);
+        e.s0m = onSame ? along : near.d <= SIDE ? near.s : Math.min(road.g.s[road.g.n - 1], Math.max(0, road.s - far * e.way));
         back = (road.s - e.s0m) * e.way < 0;
         e.g = road.g;
         e.from = e.to = to;
     }
     else {
+        const aside = e.g && sideways(cur, to, was); // off its route: driving there is fine, sliding there isn't
         back = !e.g && (e.to[0] - e.from[0]) * (to[0] - cur[0]) + (e.to[1] - e.from[1]) * (to[1] - cur[1]) < 0;
         e.g = null;
         e.from = cur;
         e.to = to;
         const go = bearing(cur, to);
         e.h1 = was === NONE ? far > 12 ? go : said : far <= 12 || against(go, was) && !sure ? was : against(go, was) ? gone : go;
+        if (aside && aside > SIDE && aside > far * .7) {
+            e.from = to;
+            e.h1 = was;
+            if (!e.track)
+                hop(e, cur, was, now);
+        }
     }
+    // the same place again: finish the glide it was on, don't dash there. back: it had drifted too far, ease back slowly. And never faster than a bus can drive
+    const remaining = Math.max(1500, e.t0 + e.dur - now), long = road ? Math.abs(road.s - e.s0m) : far;
     e.hold = still || back;
     e.t0 = now;
-    e.dur = still ? 1500 : Math.min(Math.max(e.gap * 1.1, 1500), SILENT * 1000) * (back ? 2.5 : 1); // it had drifted too far: ease back slowly
+    e.dur = Math.max(long / FASTEST * 1000, still ? remaining : Math.min(Math.max(e.gap * 1.1, 1500), SILENT * 1000) * (back ? 2.5 : 1));
     if (road) {
         e.seen = road.s;
-        e.s1m = back && Math.abs(e.s0m - road.s) < 35 ? e.s0m : road.s; // a little too far ahead: wait there, don't reverse up the road
-        const p = pointAt(e.g, e.s0m);
-        e.off = [cur[0] - p[0], cur[1] - p[1]];
-    }
+        e.s1m = back && Math.abs(e.s0m - road.s) < 35 ? e.s0m : road.s;
+    } // a little too far ahead: wait there, don't reverse up the road
     e.raw = raw;
     e.lag = 0;
+    if (road && !e.track) {
+        const p = pointAt(e.g, e.s0m);
+        e.off = [0, 0];
+        if (tooFar(cur, was, p, headingAt(e, now))) {
+            hop(e, cur, was, now);
+            return;
+        }
+        e.off = [cur[0] - p[0], cur[1] - p[1]];
+    }
     turnFrom();
 }
 // The roads arrive after the first buses: put every bus on its road
@@ -412,10 +451,11 @@ function rest(e, road, raw, said, way = 1) {
 //   solids    the model itself, turning and tilting with the map; the 3D view up close
 //   dots      a dot with a nose in the route's colour; only until the pictures have loaded, or if they can't be
 const CAMERA = `
-attribute vec4 aPath; attribute vec3 aRgb; attribute vec4 aLook; attribute vec2 aTurn; attribute float aKind;
+attribute vec4 aPath; attribute vec3 aRgb; attribute vec4 aLook; attribute vec2 aTurn, aFade; attribute float aKind;
 uniform vec2 uCentre, uAnchor, uSize; uniform vec4 uTurn; uniform float uWorld, uStep, uMix, uD;
 vec2 ground() { return (mix(aPath.xy, aPath.zw, uStep) - uCentre) * uWorld; }      // where the bus is, in px from the map's centre
 float heading() { return mix(aTurn.x, aTurn.y, uStep); }
+float seen() { return mix(aLook.x, aLook.y, uMix) * clamp(mix(aFade.x, aFade.y, uStep), 0., 1.); }      // aFade: changing places (hop)
 vec3 through(vec3 g) {                                   // same sum as through() in map.ts; z is the distance from the camera
   vec2 r = vec2(g.x * uTurn.y + g.y * uTurn.x, g.y * uTurn.y - g.x * uTurn.x);
   return vec3(r.x, r.y * uTurn.w - g.z * uTurn.z, uD - r.y * uTurn.z - g.z * uTurn.w);
@@ -434,7 +474,7 @@ varying vec3 vRgb; varying float vA, vR, vBox, vBrg, vDir;
 void main() {
   vec2 g = ground(); vec3 c = through(vec3(g, 0.));
   float s = mix(aLook.z, aLook.w, uMix);
-  vA = mix(aLook.x, aLook.y, uMix);
+  vA = seen();
   vR = uR * s * clamp(uD / c.z, .62, 1.3);               // further away is smaller, within reason
   vDir = aTurn.y > -50. ? uDir * step(.9, s) : 0.;
   vBox = vR * 1.9 + 4.; vRgb = aRgb; vBrg = onScreen(g, c);
@@ -470,7 +510,7 @@ const VSP = V2 + CAMERA + BIG + `
 uniform vec3 uSheet; attribute vec2 aPos; varying vec3 vAt; varying vec2 vCell; varying float vA;
 void main() {
   int k = int(aKind + .5); vec2 g = ground(); vec3 c = through(vec3(g, uHigh[k] * .5 * uPx[k] * uTurn.z));
-  vA = mix(aLook.x, aLook.y, uMix) * (1. - smoothstep(.5, 1., uSolid));
+  vA = seen() * (1. - smoothstep(.5, 1., uSolid));
   // which way it points on screen, measured on the ground (from the raised centre it would lean on a tilted map)
   float brg = aTurn.y > -50. ? onScreen(g, through(vec3(g, 0.))) : 1.5708, turn = 6.2831853 / uSheet.z, n = floor(brg / turn + .5), off = brg - n * turn;
   n = mod(n, uSheet.z);                                  // nearest picture, then turned the last few degrees
@@ -488,7 +528,7 @@ void main() {
   int i = int(aKind + .5); vec3 q = aPos.xyz * .001;
   float h = aTurn.y > -50. ? heading() : 1.5708, k = uPx[i] * grown();
   vec2 f = vec2(sin(h), -cos(h)), r = vec2(cos(h), sin(h));
-  vA = mix(aLook.x, aLook.y, uMix) * smoothstep(0., .5, uSolid); vShade = aPos.w; vRoad = q.xy; vUv = aUv; vDay = aNor.w;
+  vA = seen() * smoothstep(0., .5, uSolid); vShade = aPos.w; vRoad = q.xy; vUv = aUv; vDay = aNor.w;
   vec2 n = f * aNor.x + r * aNor.y; vNor = vec3(n.x * uTurn.y + n.y * uTurn.x, n.y * uTurn.y - n.x * uTurn.x, aNor.z);      // which way this bit faces: right on the screen, towards you, up
   vec2 g = ground() + (f * q.x + r * q.y + aPos.w * vec2(uTurn.y, uTurn.x) * .16 * uHigh[i]) * k;      // the shadow falls to the right of the screen
   gl_Position = vA < .01 ? vec4(2., 2., 0., 1.) : clip(through(vec3(g, q.z * k)));
@@ -510,12 +550,12 @@ void main() {
 const busCanvas = document.getElementById("buses"), halo = document.getElementById("halo");
 const asked = { alpha: true, antialias: true, premultipliedAlpha: true, powerPreference: "high-performance" };
 const gl2 = busCanvas.getContext("webgl2", asked), gl = (gl2 || busCanvas.getContext("webgl", asked)); // WebGL 2 calls only where gl2 is there
-const STRIDE = 14, SPAN = 300, EVERY = 250; // ms: how much movement each upload covers, and how often to upload
+const STRIDE = 16, SPAN = 300, EVERY = 250; // ms: how much movement each upload covers, and how often to upload
 let dots, pics, solid, quad, corners, triangles, busBuffer, busCount = 0, rounds = [], busData = new Float32Array(0), busesReady = false, modelsReady = false;
 let uploadAt = 0, uploadView = null, lookAt = 0, lastDraw = 0;
 const busLayer = { show: true, halo: null, beforeFrame: null }; // set by app.ts: buses on/off, which bus has the halo, per-frame hook
 const LOOK_MS = 320;
-const INSTANCE = [["aPath", 4], ["aRgb", 3], ["aLook", 4], ["aTurn", 2], ["aKind", 1]], SHAPE = 5; // attribute slots: 0-4 describe a bus, 5-7 a corner of its shape
+const INSTANCE = [["aPath", 4], ["aRgb", 3], ["aLook", 4], ["aTurn", 2], ["aKind", 1], ["aFade", 2]], SHAPE = 6; // attribute slots: 0-5 describe a bus, 6-8 a corner of its shape
 function program(vs, fs) {
     const sh = (t, s) => { const o = gl.createShader(t); gl.shaderSource(o, s); gl.compileShader(o); if (!gl.getShaderParameter(o, gl.COMPILE_STATUS) && !gl.isContextLost())
         console.error(gl.getShaderInfoLog(o)); return o; };
@@ -610,8 +650,10 @@ function uploadBuses() {
     fleet.forEach(e => {
         if (!e.a0 && !e.a1)
             return;
-        const p = posAt(e, now), x = (p[0] - v.cx) * v.world, y = (p[1] - v.cy) * v.world;
-        list.push({ e, p, x, y, order: tier(e) * 1e9 + y * v.cb - x * v.sb }); // nearer buses in front of those behind
+        const add = (p, gone) => { const x = (p[0] - v.cx) * v.world, y = (p[1] - v.cy) * v.world; list.push({ e, p, x, y, order: tier(e) * 1e9 + y * v.cb - x * v.sb, gone }); }; // nearer buses in front of those behind
+        add(posAt(e, now));
+        if (hopAt(e, now) < 1)
+            add(e.hop.p, true);
     });
     list.sort((a, b) => a.order - b.order);
     if (busData.length < list.length * STRIDE * 2)
@@ -624,7 +666,7 @@ function uploadBuses() {
             i += STRIDE;
             return;
         }
-        const { e, p } = o, q = posAt(e, then), h = pointing ? headingAt(e, now, half[e.kind]) : NONE, k = h === NONE ? NONE : h + turnBy(h, headingAt(e, then, half[e.kind]));
+        const { e, p, gone } = o, q = gone ? p : posAt(e, then), f = hopAt(e, now), f2 = hopAt(e, then), h = !pointing ? NONE : gone ? e.hop.h : headingAt(e, now, half[e.kind]), k = h === NONE || gone ? h : h + turnBy(h, headingAt(e, then, half[e.kind]));
         o.at = i;
         d[i] = p[0];
         d[i + 1] = p[1];
@@ -640,6 +682,8 @@ function uploadBuses() {
         d[i + 11] = h;
         d[i + 12] = k;
         d[i + 13] = e.kind;
+        d[i + 14] = gone ? 1 - f : f;
+        d[i + 15] = gone ? 1 - f2 : f2;
         i += STRIDE;
     };
     list.forEach(put);

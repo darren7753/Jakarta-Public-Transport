@@ -2,6 +2,7 @@
 import { mercX, mercY } from "./map.js";
 export const X = (lon) => (lon - 106.8) * 110600, Y = (lat) => (lat + 6.2) * 110900; // metres around Jakarta, good enough for distances
 export const ORIGIN = [mercX(106.83), mercY(-6.2)]; // map positions are stored relative to Jakarta so 32-bit floats stay exact
+export const metres = (p) => { const ll = new maplibregl.MercatorCoordinate(p[0] + ORIGIN[0], p[1] + ORIGIN[1]).toLngLat(); return [X(ll.lng), Y(ll.lat)]; }; // a map position in metres
 let D, trips = new Map();
 export const initRoads = (data) => { D = data; trips = new Map(D.routes.flatMap(r => r.trips.map(t => [t.id, t]))); };
 export const tripOf = (id) => trips.get(id);

@@ -884,7 +884,7 @@ const playing = () => player.pause(document.hidden || hide1 || sheet.matches && 
 
 // ============================== follow a bus ==============================
 // Two ways: the map turns so the bus always heads up the screen (like car navigation), or the map stays as it is. Both keep the bus in place.
-let zoomTo: number | null = null, turning = true, cam: { x: number; y: number; p: Pt; t: number } | null = null;                          // cam: the follow camera between frames
+let zoomTo: number | null = null, turning = true, cam: { x: number; y: number; p: Pt; t: number; hop?: number } | null = null;                          // cam: the follow camera between frames
 try { turning = localStorage.getItem("tj.follow") !== "fixed"; } catch (e) {}
 let preferred = turning;                                 // turning by hand only lasts until you follow the next bus
 const ahead = (e: LiveBus) => { const h = headingAt(e, performance.now(), 30); return h < -50 ? map.getBearing() : h * 180 / Math.PI; };      // degrees; looks 30 m up and down the road, so it is calm
@@ -925,9 +925,9 @@ busLayer.beforeFrame = () => {
   tagBus(planning());
   if (!follow || !bus || map.isMoving()) { cam = null; return; }
   const now = performance.now(), e = fleet.get(bus)!, p = posAt(e, now), v = viewNow();
-  if (!cam) cam = { x: v.cx - p[0], y: v.cy - p[1], p, t: now };
+  if (!cam) cam = { x: v.cx - p[0], y: v.cy - p[1], p, t: now, hop: e.hop?.at };
   const dt = Math.min(100, now - cam.t), k = Math.exp(-dt / 220), z = map.getZoom(), to: { bearing?: number; zoom?: number; padding?: PaddingOptions } = {};
-  if (Math.hypot(p[0] - cam.p[0], p[1] - cam.p[1]) * v.world > 60) { cam.x += cam.p[0] - p[0]; cam.y += cam.p[1] - p[1]; }
+  if (e.hop?.at !== cam.hop || Math.hypot(p[0] - cam.p[0], p[1] - cam.p[1]) * v.world > 60) { cam.hop = e.hop?.at; cam.x += cam.p[0] - p[0]; cam.y += cam.p[1] - p[1]; }
   cam.x *= k; cam.y *= k; cam.p = p; cam.t = now;
   const x = p[0] + cam.x, y = p[1] + cam.y; let go = Math.hypot(x - v.cx, y - v.cy) * v.world > .02;
   if (turning) { const b = map.getBearing(), d = angle(ahead(e) - b); if (Math.abs(d) > .02) { to.bearing = b + d * (1 - Math.exp(-dt / 650)); setChase(to.bearing); go = true; } }

@@ -4,6 +4,7 @@ import type { BusReport, OnRoad, Pt, Road, Schedule, Trip } from "./types.js";
 
 export const X = (lon: number) => (lon - 106.8) * 110600, Y = (lat: number) => (lat + 6.2) * 110900;      // metres around Jakarta, good enough for distances
 export const ORIGIN: Pt = [mercX(106.83), mercY(-6.2)];      // map positions are stored relative to Jakarta so 32-bit floats stay exact
+export const metres = (p: Pt): Pt => { const ll = new maplibregl.MercatorCoordinate(p[0] + ORIGIN[0], p[1] + ORIGIN[1]).toLngLat(); return [X(ll.lng), Y(ll.lat)]; };      // a map position in metres
 let D: Schedule, trips = new Map<string | null, Trip>();
 export const initRoads = (data: Schedule) => { D = data; trips = new Map(D.routes.flatMap(r => r.trips.map(t => [t.id, t]))); };
 export const tripOf = (id: string | null) => trips.get(id);

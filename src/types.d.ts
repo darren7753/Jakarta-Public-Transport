@@ -85,6 +85,7 @@ export interface LiveBus {
   g: Road | null; s0m: number; s1m: number; way: number; off: Pt; seen?: number;      // on its road (seen: metres along it at the last report)
   from: Pt; to: Pt; h1: number;                           // off any road
   lag: number;
+  hop?: { at: number; p: Pt; h: number };                 // changing places: since when, and the place it fades out of
   mark: Pt; markS: number; known?: boolean; start: Pt;
   a0: number; a1: number; s0: number; s1: number; next?: Pt; rgb: Rgb;      // looks: opacity and scale, before and after; next: [opacity, scale]
   track?: Track | null; hist?: HistoryEntry[]; speed?: Speed | null;
