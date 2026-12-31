@@ -2,7 +2,7 @@
 // Names of stops, routes, services and places are never translated. Indonesian says "kamu", never "Anda" (owner, 2026-12-29).
 export type Lang = "en" | "id";
 export type Words = [en: string, id: string];            // a text that is kept for later, so it can still follow the language
-export let lang: Lang = document.documentElement.lang === "id" ? "id" : "en";      // picked by the script at the top of index.html: the last choice, else the browser's own language
+export let lang: Lang = document.documentElement.lang === "id" ? "id" : "en";      // picked by the script at the top of index.html: Indonesian, unless English was chosen before (owner, 2026-12-31)
 export const tr = (en: string, id: string) => lang === "id" ? id : en;
 
 export const num = (n: number, digits = 0, least = 0) => n.toLocaleString(lang === "id" ? "id-ID" : "en-US", { maximumFractionDigits: digits, minimumFractionDigits: least });      // 3,427 and 1.2, or 3.427 and 1,2
@@ -31,7 +31,7 @@ const PAGE: Record<string, string> = {
   "Map options": "Opsi peta", "Light": "Terang", "Dark": "Gelap", "Buses": "Bus", "Whole city, uses more data": "Seluruh kota, boros kuota", "Your route, stop or trip": "Rute, halte, perjalanan kamu", "All": "Semua", "Only what I open": "Yang dibuka saja",
   "Stops": "Halte", "Whole city": "Seluruh kota", "Tap one to watch": "Ketuk untuk menonton", "Not on the map": "Tidak tampil di peta", "Forecast by area": "Prakiraan tiap wilayah", "Warnings still show": "Peringatan tetap tampil", "Show": "Tampilkan", "Hide": "Sembunyikan", "Cameras": "Kamera", "Weather": "Cuaca", "Show the guide": "Lihat panduan", "Like this map? Give it a star": "Suka peta ini? Beri bintang", "Like this map? Give it a star on GitHub": "Suka peta ini? Beri bintang di GitHub",
   "Sources": "Sumber data", "Where every part of this map comes from": "Asal setiap bagian peta ini", "Unofficial": "Tidak resmi", "Official": "Resmi", "Open source": "Sumber terbuka", "Account": "Akun",
-  "Live buses": "Posisi bus", "Transjakarta TiJe app API": "API aplikasi TiJe Transjakarta", "Routes, stops, schedule": "Rute, halte, jadwal", ", adapted for this map": ", disesuaikan untuk peta ini", "Fares": "Tarif",
+  "Live buses": "Posisi bus", "Transjakarta (MQTT streaming, REST fallback)": "Transjakarta (MQTT streaming, cadangan REST)", "Routes, stops, schedule": "Rute, halte, jadwal", ", adapted for this map": ", disesuaikan untuk peta ini", "Fares": "Tarif",
   "Transjakarta, Dishub and JakLingko": "Transjakarta, Dishub, dan JakLingko", "Route colours": "Warna rute", "Official route maps": "Peta rute resmi",
   "Bus types": "Jenis bus", "Wikipedia, Commons photos & Damri": "Wikipedia, foto Commons & Damri", "Traffic cameras, DKI": "Kamera lalu lintas, DKI", "Traffic cameras, Bali Tower": "Kamera lalu lintas, Bali Tower", "Traffic cameras, toll roads": "Kamera lalu lintas, jalan tol", "Bina Marga and BPJT": "Bina Marga dan BPJT",
   "Region codes": "Kode wilayah", "Map": "Peta", "OpenFreeMap · © OpenMapTiles · © OpenStreetMap contributors": "OpenFreeMap · © OpenMapTiles · © kontributor OpenStreetMap", "Software": "Perangkat lunak",
