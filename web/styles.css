@@ -189,6 +189,7 @@ body:has(.where:not([hidden])) #wxchips * { pointer-events: none; }      /* tapp
 .kv { display: flex; justify-content: space-between; gap: 18px; padding: 10px 16px; font-size: 14px; } .kv + .kv { border-top: 1px solid var(--line); }
 .kv small { display: block; font-size: 12px; color: var(--ink2); }
 .quiet { margin: 8px 0 0; font-size: 13px; color: var(--ink2); }
+.oops { padding: 20px; font-size: 14.5px; line-height: 1.45; color: var(--ink); } .oops :is(p, ol) { margin: 0 0 14px; } .oops ol { padding-left: 20px; } .oops li { margin-bottom: 8px; } .oops .why { font-size: 12px; color: var(--ink2); overflow-wrap: anywhere; }      /* the page could not start (index.html) */
 .kv span:first-child { color: var(--ink2); flex: none; } .kv span:last-child { text-align: right; font-variant-numeric: tabular-nums; min-width: 0; overflow-wrap: anywhere; }
 
 /* ---------- traffic cameras ---------- */

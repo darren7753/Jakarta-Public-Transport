@@ -127,15 +127,17 @@ try { if (localStorage.getItem("tj.theme") === "dark") document.documentElement.
 <dialog id="howlive" aria-labelledby="howtitle"></dialog>
 
 <script>
-// If something stops the app from starting, say so instead of leaving an empty panel
+// If something stops the app from starting, say so instead of leaving an empty panel. The map needs WebGL: some browsers have it turned off
 addEventListener("error", e => {
   const side = document.getElementById("side");
-  if (side.querySelector(".view:not(.boot), #side > .head")) return;
-  side.querySelector(".boot")?.remove(); document.getElementById("maploading")?.remove();
-  const p = document.createElement("div"); p.className = "head"; p.style.paddingTop = "24px";
-  const id = document.documentElement.lang === "id";
-  p.innerHTML = `<h1><b>Keliling Jakarta.</b> ${id ? "Halaman ini gagal dimulai." : "The page could not start."}</h1><div class="warn"></div>`;
-  p.lastChild.textContent = e.message || (id ? "Ada berkas yang gagal dimuat: " : "A file did not load: ") + (e.target.src || e.target.href || "unknown");
+  if (side.querySelector(".view:not(.boot)")) return;
+  side.querySelector(".boot")?.remove(); document.getElementById("maploading")?.remove(); document.body.classList.remove("hide1");
+  const id = document.documentElement.lang === "id", say = (en, own) => id ? own : en, noMap = /webgl/i.test(e.message || ""), p = document.createElement("div"); p.className = "view top";
+  p.innerHTML = `<div class="head"><h1><b>Keliling Jakarta.</b> ${noMap ? say("The map can't be shown.", "Peta tidak bisa ditampilkan.") : say("The page could not start.", "Halaman ini gagal dimulai.")}</h1></div><div class="scroll oops">${noMap
+    ? `<p>${say("Graphics are turned off in this browser, and the map needs them.", "Grafis di browser ini sedang mati, padahal peta membutuhkannya.")}</p><ol><li>${say("Open your browser's settings and search for “graphics acceleration”.", "Buka pengaturan browser, lalu cari “akselerasi grafis”.")}</li><li>${say("Turn it on. If it already is, leave it on.", "Nyalakan. Kalau sudah menyala, biarkan saja.")}</li><li>${say("Close the browser completely, then open this page again.", "Tutup browser sepenuhnya, lalu buka lagi halaman ini.")}</li></ol><p>${say("Still not working? Try another browser, or your phone.", "Masih belum bisa? Coba browser lain atau HP.")}</p>`
+    : `<p>${say("Something did not load. Check your connection and try again.", "Ada yang gagal dimuat. Periksa koneksi, lalu coba lagi.")}</p><p class="why"></p>`}<button class="pill on" type="button">${say("Try again", "Coba lagi")}</button></div>`;
+  const why = p.querySelector(".why"); if (why) why.textContent = e.message || e.target.src || e.target.href || "";
+  p.querySelector("button").onclick = () => location.reload();
   side.append(p);
 }, true);
 </script>
