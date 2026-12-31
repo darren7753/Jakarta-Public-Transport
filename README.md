@@ -10,7 +10,7 @@ See where your bus really is, when it reaches your stop and what the trip costs.
 
 Free, on your phone or computer, with nothing to install.
 
-<a href="docs/media/film.mp4"><img src="docs/media/film.webp" alt="A short film of the app: thousands of live buses over Jakarta, one bus followed in 3D, a bus passing a live traffic camera, and a planned trip with its time and fare" width="900"></a>
+<a href="docs/media/film.mp4"><img src="docs/media/film.webp" alt="A short film of the app: thousands of live buses over Jakarta, a route opened, one bus followed in 3D, a bus passing a live traffic camera, a planned trip with its time and fare, the stops nearby, and the weather in light and dark" width="900"></a>
 
 [Watch it in full quality](docs/media/film.mp4)
 
@@ -20,7 +20,7 @@ Free, on your phone or computer, with nothing to install.
 
 <table>
   <tr>
-    <td width="50%"><img src="docs/media/trip.jpg" alt="A planned trip: two ways to go with their time and fare, the ride on the map and the steps"></td>
+    <td width="50%"><img src="docs/media/trip.jpg" alt="A planned trip: three ways to go with their time and fare, the ride on the map and the steps"></td>
     <td width="50%"><img src="docs/media/route.jpg" alt="Route 1 with its live route map"></td>
   </tr>
   <tr>
@@ -52,7 +52,7 @@ And also:
 - **Start anywhere.** Plan from a stop, a route, a place, an address, a Google Maps link or a spot on the map.
 - **Fares that follow the date.** Today's fares today, and the new ones from 2 January 2027.
 - **Every bus, or only yours.** Show the whole city, or just the buses you need to save data.
-- **English and Indonesian**, on a computer, a tablet or a phone.
+- **Indonesian and English**, on a computer, a tablet or a phone. It opens in Indonesian; one button switches it.
 
 ## Every kind of bus
 
@@ -90,7 +90,7 @@ Live buses need one extra file, because their feed isn't published for public us
 
 | Data | Source | Type |
 |---|---|---|
-| Live bus positions | Transjakarta TiJe app API | Unofficial |
+| Live bus positions | Transjakarta (MQTT streaming, REST fallback) | Unofficial |
 | Routes, stops, schedule | [Transjakarta GTFS](https://gtfs.transjakarta.co.id), © 2026 PT Transportasi Jakarta ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)) | Official |
 | Fares | [Transjakarta](https://www.instagram.com/p/Dhe0-X0GsvU/) and [Dishub DKI Jakarta](https://dishub.jakarta.go.id/dekat-bersahabat-jauh-lebih-hemat-tarif-integrasi-transum-jakarta-rp250-per-kilometer-maksimal-rp10-000/), from 2 January 2027; the fares before that from the GTFS; prices of every route and the rules for changing checked against [JakLingko](https://jaklingkoindonesia.co.id/simulasi-tarif) | Official |
 | Route colours | [Transjakarta route page](https://transjakarta.co.id/rute) | Official |

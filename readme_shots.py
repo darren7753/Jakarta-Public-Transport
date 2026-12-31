@@ -108,7 +108,9 @@ with sync_playwright() as p:
     browser = p.chromium.launch(channel="chrome", args=["--use-angle=metal", "--autoplay-policy=no-user-gesture-required"])
     page = browser.new_page(viewport=WINDOW, device_scale_factor=SCALE)
     page.on("pageerror", lambda e: print("page error:", e, flush=True))
-    page.add_init_script("localStorage.setItem('tj.show','all')")      # every bus, without the first-visit question
+    page.add_init_script("localStorage.setItem('tj.show','all');localStorage.setItem('tj.lang','en')")      # every bus, without the first-visit question; in English, like the README
+    fares = (ROOT / "web" / "js" / "fare.js").read_text(encoding="utf-8")      # the fares from 2 January 2027 on, whatever the day
+    page.route("**/js/fare.js*", lambda r: r.fulfill(body=fares.replace("Date.UTC(2027, 0, 1, 17)", "0").replace("Date.UTC(2026, 11, 30, 17)", "0"), content_type="text/javascript"))
     page.goto(URL)
     page.wait_for_function("window.tj&&tj.fleet.size>1000&&!document.body.innerText.includes('Still finding')", timeout=180000)
     page.evaluate("document.querySelectorAll('dialog[open]').forEach(d=>d.close())")
