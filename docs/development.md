@@ -7,8 +7,8 @@ How the app works, how to run it from a terminal and how to rebuild its data. Fo
 You need [uv](https://docs.astral.sh/uv/) and a modern browser with WebGL 2.
 
 ```bash
-git clone https://github.com/darren7753/Jakarta-Public-Transport.git
-cd Jakarta-Public-Transport
+git clone https://github.com/darren7753/kelilingjakarta.git
+cd kelilingjakarta
 uv sync
 uv run live_server.py          # then open http://127.0.0.1:8765/index.html
 ```

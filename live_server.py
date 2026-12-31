@@ -1115,7 +1115,7 @@ def who_is_on(port):
         return ""
     try:
         c.request("GET", "/index.html")
-        return "map" if b"<title>Transjakarta Live</title>" in c.getresponse().read(2000) else "other"
+        return "map" if b"<title>Keliling Jakarta</title>" in c.getresponse().read(2000) else "other"
     except (OSError, http.client.HTTPException):
         return "other"
     finally:

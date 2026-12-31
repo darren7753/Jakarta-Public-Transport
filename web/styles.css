@@ -1,4 +1,4 @@
-/* Transjakarta Live. A full-window map with floating glass panels.
+/* Keliling Jakarta. A full-window map with floating glass panels.
    Palette: #F5F5F7 ground, #1D1D1F ink, #AAAAAA quiet, and from Jakarta's own colours (plus.jakarta.go.id) Biru Abang #1C5DDC
    as the one accent, Hijau Betawi #19AE5D for "live" and Pink None #EB30A2 only as small squares on the blue. Otherwise only route colours. */
 @font-face { font-family: "Plus Jakarta Sans"; src: url(fonts/PlusJakartaSans.woff2) format("woff2"); font-weight: 200 800; font-display: swap; }      /* the map's names use it too (map.ts) */

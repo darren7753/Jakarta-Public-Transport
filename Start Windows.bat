@@ -1,6 +1,6 @@
 @echo off
 rem Double-click to start the map. The first time it downloads what it needs (uv, Python, two small libraries); after that it starts at once.
-title Transjakarta Live
+title Keliling Jakarta
 pushd "%~dp0"
 if not exist live_server.py goto notextracted
 set "PATH=%USERPROFILE%\.local\bin;%PATH%"

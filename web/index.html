@@ -2,7 +2,21 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>Transjakarta Live</title>
+<title>Keliling Jakarta</title>
+<!-- What a shared link shows (WhatsApp, X, ...). These apps keep the picture they saw first: after changing share.jpg, raise ?v= -->
+<meta name="description" content="See where every Transjakarta bus is, when it reaches your stop, and plan your trip.">
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Keliling Jakarta">
+<meta property="og:title" content="Keliling Jakarta">
+<meta property="og:description" content="See where every Transjakarta bus is, when it reaches your stop, and plan your trip.">
+<meta property="og:url" content="https://kelilingjakarta.duckdns.org/">
+<meta property="og:image" content="https://kelilingjakarta.duckdns.org/share.jpg?v=2">
+<meta property="og:image:type" content="image/jpeg">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="Keliling Jakarta: every Transjakarta bus, live on one map">
+<meta property="og:locale" content="en_US">
+<meta name="twitter:card" content="summary_large_image">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%231C5DDC'/%3E%3Cpath d='M9 6h14a3 3 0 0 1 3 3v14H6V9a3 3 0 0 1 3-3zM8 22h4v4H8zM20 22h4v4h-4z' fill='%23fff'/%3E%3Cpath d='M10 10h12v6H10z' fill='%231C5DDC'/%3E%3Cpath d='M8 18h4v3H8zM20 18h4v3h-4z' fill='%23EB30A2'/%3E%3C/svg%3E">
 <script>
@@ -74,7 +88,7 @@ try { if (localStorage.getItem("tj.theme") === "dark") document.documentElement.
   <div class="ctl"><button id="c-in" type="button" aria-label="Zoom in"></button><button id="c-out" type="button" aria-label="Zoom out"></button></div>
   <div class="ctl"><button id="c-lang" type="button"></button><button id="c-theme" type="button"></button><button id="c-opts" type="button" aria-label="Map options" aria-expanded="false" aria-controls="opts"></button></div>
   <div class="ctl"><button id="c-src" type="button" aria-label="Sources" aria-expanded="false" aria-controls="srcs"></button></div>
-  <div class="ctl"><a id="c-git" href="https://github.com/darren7753/Jakarta-Public-Transport" target="_blank" rel="noopener" aria-label="Like this map? Give it a star on GitHub"></a></div>
+  <div class="ctl"><a id="c-git" href="https://github.com/darren7753/kelilingjakarta" target="_blank" rel="noopener" aria-label="Like this map? Give it a star on GitHub"></a></div>
 </div>
 <section id="srcs" class="panel" role="dialog" aria-label="Sources">
   <h2>Sources<small>Where every part of this map comes from</small></h2>
@@ -106,7 +120,7 @@ try { if (localStorage.getItem("tj.theme") === "dark") document.documentElement.
   <div class="pr" id="o-cams" role="group" aria-label="Cameras"><span><b>Cameras</b><small class="y">Tap one to watch</small><small class="n">Not on the map</small></span><div class="seg"><button type="button" data-v="1">Show</button><button type="button" data-v="0">Hide</button></div></div>
   <div class="pr" id="o-wx" role="group" aria-label="Weather"><span><b>Weather</b><small class="y">Forecast by area</small><small class="n">Warnings still show</small></span><div class="seg"><button type="button" data-v="1">Show</button><button type="button" data-v="0">Hide</button></div></div>
   <button id="again" type="button">Show the guide</button>
-  <a id="git" href="https://github.com/darren7753/Jakarta-Public-Transport" target="_blank" rel="noopener">Like this map? Give it a star</a>
+  <a id="git" href="https://github.com/darren7753/kelilingjakarta" target="_blank" rel="noopener">Like this map? Give it a star</a>
 </div>
 
 <dialog id="guide"></dialog>
@@ -120,7 +134,7 @@ addEventListener("error", e => {
   side.querySelector(".boot")?.remove(); document.getElementById("maploading")?.remove();
   const p = document.createElement("div"); p.className = "head"; p.style.paddingTop = "24px";
   const id = document.documentElement.lang === "id";
-  p.innerHTML = `<h1><b>Transjakarta.</b> ${id ? "Halaman ini gagal dimulai." : "The page could not start."}</h1><div class="warn"></div>`;
+  p.innerHTML = `<h1><b>Keliling Jakarta.</b> ${id ? "Halaman ini gagal dimulai." : "The page could not start."}</h1><div class="warn"></div>`;
   p.lastChild.textContent = e.message || (id ? "Ada berkas yang gagal dimuat: " : "A file did not load: ") + (e.target.src || e.target.href || "unknown");
   side.append(p);
 }, true);

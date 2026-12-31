@@ -1,4 +1,4 @@
-// Transjakarta Live: what is selected, and the panels around the map. Uses map.ts, buses.ts and viewer.ts.
+// Keliling Jakarta: what is selected, and the panels around the map. Uses map.ts, buses.ts and viewer.ts.
 import { map, dark, tilted, inset, pose, turn, setChase, endChase, settle, setTilt, calm, ease, hex2rgb, mapColour, setTheme, boundStops, buildLines, boundsOf, join, showLines, setCams, showCams, showTrip, peek, fadeStops, cameraFor, fit, setInset } from "./map.js";
 import { LIVE_AGE, BEHIND, minutesBehind, behindAt, delayMap, watchBus, fleet, busLayer, headingAt, posAt, ageOf, isLive, lngLatOf, ingest, toRoads, styleBuses, uploadBuses, redrawBuses, setServerTime, busAt, viewNow, screenOf } from "./buses.js";
 import { FRONT_MODELS, MODELS, frontsOf, vehicleName, vehicleOf } from "./vehicles.js";
@@ -568,7 +568,7 @@ function listView() {
     v.fill();
     v.update = () => {
         const on = s ? liveByType.get(s) || 0 : liveCount, note = feedNote();
-        put(v.$("h1"), `<b>${esc(s || "Transjakarta")}.</b> ` + (lite() && !note ? s ? routes(types.find(t => t.name === s).routes.length) + "." : tr("Plan a trip, or open a route or stop.", "Mau ke mana?") : on ? (s ? `${buses(on)} ${tr("on", "di")} ${routes(types.find(t => t.name === s).routes.length)}.` : tr(`${num(on)} buses on the road right now.`, `${num(on)} bus sedang beroperasi.`))
+        put(v.$("h1"), `<b>${esc(s || "Keliling Jakarta")}.</b> ` + (lite() && !note ? s ? routes(types.find(t => t.name === s).routes.length) + "." : tr("Plan a trip, or open a route or stop.", "Mau ke mana?") : on ? (s ? `${buses(on)} ${tr("on", "di")} ${routes(types.find(t => t.name === s).routes.length)}.` : tr(`${num(on)} buses on the road right now.`, `${num(on)} bus sedang beroperasi.`))
             : note ? tr("Live map of every route.", "Peta langsung semua rute.") : polled ? tr("No buses on the road right now.", "Tidak ada bus yang beroperasi saat ini.") : tr("Finding buses…", "Mencari bus…")));
         v.$(".warn").hidden = !note;
         v.$(".warn").textContent = note;
@@ -1378,7 +1378,7 @@ else {
 } layout(); current.update(); }
 function pillText() {
     const r = route && routeById.get(route);
-    put($("show1"), ICON.side + (r ? badge(r) : "") + `<span>${esc(bus || (r ? dash(r.long) : halt ? halt.h.name : near ? nearName(near) : tripOn ? tr("Your trip", "Perjalanan kamu") : service || "Transjakarta"))}</span>`);
+    put($("show1"), ICON.side + (r ? badge(r) : "") + `<span>${esc(bus || (r ? dash(r.long) : halt ? halt.h.name : near ? nearName(near) : tripOn ? tr("Your trip", "Perjalanan kamu") : service || "Keliling Jakarta"))}</span>`);
 }
 function imageButton(b) {
     if (!b)
@@ -2281,7 +2281,7 @@ Promise.all([fetch("data.json").then(r => r.json()), fetch("route_images.json").
     setTimeout(warm, 3000); // fetch the video player early, so the first camera only waits for its video
     if (matchMedia("(hover: hover)").matches)
         setTimeout(() => MODELS.forEach(m => { new Image().src = sideUrl(m); }), 1500); // the buses in the tooltips (90 KB in all)
-}).catch(e => { console.error(e); $("side").innerHTML = `<div class="view"><div class="head" style="padding-top:28px"><h1><b>Transjakarta.</b> ${tr("The route data could not be loaded.", "Data rute gagal dimuat.")}</h1><div class="warn">${MINE || location.protocol === "file:" ? tr("Open this page through the server", "Buka halaman ini lewat server") + ": uv run live_server.py" : tr("Check your connection, then reload this page.", "Periksa koneksi internet kamu, lalu muat ulang halaman ini.")}</div></div></div>`; });
+}).catch(e => { console.error(e); $("side").innerHTML = `<div class="view"><div class="head" style="padding-top:28px"><h1><b>Keliling Jakarta.</b> ${tr("The route data could not be loaded.", "Data rute gagal dimuat.")}</h1><div class="warn">${MINE || location.protocol === "file:" ? tr("Open this page through the server", "Buka halaman ini lewat server") + ": uv run live_server.py" : tr("Check your connection, then reload this page.", "Periksa koneksi internet kamu, lalu muat ulang halaman ini.")}</div></div></div>`; });
 // The loading line leaves once the streets are drawn. Not map.once("load"): that also waits for the buses' and routes' own layers, which keep changing
 const drawn = () => { if (map.getSource("openmaptiles") && map.isSourceLoaded("openmaptiles")) {
     map.off("render", drawn);
