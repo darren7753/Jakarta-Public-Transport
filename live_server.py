@@ -1,7 +1,7 @@
 """Serves web/ and a live bus feed.
 
 Bus positions come from the TiJe app's REST API (polled in small circles: the whole city every 30-60 s, more
-often where a page is looking, nothing while no page is open). The MQTT broker the map used before disappeared on 2026-12-17; the MQTT
+often where a page is looking, nothing while no page is open, unless started with --keep-warm). The MQTT broker the map used before disappeared on 2026-12-17; the MQTT
 subscriber still runs in case it returns. The addresses of both are not in the code: they are read from live_feed.json,
 a local file that is never committed. Without it everything else works, but no live buses show. The latest report per bus is kept in memory only. Every page
 gets the same copy from /api/live, so more visitors don't mean more requests to Transjakarta; it also carries the stop names the
@@ -19,6 +19,7 @@ No session file -> nothing happens and those cameras stay dark.
 Usage: uv run live_server.py [port]      (default 8765, bound to 127.0.0.1 only)
        uv run live_server.py --demo-warning   (adds an example weather warning over central Jakarta, to see how one looks)
        uv run live_server.py --max-cameras=40 (for a public server: at most 40 Molecool videos at once, see `watching`)
+       uv run live_server.py --keep-warm      (for a public server: keeps every bus at hand while nobody is looking, see WARM_S)
        uv run live_server.py --open           (opens the map in the browser; what the double-click launchers run)
 """
 import gzip
@@ -57,6 +58,7 @@ ARGS = [a for a in sys.argv[1:] if not a.startswith("--")]
 PORT = int(ARGS[0]) if ARGS else 8765
 DEMO_WARNING = "--demo-warning" in sys.argv                            # add an example weather warning, to see how one looks
 MAX_CAMERAS = next((int(a.partition("=")[2]) for a in sys.argv if a.startswith("--max-cameras=")), 0)      # 0: no limit
+KEEP_WARM = "--keep-warm" in sys.argv                                  # go on asking the whole city, slowly, while no page is open
 OPEN = "--open" in sys.argv                                            # started by a double-click launcher: open the browser, keep the window quiet
 buses = {}  # bus_body_no -> slim dict, the latest message per bus (in memory only; the page decides who is "live")
 full = {}   # bus_body_no -> every upcoming stop [stop_id, name, eta], sent only for the bus being looked at
@@ -195,7 +197,8 @@ def arrivals(stops, routes=None):
 # login, then one request returns every bus in a circle with its upcoming stops. The addresses come from live_feed.json. The stops make it heavy (~29 MB for the whole city
 # at once, slow), so we ask small circles: the bus being looked at and the area on screen often (see BUS_S below), and the
 # rest of the network in a steady sweep of TILE_KM circles (one pass ~CITY_S s). A page that only plans a
-# trip or shows one route needs only the circles along it. Nothing is asked while no page is open. The API's `speed` field is always 0, so the page works out speeds itself.
+# trip or shows one route needs only the circles along it. Nothing is asked while no page is open (with --keep-warm: a slow pass every WARM_S,
+# so the first visitor after a quiet time sees every bus at once). The API's `speed` field is always 0, so the page works out speeds itself.
 FEED_FILE = Path(__file__).parent / "live_feed.json"                    # addresses of the live feed; local only, gitignored
 
 
@@ -218,6 +221,8 @@ TIJE_UA = "tj-live-map/1.0 (personal, non-commercial)"
 # How much is asked doesn't depend on how many people are looking. Everyone gets the same whole-city pass, and on top of that at most
 # one opened bus a second and one screen area every few seconds, shared between all open pages.
 CITY_S, SLOWEST_S, IDLE_S = 30, 120, 60                                # one pass over the city; when the API can't keep up, the passes get slower, up to SLOWEST_S
+# --keep-warm: one pass while nobody is looking. Short enough that the page can still drive every bus on from there (SILENT in src/buses.ts, 150 s).
+WARM_S = 120
 # The API has a new position for a bus every ~3 s, already ~4 s old when we fetch it (measured 2026-12-17). The bus being
 # looked at is a 1 km circle (~0.1-0.2 MB), so it is asked every BUS_S. The area on screen costs more the wider it is:
 # every VIEW_NEAR_S when zoomed in (a circle of 2 km or less), every VIEW_S when wider.
@@ -324,16 +329,20 @@ def next_tile():
     now = time.time()
     with sweep_lock:
         sweep["tiles"] = {k: t for k, t in sweep["tiles"].items() if now - t < IDLE_S}
-        wanted = range(len(TILES)) if now - sweep["all"] < IDLE_S else sweep["tiles"]
+        everyone = range(len(TILES))
+        soon = everyone if now - sweep["all"] < IDLE_S else sweep["tiles"]      # what the open pages need
+        wanted = everyone if KEEP_WARM else soon
         for k in [k for k in reached if now - reached[k] > FRESH_S]:   # nobody needed it for a while (or it keeps failing): its buses are out of date
             del reached[k]
         if not wanted:
             sweep.update(pace=CITY_S, tried=0, bad=0)
             return None
-        k = min(wanted, key=lambda k: visits.get(k, 0) + (2 * sweep["pace"] if quiet.get(k) else 0))
-        if now - visits.get(k, 0) < sweep["pace"] * (3 if quiet.get(k) else 1):
+        pace, warm = sweep["pace"], max(WARM_S, sweep["pace"])
+        every = lambda k: (pace * (3 if quiet.get(k) else 1)) if k in soon else warm
+        k = min(wanted, key=lambda k: visits.get(k, 0) + every(k))
+        if now - visits.get(k, 0) < every(k):
             return None
-        if k in reached and now - sweep["last"] < sweep["pace"] / len(wanted):      # evenly spread, not all at once; circles we know nothing of go first
+        if k in reached and now - sweep["last"] < 1 / (len(soon) / pace + (len(wanted) - len(soon)) / warm):      # evenly spread, not all at once; circles we know nothing of go first
             return None
         visits[k] = sweep["last"] = now
         return k
@@ -400,7 +409,7 @@ def rest_worker():
     if not FEED:
         return
     print(f"live feed: TiJe REST, {len(TILES)} circles of {TILE_KM} km (at most {SWEEPERS} at a time), a pass every ~{CITY_S} s "
-          "while a page is open; the opened bus every ~3 s, the area on screen every 5-10 s", flush=True)
+          f"while a page is open{f', every ~{WARM_S} s otherwise' if KEEP_WARM else ''}; the opened bus every ~3 s, the area on screen every 5-10 s", flush=True)
     for _ in range(SWEEPERS):
         threading.Thread(target=sweep_worker, daemon=True).start()
     threading.Thread(target=view_worker, daemon=True).start()

@@ -66,7 +66,6 @@ From Mikrotrans vans to double-deckers: nine models, each in its real livery.
 
 - Arrival times are Transjakarta's own, and they tend to be optimistic.
 - Buses across the city are shown about a minute behind, and the one you open 12 seconds behind.
-- If nobody has used the map for a while, it needs about a minute to find every bus.
 - Only a few people can watch the Bali Tower cameras at the same time. If it's full, try again a minute later.
 - Your location stays in your browser. The app only asks for the stops around you.
 

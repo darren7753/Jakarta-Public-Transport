@@ -19,7 +19,7 @@ With it, buses near where you look appear within seconds and the rest of the cit
 
 Optional, for most of the cameras: sign in to Molecool once (`uv run --with qrcode --with pillow molecool_login.py`, then scan the QR with the Molecool app). The Bali Tower cameras then play straight from Molecool; without it they stay dark. The session is saved in your user folder, never in the project. Molecool ends a session after 24 hours without use, so on a Mac the sign-in also sets up a small background job that opens one Molecool page every 4 hours; `uv run molecool_login.py --remove-check` removes it. If your computer is off for more than a day, sign in again.
 
-On a public server, put a web server with https in front (the app itself only answers its own computer) and limit the cameras that pass through it: `uv run live_server.py --max-cameras=8`. One Bali Tower video takes about 4 Mbit/s on average.
+On a public server, put a web server with https in front (the app itself only answers its own computer) and limit the cameras that pass through it: `uv run live_server.py --max-cameras=8 --keep-warm`. One Bali Tower video takes about 4 Mbit/s on average. `--keep-warm` goes on asking for the whole city about every two minutes while nobody is looking, so the first visitor after a quiet time sees every bus at once.
 
 ## Rebuild the data and the page
 
@@ -124,7 +124,7 @@ flowchart LR
 
 ### Streaming: from the TiJe API to a moving bus
 
-The map used to subscribe to Transjakarta's MQTT broker. On 17 December 2026 that broker's address was removed from DNS, so the server now polls the API behind Transjakarta's TiJe app instead. One request returns every bus in a circle with its position, route, trip, next stops and an ETA in minutes for each. Each bus carries its whole list of upcoming stops, so the whole city in one go is ~29 MB and slow. The server asks small circles instead: the bus you have open every 3 s (the API has a new position for a bus about every 3 s), the area on screen every 5–10 s when zoomed in, and the whole network in a steady pass of 121 circles of 2 km, laid out as a honeycomb, at most eight at a time, every 30 to 60 seconds, depending on how fast the API answers. The first pass after opening takes up to a minute, and the page says so meanwhile. When many requests fail, the passes slow down by themselves. It asks nothing while no page is open. The MQTT subscriber still runs in case the broker comes back.
+The map used to subscribe to Transjakarta's MQTT broker. On 17 December 2026 that broker's address was removed from DNS, so the server now polls the API behind Transjakarta's TiJe app instead. One request returns every bus in a circle with its position, route, trip, next stops and an ETA in minutes for each. Each bus carries its whole list of upcoming stops, so the whole city in one go is ~29 MB and slow. The server asks small circles instead: the bus you have open every 3 s (the API has a new position for a bus about every 3 s), the area on screen every 5–10 s when zoomed in, and the whole network in a steady pass of 121 circles of 2 km, laid out as a honeycomb, at most eight at a time, every 30 to 60 seconds, depending on how fast the API answers. The first pass after opening takes up to a minute, and the page says so meanwhile. When many requests fail, the passes slow down by themselves. It asks nothing while no page is open, unless it was started with `--keep-warm`, as the public server is. The MQTT subscriber still runs in case the broker comes back.
 
 ```mermaid
 sequenceDiagram
