@@ -293,7 +293,6 @@ export function setOpen(v) {
     open = v;
     clearTimeout(timer);
     if (v) {
-        loadTrip();
         if (trip.from && trip.to)
             compute(!!trip.options.length);
     }
@@ -308,7 +307,7 @@ export function choose(key) { sure = true; if (trip.key !== key) {
 const hhmm = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", hourCycle: "h23" }), clock = (t) => hhmm.format(new Date(t * 1000));
 const mins = (s) => Math.max(1, Math.round(s / 60)), total = (s) => { const m = mins(s); return m < 60 ? min(m) : `${Math.floor(m / 60)} ${tr("h", "jam")}${m % 60 ? " " + min(m % 60) : ""}`; };
 const far = (m) => m < 1000 ? `${Math.max(10, Math.round(m / 10) * 10)} m` : `${num(m / 1000, 1, 1)} km`;
-const LIVE = () => `<span class="lv">${tr("Live", "Langsung")}</span>`, EST = () => `<span class="es">${tr("Estimated", "Perkiraan")}</span>`;
+const LIVE = () => `<span class="lv">Live</span>`, EST = () => `<span class="es">${tr("Estimated", "Perkiraan")}</span>`;
 const nameOf = (s) => D.stops[stopId(s)]?.[0] || stopId(s);
 const walkIcon = (s = 18) => H.svg('<circle cx="11" cy="3.6" r="1.5" fill="currentColor" stroke="none"/><path d="M8.2 17.500l1.600-4.600M12.800 17.500l-.900-3.700-2.200-2.300.800-4.200-2.900 1.500-.600 2.600M10.500 7.300l1.500 2.500 2.500.800"/>', s);
 // ============================== the left panel ==============================
@@ -333,8 +332,8 @@ export function wireTrip(el) {
             if (to != null)
                 x = to ? pasted(to) : {};
             else {
-                say = tr("Opening the link…", "Membuka tautan…");
-                follow(x.ask).catch(e => { say = e.message === "old" ? tr("Links need the newest version. Close the map's Terminal window, start it again and reload this page.", "Tautan butuh versi terbaru. Tutup jendela Terminal peta ini, jalankan lagi, lalu muat ulang halaman ini.") : tr("The link couldn't be opened. Check your internet, then paste it again.", "Tautan tidak bisa dibuka. Cek internet kamu, lalu tempel lagi."); bad = true; }).then(() => { if (field !== i || i.value.trim() !== text)
+                say = tr("Opening the link…", "Membuka link…");
+                follow(x.ask).catch(e => { say = e.message === "old" ? tr("Links need the newest version. Close the map's Terminal window, start it again and reload this page.", "Link butuh versi terbaru. Tutup jendela Terminal peta ini, jalankan lagi, lalu muat ulang halaman ini.") : tr("The link couldn't be opened. Check your internet, then paste it again.", "Link tidak bisa dibuka. Cek internet kamu, lalu tempel lagi."); bad = true; }).then(() => { if (field !== i || i.value.trim() !== text)
                     return; if (bad) {
                     H.put(sug, `<div class="empty">${say}</div>`);
                 }
@@ -346,12 +345,12 @@ export function wireTrip(el) {
         else if (x) {
             if (x.at) {
                 const a = areaOf(x.at), name = x.name || nameAt(x.at);
-                rows.push({ name, sub: (link ? tr("From your link", "Dari tautan kamu") : tr("From your coordinates", "Dari koordinat kamu")) + (a && a !== name ? " · " + a : ""), p: { name, at: x.at } });
+                rows.push({ name, sub: (link ? tr("From your link", "Dari link kamu") : tr("From your coordinates", "Dari koordinat kamu")) + (a && a !== name ? " · " + a : ""), p: { name, at: x.at } });
             }
             else if (x.name && (loose(entries, areas, x.name).forEach(put), rows.length))
-                hint = tr("This link only has a name. The closest places we know:", "Tautan ini hanya berisi nama. Tempat paling mirip yang ada:");
+                hint = tr("This link only has a name. The closest places we know:", "Link ini hanya berisi nama. Tempat paling mirip yang ada:");
             else
-                say = tr("This link doesn't say where the place is. In Google Maps, right-click the spot (on a phone, hold it), copy the coordinates and paste them here.", "Tautan ini tidak menyebutkan letak tempatnya. Di Google Maps, klik kanan titiknya (di ponsel, tekan lama), salin koordinatnya, lalu tempel di sini.");
+                say = tr("This link doesn't say where the place is. In Google Maps, right-click the spot (on a phone, hold it), copy the coordinates and paste them here.", "Link ini tidak menyebutkan letak tempatnya. Di Google Maps, klik kanan titiknya (di ponsel, tekan lama), salin koordinatnya, lalu tempel di sini.");
         }
         else if (typed) {
             const l = look(text), rs = routesLike(text).slice(0, 8), some = l.rows.filter(r => r.stops).length, more = stopsLike(text).filter(e => !l.rows.some(r => r.name === e.name && r.at === e.at)).slice(0, Math.max(0, 3 - some)); // a few stops always, however many places are called that
@@ -370,9 +369,9 @@ export function wireTrip(el) {
         sel = typed && rows.length ? 0 : -1;
         H.put(sug, (typed ? "" : others(which)) + (hint ? `<div class="hint">${hint}</div>` : "") +
             rows.map((r, k) => `<button class="row" type="button" role="option" data-k="${k}">${r.icon || ""}<span class="main"><b>${H.esc(placeName(r.name))}</b><small>${H.esc(r.sub)}</small></span></button>`).join("") +
-            (missing ? `<button class="row" type="button" data-paste="1">${tile(CLIP)}<span class="main link"><b>${tr(`Need number ${H.esc(missing)} exactly?`, `Perlu nomor ${H.esc(missing)} persis?`)}</b><small>${tr("Paste a Google Maps link here", "Tempel tautan Google Maps di sini")}</small></span></button>` : "") +
+            (missing ? `<button class="row" type="button" data-paste="1">${tile(CLIP)}<span class="main link"><b>${tr(`Need number ${H.esc(missing)} exactly?`, `Perlu nomor ${H.esc(missing)} persis?`)}</b><small>${tr("Paste a Google Maps link here", "Tempel link Google Maps di sini")}</small></span></button>` : "") +
             (!typed && rows.length ? `<button class="row clear" type="button" data-clear="1">${tr("Clear recent places", "Hapus tempat terakhir")}</button>` : "") +
-            (typed && !rows.length ? !say && !loaded && !failed ? greyRows(3, tr("Loading the places…", "Memuat daftar tempat…"), 34) : `<div class="empty">${say || (!loaded ? tr("The list of places could not be loaded.", "Daftar tempat gagal dimuat.") : text.length < 2 ? tr("Keep typing.", "Lanjutkan mengetik.") : tr(`Nothing called “${H.esc(text)}”. Try another name, click it on the map, or paste its Google Maps link or coordinates here.`, `Tidak ada yang bernama “${H.esc(text)}”. Coba nama lain, klik di peta, atau tempel tautan Google Maps atau koordinatnya di sini.`))}</div>` : ""));
+            (typed && !rows.length ? !say && !loaded && !failed ? greyRows(3, tr("Loading the places…", "Memuat daftar tempat…"), 34) : `<div class="empty">${say || (!loaded ? tr("The list of places could not be loaded.", "Daftar tempat gagal dimuat.") : text.length < 2 ? tr("Keep typing.", "Lanjutkan mengetik.") : tr(`Nothing called “${H.esc(text)}”. Try another name, click it on the map, or paste its Google Maps link or coordinates here.`, `Tidak ada yang bernama “${H.esc(text)}”. Coba nama lain, klik di peta, atau tempel link Google Maps atau koordinatnya di sini.`))}</div>` : ""));
         mark();
         if (typed && !loaded && !failed)
             loadTrip().then(() => document.activeElement === i && paint(i));
@@ -386,6 +385,7 @@ export function wireTrip(el) {
         return;
     } setEnd(which, row.p); shut(); const next = !trip.to ? inputs[1] : !trip.from ? inputs[0] : null; next?.focus({ preventScroll: true }); };
     inputs.forEach(i => {
+        i.onpointerdown = () => { loadTrip(); }; // about 4 MB, so only once a place is going to be looked for
         i.onfocus = () => { field = i; trip.editing = i.dataset.end; el.classList.add("typing"); i.setAttribute("aria-expanded", "true"); i.select(); paint(i); };
         i.oninput = () => { paint(i); if (!i.value && trip[i.dataset.end]) {
             setEnd(i.dataset.end, null);
@@ -494,8 +494,8 @@ export function paintTrip(el) {
     H.put(el.querySelector(".ways"), failed ? `<div class="group empty">${tr("The trip planner's files could not be loaded. Reload the page to try again.", "Berkas perencana perjalanan gagal dimuat. Muat ulang halaman untuk mencoba lagi.")}</div>` : (trip.note ? `<div class="group empty">${H.esc(tr(...trip.note))}</div>` : "") + (os.length
         ? `${none}${groups.filter(g => g[1].length).map(([h, l]) => `<h2>${h}</h2><div class="group">${l.map(opt).join("")}</div>`).join("")}
       <div class="key"><span><i class="w"></i>${tr("Walk", "Jalan kaki")}</span>${ways ? `<span><i class="q"></i>${tr("Wait", "Tunggu")}</span><span><i class="r"></i>${tr("Bus, in its route's colour", "Bus, sesuai warna rutenya")}</span>` : ""}</div>
-      <p class="note">${tripFilling() && ways ? tr("Still finding buses, so more waits may turn live soon.", "Masih mencari bus, jadi waktu tunggu lain mungkin segera berubah menjadi langsung.") + "<br>" : ""}${tr("Live waits come from buses on the road. Estimated ones come from the timetable, and so can be off by some minutes.", "Waktu tunggu langsung berasal dari bus yang sedang jalan. Yang perkiraan berasal dari jadwal, jadi bisa meleset beberapa menit.")}</p>`
-        : both && trip.busy ? `<h2>${tr("Leaving now", "Berangkat sekarang")}</h2>${greyWays(tr("Looking…", "Mencari…"))}` : !both ? `<h2>${want === "from" ? tr("Where do you start?", "Berangkat dari mana?") : tr("Where are you going?", "Mau pergi ke mana?")}</h2><div class="sug">${others(want)}</div><p class="note">${tr("You can also paste a Google Maps link in the box. Your trip is worked out on your own device.", "Kamu juga bisa menempel tautan Google Maps di kotaknya. Perjalanan kamu dihitung di perangkat kamu sendiri.")}</p>` : ""));
+      <p class="note">${tripFilling() && ways ? tr("Still finding buses, so more waits may turn live soon.", "Masih mencari bus, jadi waktu tunggu lain mungkin segera berubah menjadi live.") + "<br>" : ""}${tr("Live waits come from buses on the road. Estimated ones come from the timetable, and so can be off by some minutes.", "Waktu tunggu live berasal dari bus yang sedang jalan. Yang perkiraan berasal dari jadwal, jadi bisa meleset beberapa menit.")}</p>`
+        : both && trip.busy ? `<h2>${tr("Leaving now", "Berangkat sekarang")}</h2>${greyWays(tr("Looking…", "Mencari…"))}` : !both ? `<h2>${want === "from" ? tr("Where do you start?", "Berangkat dari mana?") : tr("Where are you going?", "Mau pergi ke mana?")}</h2><div class="sug">${others(want)}</div><p class="note">${tr("You can also paste a Google Maps link in the box. Your trip is worked out on your own device.", "Kamu juga bisa menempel link Google Maps di kotaknya. Perjalanan kamu dihitung di perangkat kamu sendiri.")}</p>` : ""));
     light();
     if (held && !document.activeElement?.closest("[data-way]"))
         [...el.querySelectorAll("[data-way]")].find(b => b.dataset.way === held)?.focus({ preventScroll: true }); // the keyboard stays where it was

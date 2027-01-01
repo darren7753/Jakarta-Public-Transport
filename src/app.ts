@@ -1,6 +1,6 @@
 // Keliling Jakarta: what is selected, and the panels around the map. Uses map.ts, buses.ts and viewer.ts.
 import { map, dark, tilted, inset, pose, turn, setChase, endChase, settle, setTilt, calm, ease, hex2rgb, mapColour, setTheme, boundStops, buildLines, boundsOf, join, showLines, setCams, showCams, showTrip, peek, fadeStops, cameraFor, fit, setInset } from "./map.js";
-import { LIVE_AGE, BEHIND, minutesBehind, behindAt, delayMap, watchBus, fleet, busLayer, headingAt, posAt, ageOf, isLive, lngLatOf, ingest, toRoads, styleBuses, uploadBuses, redrawBuses, setServerTime, busAt, viewNow, screenOf } from "./buses.js";
+import { LIVE_AGE, BEHIND, minutesBehind, behindAt, delayMap, watchBus, fleet, busLayer, headingAt, posAt, ageOf, isLive, lngLatOf, ingest, toRoads, styleBuses, uploadBuses, redrawBuses, setServerTime, busAt, viewNow, screenOf, busLook, setLook } from "./buses.js";
 import { FRONT_MODELS, MODELS, frontsOf, vehicleName, vehicleOf } from "./vehicles.js";
 import { langSwitch, many, min, num, onLang, sec, setLang, tr } from "./lang.js";
 import { ORIGIN, initRoads } from "./road.js";
@@ -22,6 +22,7 @@ import type { Lang } from "./lang.js";
 import { sheet, setStage, stageNow, onStage, covers, paintSheet } from "./sheet.js";
 import type { LngLat, PaddingOptions } from "maplibre-gl";
 import type { Halt, Line } from "./stop.js";
+import type { Look } from "./buses.js";
 import type { Near } from "./near.js";
 import type { Place } from "./trip.js";
 import type { ArrivalsAnswer, Box, BusReport, CamAhead, CamSpot, LiveAnswer, LiveBus, LookAnswer, ModelId, Pt, Rgb, Route, RouteImages, Schedule, Shapes, StopKind, Trip } from "./types.js";
@@ -296,7 +297,10 @@ function styleAll() {
 }
 const busRgb: Record<string, Rgb> = {};
 function colourBuses() {
-  fleet.forEach(e => { const k = (routeById.get(e.b.route)?.color || "#9a9a9f") + dark; e.rgb = busRgb[k] ||= hex2rgb(mapColour(k.slice(0, 7), dark)).map(v => v / 255) as Rgb; });
+  fleet.forEach(e => {
+    const r = routeById.get(e.b.route), k = (r?.color || "#9a9a9f") + dark; e.rgb = busRgb[k] ||= hex2rgb(mapColour(k.slice(0, 7), dark)).map(v => v / 255) as Rgb;
+    e.sign = (r?.short || e.b.route || "?").replace("JAK.", "JAK"); e.inky = r?.text === "#1D1D1F";      // its number, on the simple icon
+  });
 }
 
 // ============================== the panel ==============================
@@ -345,7 +349,7 @@ function shell(art: Art, backLabel: string | null, head: string, body: string): 
 const put = (el: Element | null, html: string) => { if (el && el._h !== html) { const was = el._h; el._h = html; el.innerHTML = html; arrive(el, was, html); } };    // touch the page only when something changed
 const finding = () => lite() && (loadedFor !== wantedKey() || !!live?.filling);      // the lighter view: this route's buses are still being looked for
 const MINE = /^(localhost$|127\.|\[::1)/.test(location.hostname);      // opened on the computer that runs live_server.py: say how to start it. A visitor of a public page can't
-const feedNote = () => !polled ? "" : !live ? MINE ? tr("The live feed is offline. Start it with: uv run live_server.py", "Data langsung sedang mati. Jalankan dengan: uv run live_server.py") : tr("Live buses can't be reached right now. Trying again…", "Data bus langsung sedang tidak bisa dihubungi. Mencoba lagi…")
+const feedNote = () => !polled ? "" : !live ? MINE ? tr("The live feed is offline. Start it with: uv run live_server.py", "Data live sedang mati. Jalankan dengan: uv run live_server.py") : tr("Live buses can't be reached right now. Trying again…", "Data bus live sedang tidak bisa dihubungi. Mencoba lagi…")
   : lite() ? ""
   : live.last_msg_age == null || live.last_msg_age > 30 ? tr("Waiting for buses to report in. Reconnecting…", "Menunggu kabar dari bus. Menyambung ulang…")
   : live.filling ? tr("Still finding buses across the city. The first pass takes a minute or two.", "Masih mencari bus di seluruh kota. Putaran pertama butuh satu atau dua menit.") : "";
@@ -389,9 +393,9 @@ function listView() {
   v.update = () => {
     const on = s ? liveByType.get(s) || 0 : liveCount, note = feedNote();
     put(v.$("h1"), `<b>${esc(s || "Keliling Jakarta")}.</b> ` + (lite() && !note ? s ? routes(types.find(t => t.name === s)!.routes.length) + "." : tr("Plan a trip, or open a route or stop.", "Mau ke mana?") : on ? (s ? `${buses(on)} ${tr("on", "di")} ${routes(types.find(t => t.name === s)!.routes.length)}.` : tr(`${num(on)} buses on the road right now.`, `${num(on)} bus sedang beroperasi.`))
-      : note ? tr("Live map of every route.", "Peta langsung semua rute.") : polled ? tr("No buses on the road right now.", "Tidak ada bus yang beroperasi saat ini.") : tr("Finding buses…", "Mencari bus…")));
+      : note ? tr("Live map of every route.", "Peta live semua rute.") : polled ? tr("No buses on the road right now.", "Tidak ada bus yang beroperasi saat ini.") : tr("Finding buses…", "Mencari bus…")));
     v.$(".warn").hidden = !note; v.$(".warn").textContent = note;
-    if (!s) { const l = v.$(".howlive"), off = !(on || lite()); l.hidden = !!note; l.classList.toggle("off", off); put(v.$(".howlive span"), tr(`Live, about ${behindText()} behind`, `Langsung, tertinggal sekitar ${behindText()}`)); }      // not while the feed is away: then nothing is live. Unseen without buses, but its place stays: else the search moves up into the pattern
+    if (!s) { const l = v.$(".howlive"), off = !(on || lite()); l.hidden = !!note; l.classList.toggle("off", off); put(v.$(".howlive span"), tr(`Live, about ${behindText()} behind`, `Live, posisi terlambat sekitar ${behindText()}`)); }      // not while the feed is away: then nothing is live. Unseen without buses, but its place stays: else the search moves up into the pattern
     box.querySelectorAll<HTMLElement>("[data-n],[data-t]").forEach(x => {
       const c = lite() ? -1 : x.dataset.n ? liveByRoute.get(x.dataset.n) || 0 : liveByType.get(x.dataset.t!) || 0;
       if (x._n === c) return; x._n = c;
@@ -541,7 +545,7 @@ const ASK_MS = 5000;
 // One line of a stop. walk: seconds to get there, 0 when we don't know where you are; buses that leave before that are crossed out
 function lineRow(l: Line, now: number, walk: number, lost: boolean, looking: boolean) {
   const mins = (t: number) => Math.round((t - now) / 60), say = (m: number) => m < 1 ? tr("Now", "Sekarang") : min(m), all = l.next, can = inTime(l, now, walk), gone = all.filter(x => !can.includes(x)).at(-1), more = can.slice(1).map(x => mins(x.t)).filter(m => m > 0);
-  return `<button class="row next" type="button" data-line="${esc(l.route.id)}"${all.length ? ` data-next="${esc((can[0] || gone!).bus)}"` : ""}>${badge(l.route)}<span class="main"><span class="name">${tr("to", "ke")} ${esc(l.to)}</span>${all.length ? "" : `<small>${lost ? tr("No live times right now", "Waktu langsung tidak tersedia") : looking ? tr("Finding its buses…", "Mencari busnya…") : l.starts ? tr("Starts here", "Berangkat dari sini") : tr("No bus on its way yet", "Belum ada bus yang menuju ke sini")}</small>`}</span>` +
+  return `<button class="row next" type="button" data-line="${esc(l.route.id)}"${all.length ? ` data-next="${esc((can[0] || gone!).bus)}"` : ""}>${badge(l.route)}<span class="main"><span class="name">${tr("to", "ke")} ${esc(l.to)}</span>${all.length ? "" : `<small>${lost ? tr("No live times right now", "Waktu live tidak tersedia") : looking ? tr("Finding its buses…", "Mencari busnya…") : l.starts ? tr("Starts here", "Berangkat dari sini") : tr("No bus on its way yet", "Belum ada bus yang menuju ke sini")}</small>`}</span>` +
     (!all.length ? `<span class="nx"><b>${tr("Every", "Setiap")} ${hm(l.every)}</b><small>${tr("Timetable", "Jadwal")}</small></span>` : can.length ? `<span class="nx"><b>${gone ? `<s title="${tr("Leaves before you get there", "Berangkat sebelum kamu sampai")}">${say(mins(gone.t))}</s>` : ""}<i></i>${say(mins(can[0].t))}</b>${more.length ? `<small>${tr("then", "lalu")} ${min(more.join(", "))}</small>` : ""}</span>`
       : `<span class="nx"><b><s>${say(mins(gone!.t))}</s></b><small>${l.every ? `${tr("then every", "lalu setiap")} ${hm(l.every)}` : tr("too soon to reach", "tidak terkejar")}</small></span>`) + "</button>";
 }
@@ -607,7 +611,7 @@ function stopView(o: OpenStop) {
 let aside: { id: string; ride: Ride; watch: boolean } | null = null;                                        // the opened bus's camera card while a camera tapped on the map covers it
 function busView(id: string) {
   const r = routeOfBus();
-  const v = shell("line", halt ? halt.h.name : near ? nearName(near) : tripOn ? tr("Your trip", "Perjalanan kamu") : r ? tr("Route ", "Rute ") + r.short : tr("All services", "Semua layanan"), `<h1></h1><p class="quiet" hidden></p><div class="acts"><button class="pill" type="button" data-act="follow"></button>${r ? `<button class="pill" type="button" data-act="image"></button>` : ""}</div>`,
+  const v = shell("line", halt ? halt.h.name : near ? nearName(near) : tripOn ? tr("Your trip", "Perjalanan kamu") : r ? tr("Route ", "Rute ") + r.short : tr("All services", "Semua layanan"), `<h1></h1><p class="heard"></p><p class="quiet" hidden></p><div class="acts"><button class="pill" type="button" data-act="follow"></button>${r ? `<button class="pill" type="button" data-act="image"></button>` : ""}</div>`,
     `<div class="ride"></div><div class="camgap" hidden></div><h2 class="camnext" hidden>${tr("Next cameras", "Kamera berikutnya")} <span></span></h2><div class="group camlist" hidden></div><h2>${tr("Details", "Detail")}</h2><div class="group info"></div>`);
   v.cam = camCard(true); v.$(".ride").append(v.cam.el);
   v.ride = { cur: null, pinned: false, late: 0 };
@@ -618,6 +622,7 @@ function busView(id: string) {
     const e = fleet.get(id)!, b = e.b, age = ageOf(b), on = age <= LIVE_AGE;
     ride(v, e, on);
     put(v.$("h1"), `${r ? badge(r) : ""} <b class="id">${esc(b.id)}.</b> ${on ? tr("To ", "Ke ") + esc(b.head || tr("an unlisted stop", "halte yang tidak terdaftar")) + "." : tr("No longer reporting.", "Tidak lagi mengirim posisi.")}`);
+    v.$(".heard").hidden = !on; put(v.$(".heard"), `<i></i>${tr("Last update", "Update terakhir")} ${earlier(age)}`);      // in the blue top, always in view (owner's pick, "A"); a silent bus gets the longer text instead
     v.$(".quiet").hidden = on; if (!on) put(v.$(".quiet"), tr(`Quiet for ${ago(age)}. Buses are hidden from the map after ${quiet()} without a report.`, `Tanpa kabar selama ${ago(age)}. Bus disembunyikan dari peta setelah ${quiet()} tanpa kabar.`));
     // The stops ahead, with their times, are on the live diagram; only when it isn't on screen does the next one show here
     const u = ((b.ups || []).find(x => x && x[1]) || (b.next ? [null, b.next, b.eta] : null)) as [string | null, string, number | null] | null;
@@ -625,7 +630,7 @@ function busView(id: string) {
       esc(u[1]) + (u[2] == null ? tr(", here now", ", sedang di sini") : u[2] < 1 ? tr(", now", ", sekarang") : ` · ${clock(b.recv, u[2])} · ${min(u[2])}`);
     const trip = r && r.trips.find(t => t.id === b.trip);
     const plan = trip && trip.freq.length ? trip.freq.map(x => `${tr("Every", "Setiap")} ${hm(x[2])}, ${esc(x[0])}–${esc(x[1])}`).join("<br>") + "<br>" + esc(daysLabel(D.services[trip.svc] || trip.svc)) : "";
-    put(v.$(".info"), [[tr("Next stop", "Halte berikutnya"), on && nextStop], [tr("Last heard", "Kabar terakhir"), earlier(age)], [tr("Speed", "Kecepatan"), on && speedText(e, true)], [tr("Route", "Rute"), r ? esc(dash(r.long)) : tr("Not in the schedule", "Tidak ada di jadwal")], [tr("Service", "Layanan"), esc(b.type)], [tr("Vehicle", "Kendaraan"), vehicleName(vehicleOf(b.id, b.type))], [tr("Direction", "Arah"), esc(b.dir ? b.dir[0].toUpperCase() + b.dir.slice(1) : "")], [tr("Scheduled", "Jadwal"), plan], [tr("Passengers", "Penumpang"), esc(b.pax)],
+    put(v.$(".info"), [[tr("Next stop", "Halte berikutnya"), on && nextStop], [tr("Speed", "Kecepatan"), on && speedText(e)], [tr("Route", "Rute"), r ? esc(dash(r.long)) : tr("Not in the schedule", "Tidak ada di jadwal")], [tr("Service", "Layanan"), esc(b.type)], [tr("Vehicle", "Kendaraan"), vehicleName(vehicleOf(b.id, b.type))], [tr("Direction", "Arah"), esc(b.dir ? b.dir[0].toUpperCase() + b.dir.slice(1) : "")], [tr("Scheduled", "Jadwal"), plan], [tr("Passengers", "Penumpang"), esc(b.pax)],
       [tr("Facing", "Menghadap"), facing(fleet.get(b.id))], [tr("Position", "Posisi"), `${b.lat.toFixed(5)}, ${b.lon.toFixed(5)}`], [tr("Trip", "Perjalanan"), esc(b.trip)]].filter(x => x[1]).map(([a, c]) => `<div class="kv"><span>${a}</span><span>${c}</span></div>`).join(""));
     const f = v.$('[data-act="follow"]'); f.textContent = follow ? tr("Following", "Mengikuti") : tr("Follow", "Ikuti"); f.classList.toggle("on", !follow); f.setAttribute("aria-pressed", String(follow));
     imageButton(v.$('[data-act="image"]'));
@@ -643,7 +648,7 @@ const PLAY = svg('<path d="M6.100 2.500v15l13-7.500z" fill="currentColor" stroke
 function camCard(pin: boolean): CamCard {
   const el = document.createElement("div"); el.className = "camcard";
   el.innerHTML = `<div class="vid"><video class="on" muted playsinline disablepictureinpicture></video><video muted playsinline disablepictureinpicture></video><img class="still" alt="" hidden>${LINE}<span class="live"></span>
-    <button class="playbtn" type="button" data-act="camplay"><span>${PLAY}</span>${tr("Watch live", "Tonton langsung")}</button><button class="stopbtn" type="button" data-act="camstop" aria-label="${tr("Stop the video", "Hentikan video")}" title="${tr("Stop the video", "Hentikan video")}">${STOP}</button>
+    <button class="playbtn" type="button" data-act="camplay"><span>${PLAY}</span>${tr("Watch live", "Tonton live")}<small>${tr("3–30 MB a minute", "3–30 MB per menit")}</small></button><button class="stopbtn" type="button" data-act="camstop" aria-label="${tr("Stop the video", "Hentikan video")}" title="${tr("Stop the video", "Hentikan video")}">${STOP}</button>
     <div class="vfoot"><b></b><small></small></div><p class="msg" hidden></p></div>
     <div class="under"><div class="seg views"></div>${pin ? `<button class="round pin" type="button" data-act="pin" aria-pressed="false" title="${tr("Keep this camera", "Tetap di kamera ini")}">${ICON.pin}</button>` : ""}</div>`;
   const q = (s: string) => el.querySelector<HTMLElement>(s)!, [v1, v2] = el.querySelectorAll("video"), img = q(".still") as HTMLImageElement;
@@ -675,7 +680,7 @@ function camCard(pin: boolean): CamCard {
       const id = c.spot?.v[c.view], st = player.cam === id ? player.state : "loading", lag = player.lag(), behind = lag == null && player.slow ? tr("10–30 seconds", "10–30 detik") : lag == null || lag < 4 ? tr("a few seconds", "beberapa detik") : sec(Math.round(lag));
       if (st === "playing" && c.pic) { c.pic.at = 0; c.pic.done = true; }      // from now on its own last frame is newer
       img.hidden = !(st === "loading" && c.pic?.id === id && c.pic!.at); q(".live").hidden = false;      // a stream takes 4-8 s to start: its picture stays meanwhile
-      put(q(".live"), st === "playing" ? `${tr("LIVE", "LANGSUNG")} <em>· ${tr(`${behind} behind`, `tertinggal ${behind}`)}${pin && lag != null && Math.abs(lag - behindAt(performance.now())) < 1.5 ? tr(", like the map", ", seperti peta") : ""}</em>` : st === "error" ? player.full(id!) ? tr("BUSY", "PENUH") : "OFFLINE" : st === "switching" ? tr("Loading next camera", "Memuat kamera berikutnya") : tr("Loading", "Memuat"));
+      put(q(".live"), st === "playing" ? `${"LIVE"} <em>· ${tr(`${behind} behind`, `terlambat ${behind}`)}${pin && lag != null && Math.abs(lag - behindAt(performance.now())) < 1.5 ? tr(", like the map", ", seperti peta") : ""}</em>` : st === "error" ? player.full(id!) ? tr("BUSY", "PENUH") : "OFFLINE" : st === "switching" ? tr("Loading next camera", "Memuat kamera berikutnya") : tr("Loading", "Memuat"));
       q(".live").className = "live " + st; on.toggle("frozen", st === "switching"); on.toggle("starting", st === "loading" || st === "switching");
       q(".msg").hidden = st !== "error"; q(".msg").textContent = player.full(id!) ? tr("Too many people are watching cameras right now. Try again in a minute.", "Terlalu banyak orang sedang menonton kamera. Coba lagi sebentar lagi.") : tr("This camera isn't sending video right now.", "Kamera ini sedang tidak mengirim video.");
     },
@@ -750,7 +755,7 @@ function camView(sp: CamSpot) {
   const back = bus || (route ? tr("Route ", "Rute ") + routeById.get(route)!.short : halt ? halt.h.name : near ? nearName(near) : service || (query.home ? tr("Search results", "Hasil pencarian") : tr("All services", "Semua layanan")));
   const rs = (sp.r.map(id => routeById.get(id)).filter(Boolean) as Route[]).sort(byShort);
   const v = shell("stop", back, `<h1></h1>`, `<div class="ride"></div><h2>${tr("Routes past this camera", "Rute yang melewati kamera ini")} <span>${rs.length}</span></h2><div class="group">${rs.map(r => routeRow(r)).join("")}</div>
-    <p class="note">${tr("Video from", "Video dari")} ${esc(sp.src || tr("the city's cameras", "kamera kota"))}. ${tr("Tap the picture to watch it live.", "Ketuk gambarnya untuk menonton langsung.")}</p>`);
+    <p class="note">${tr("Video from", "Video dari")} ${esc(sp.src || tr("the city's cameras", "kamera kota"))}. ${tr("Tap the picture to watch it live.", "Ketuk gambarnya untuk menonton live.")}</p>`);
   v.cam = camCard(false); v.$(".ride").append(v.cam.el); v.view = 0;
   v.leave = () => { player.stop(); selCam(null); };
   v.update = () => {
@@ -972,16 +977,15 @@ const routeBand = (r: Route | undefined, id?: string | null) => band(r, r ? `<b 
 const tipBody = (model: ModelId | null, txt: string) => `<div class="body">${model ? `<i class="veh" style="background-image:url(${sideUrl(model)})"></i>` : ""}<span>${txt}</span></div>`;
 // How fast a bus is going: buses.ts measures it from how far it moved between its last two reports (the feed has no speed).
 // Buses on screen report every ~5-10 s, elsewhere every 30-60 s, or minutes when the feed is slow, so those are an average over that time.
-// "" when unknown or out of date. long: with how it was measured (the Details list); short: one line (the hover card).
-function speedText(e: LiveBus, long: boolean) {
+// "" when unknown or out of date. With how it was measured, for the Details list.
+function speedText(e: LiveBus) {
   const s = e.speed; if (!s || e.b.recv - s.at > 60 || !isLive(e.b)) return "";
   const k = Math.round(s.kmh), avg = s.dt > 45, over = avg ? min(Math.round(s.dt / 60)) : sec(Math.round(s.dt)), speed = `${avg ? "~" : ""}${k} ${tr("km/h", "km/jam")}`;
   if (k < 2) return e.b.cur ? tr("At a stop", "Di halte") : tr("Not moving", "Tidak bergerak");
-  return long ? `${speed}<small>${avg ? tr(`average over the last ${over}`, `rata-rata ${over} terakhir`) : tr(`from how far it moved in the last ${over}`, `dari jarak yang ditempuh ${over} terakhir`)}</small>`
-              : `<b>${speed}</b>${avg ? tr(`, ${over} average`, `, rata-rata ${over}`) : ""}`;
+  return `${speed}<small>${avg ? tr(`average over the last ${over}`, `rata-rata ${over} terakhir`) : tr(`from how far it moved in the last ${over}`, `dari jarak yang ditempuh ${over} terakhir`)}</small>`;
 }
-const busTip = (e: LiveBus) => { const b = e.b, r = routeById.get(b.route), sp = speedText(e, false); return routeBand(r, b.route) + tipBody(MODELS[e.kind], `<b>${esc(b.id)}</b> ${tr("to", "ke")} ${esc(b.head || "–")}${b.next ? `<small>${tr("Next", "Berikutnya")}: ${esc(b.next)}${b.eta != null ? `, ${min(b.eta)}` : ""}</small>` : ""}${sp ? `<small>${sp}</small>` : ""}<small>${vehicleName(MODELS[e.kind])}</small>`); };
-const lineTip = (r: Route) => routeBand(r) + tipBody(usualModel(r), `<b>${!live ? tr("No live data", "Data langsung tidak tersedia") : liveByRoute.get(r.id) ? buses(liveByRoute.get(r.id)!) + tr(" live", " beroperasi") : lite() ? tr("Open it to see its buses", "Buka untuk melihat busnya") : tr("No bus live right now", "Tidak ada bus saat ini")}</b><small>${esc(r.type)}</small>`);
+const busTip = (e: LiveBus) => { const b = e.b, r = routeById.get(b.route); return routeBand(r, b.route) + tipBody(MODELS[e.kind], `<b>${esc(b.id)}</b> ${tr("to", "ke")} ${esc(b.head || "–")}${b.next ? `<small>${tr("Next", "Berikutnya")}: ${esc(b.next)}${b.eta != null ? `, ${min(b.eta)}` : ""}</small>` : ""}<small>${tr("Last update", "Update terakhir")} ${earlier(ageOf(b))}</small><small>${vehicleName(MODELS[e.kind])}</small>`); };
+const lineTip = (r: Route) => routeBand(r) + tipBody(usualModel(r), `<b>${!live ? tr("No live data", "Data live tidak tersedia") : liveByRoute.get(r.id) ? buses(liveByRoute.get(r.id)!) + tr(" live", " beroperasi") : lite() ? tr("Open it to see its buses", "Buka untuk melihat busnya") : tr("No bus live right now", "Tidak ada bus saat ini")}</b><small>${esc(r.type)}</small>`);
 const TIP_ROUTES = 6;      // badges shown on a stop before "+n"
 const stopTip = (s: StopMark) => { const rs = routesAt.get(s.id) || [];
   return band(null, `${glyph(s.kind, 16)}<span>${kindName(s.kind)}</span>`) +
@@ -1104,6 +1108,13 @@ const choice = (id: string, set: (on: boolean) => void) => {
 const paintBuses = choice("o-buses", on => setShow(on ? "all" : "lite")); paintBuses(!lite());
 choice("o-stops", on => { everyStop = on; if (D) syncMap(); })(everyStop);
 choice("o-cams", on => { camsOn = on; save("tj.cams", on); syncCams(); })(camsOn);
+// How buses look. 3D is downloaded when it is chosen, which the row says meanwhile; if that fails it goes back to icons
+const paintLook = choice("o-look", on => { useLook(on ? "3d" : "icon"); }); paintLook(busLook() === "3d");
+async function useLook(v: Look) {
+  paintLook(v === "3d"); const row = $("o-look"); if (v === "3d") row.dataset.busy = "1"; else delete row.dataset.busy;
+  const ok = await setLook(v); if (busLook() !== v) return;
+  delete row.dataset.busy; if (!ok) { setLook("icon"); paintLook(false); }
+}
 let wxOn = true; try { wxOn = localStorage.getItem("tj.wxChips") !== "0"; } catch (e) {}
 choice("o-wx", on => { wxOn = on; showChips(on); })(wxOn);
 initLabels({ tilted: () => tilted, dark: () => dark, route: () => !!route, busy: () => guiding() || $("opts").classList.contains("on") || $("srcs").classList.contains("on") });
@@ -1130,9 +1141,9 @@ function behindText() {                                   // worked out again ev
 const howBox = $("howlive") as HTMLDialogElement;
 function howLive() {
   const row = (icon: string, b: string, t: string) => `<li>${svg(icon, 22)}<span><b>${b}</b><small>${t}</small></span></li>`;
-  howBox.innerHTML = `<h2 id="howtitle">${tr("How live is this?", "Seberapa langsung ini?")}</h2><ul>${
-    row('<circle cx="10" cy="10" r="7.500"/><path d="M10 6v4l2.500 1.700"/>', tr(`Map: about ${behindText()} behind`, `Peta: tertinggal sekitar ${behindText()}`), tr("Positions are collected in rounds, then each bus glides to its newest spot instead of jumping.", "Posisi dikumpulkan bergiliran, lalu tiap bus bergeser mulus ke posisi terbarunya, tidak melompat.")) +
-    row('<circle cx="10" cy="10" r="6"/><circle cx="10" cy="10" r="1.800"/><path d="M10 1.500V4m0 12v2.500M1.500 10H4m12 0h2.500"/>', tr(`Opened bus: ${BEHIND} seconds behind`, `Bus yang dibuka: tertinggal ${BEHIND} detik`), tr("It is checked every 3 seconds.", "Dicek setiap 3 detik.")) +
+  howBox.innerHTML = `<h2 id="howtitle">${tr("How live is this?", "Seberapa live ini?")}</h2><ul>${
+    row('<circle cx="10" cy="10" r="7.500"/><path d="M10 6v4l2.500 1.700"/>', tr(`Map: about ${behindText()} behind`, `Peta: terlambat sekitar ${behindText()}`), tr("Positions are collected in rounds, then each bus glides to its newest spot instead of jumping.", "Posisi dikumpulkan bergiliran, lalu tiap bus bergeser mulus ke posisi terbarunya, tidak melompat.")) +
+    row('<circle cx="10" cy="10" r="6"/><circle cx="10" cy="10" r="1.800"/><path d="M10 1.500V4m0 12v2.500M1.500 10H4m12 0h2.500"/>', tr(`Opened bus: ${BEHIND} seconds behind`, `Posisi bus yang dibuka: terlambat ${BEHIND} detik`), tr("It is checked every 3 seconds.", "Dicek setiap 3 detik.")) +
     row('<path d="m3.500 3.500 13 13M8.300 5.200A7.500 7.500 0 0 1 17.500 10a10 10 0 0 1-1.700 2.500M5.500 6.200A10 10 0 0 0 2.500 10a8 8 0 0 0 10.300 4.300"/>', tr("Quiet buses are hidden", "Bus tanpa kabar disembunyikan"), tr(`After ${quiet()} without a position, such as when parked.`, `Setelah ${quiet()} tanpa posisi, misalnya saat parkir.`)) +
     row('<path d="M3.700 14.500a7.500 7.500 0 1 1 12.600 0M10 12l3.200-4"/>', tr("Speeds are measured", "Kecepatan diukur"), tr("Worked out from how far each bus moved.", "Dihitung dari jarak yang ditempuh tiap bus."))
   }</ul><button type="button" autofocus>${tr("Done", "Selesai")}</button>`;
@@ -1181,7 +1192,7 @@ async function showMe(what: Feature) {
     if (what === "follow" && !follow) setFollow(true);
   } else {                                               // on the first page
     home();
-    if (what === "options" || what === "language" && !$("c-lang").offsetParent || what === "weather" && !wxOn) opts(true);
+    if (what === "options" || what === "look" || what === "language" && !$("c-lang").offsetParent || what === "weather" && !wxOn) opts(true);
   }
 }
 function putBack() {
@@ -1195,6 +1206,7 @@ function putBack() {
   if (id && b.follow) setFollow(true, true, b.at.zoom);
 }
 const guide = (first: boolean) => startGuide({
+  look: busLook, setLook: useLook,
   pick: what => {
     setShow(what === "skip" ? sheet.matches ? "lite" : "all" : what); if (camOpen != null) up(false);
     if (what === "skip") showTour(() => guide(false));

@@ -7,7 +7,7 @@
   --ink2: #6e6e73;                       /* secondary text: #AAAAAA is too pale to read at small sizes */
   --link: #1c5ddc;
   --glass: rgba(245, 245, 247, .84); --card: #ffffff; --fill: rgba(29, 29, 31, .07); --press: rgba(29, 29, 31, .05);
-  --line: rgba(29, 29, 31, .09); --warn: #b25000; --knob: #ffffff; --seg: #ffffff;
+  --line: rgba(29, 29, 31, .09); --warn: #b25000; --ok: #0c7a3c; --knob: #ffffff; --seg: #ffffff;
   --sun: #f2a200; --rain: #2f7fe0; --storm: #ff9500; --rainbg: #e8f1fd; --rainink: #1f63c4;   /* weather */
   --minor: #ffcc00; --moderate: #ff9500; --severe: #ff3b30; --severe-ink: #d70015;   /* BMKG warning severity */
   --shadow: 0 0 0 .5px rgba(0, 0, 0, .08), 0 12px 40px rgba(0, 0, 0, .13);
@@ -18,7 +18,7 @@
 :root[data-theme="dark"] {
   --ground: #1d1d1f; --ink: #f5f5f7; --quiet: #77777c; --ink2: #a1a1a6; --accent: #3470ec; --link: #86aeff; --live: #30c974;
   --glass: rgba(29, 29, 31, .84); --card: #2a2a2d; --fill: rgba(245, 245, 247, .11); --press: rgba(245, 245, 247, .06);
-  --line: rgba(245, 245, 247, .1); --warn: #ff9f0a; --knob: #ffffff; --seg: #59595e;
+  --line: rgba(245, 245, 247, .1); --warn: #ff9f0a; --ok: #30c974; --knob: #ffffff; --seg: #59595e;
   --sun: #ffc23d; --rain: #5aa9ff; --storm: #ff9f0a; --rainbg: rgba(90, 169, 255, .2); --rainink: #8cc4ff;
   --minor: #ffd60a; --moderate: #ff9f0a; --severe: #ff453a; --severe-ink: #ff6961;
   --shadow: 0 0 0 .5px rgba(255, 255, 255, .12), 0 12px 40px rgba(0, 0, 0, .5);
@@ -188,6 +188,8 @@ body:has(.where:not([hidden])) #wxchips * { pointer-events: none; }      /* tapp
 .stops.run .next::after { background: var(--accent); border-color: var(--card); box-shadow: 0 0 0 2px var(--accent); }
 .kv { display: flex; justify-content: space-between; gap: 18px; padding: 10px 16px; font-size: 14px; } .kv + .kv { border-top: 1px solid var(--line); }
 .kv small { display: block; font-size: 12px; color: var(--ink2); }
+/* the opened bus: how old its position is, in the blue top */
+.heard { display: flex; align-items: center; gap: 7px; margin: 7px 0 0; font-size: 13.5px; line-height: 1.4; color: #dbe7ff; font-variant-numeric: tabular-nums; } .heard i { flex: none; width: 7px; height: 7px; border-radius: 50%; background: #5bf0a0; }
 .quiet { margin: 8px 0 0; font-size: 13px; color: var(--ink2); }
 .oops { padding: 20px; font-size: 14.5px; line-height: 1.45; color: var(--ink); } .oops :is(p, ol) { margin: 0 0 14px; } .oops ol { padding-left: 20px; } .oops li { margin-bottom: 8px; } .oops .why { font-size: 12px; color: var(--ink2); overflow-wrap: anywhere; }      /* the page could not start (index.html) */
 .kv span:first-child { color: var(--ink2); flex: none; } .kv span:last-child { text-align: right; font-variant-numeric: tabular-nums; min-width: 0; overflow-wrap: anywhere; }
@@ -199,7 +201,7 @@ body:has(.where:not([hidden])) #wxchips * { pointer-events: none; }      /* tapp
 /* tap to play: one still picture (dimmed a little) and a play button until tapped; then the video, with a stop button */
 .camcard .still { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; filter: brightness(.78); }
 .camcard .playbtn { position: absolute; left: 50%; top: 44%; transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 4px 8px;
-                    color: #fff; font-size: 12.5px; font-weight: 600; text-shadow: 0 1px 3px rgba(0, 0, 0, .5); }
+                    color: #fff; font-size: 12.5px; font-weight: 600; line-height: 1.3; white-space: nowrap; text-shadow: 0 1px 3px rgba(0, 0, 0, .5); } .camcard .playbtn small { margin-top: -5px; font-size: 12px; font-weight: 500; }
 .camcard .playbtn span { display: grid; place-items: center; width: 64px; height: 64px; border-radius: 50%; background: rgba(255, 255, 255, .92); color: #1d1d1f;
                          box-shadow: 0 2px 10px rgba(0, 0, 0, .3); transition: transform .2s; }
 .camcard .playbtn:hover span { transform: scale(1.06); }
@@ -419,6 +421,7 @@ body.img #side2 { opacity: 1; visibility: visible; transform: none; transition: 
 /* Map options: a name with a line that says what is chosen, and its two choices. The chosen one is solid blue in this card (owner's pick) */
 .pr { display: grid; grid-template-columns: minmax(0, 1fr) 192px; align-items: center; gap: 12px; padding: 8px 4px; } .pr + .pr { border-top: 1px solid var(--line); }
 .pr b { display: block; font-size: 15px; font-weight: 400; } .pr small { display: block; font-size: 12px; line-height: 15px; color: var(--ink2); } .pr[data-on="1"] .n, .pr:not([data-on="1"]) .y { display: none; }
+.pr .more { color: var(--warn); } .pr .b, .pr[data-busy] :is(.y, .n) { display: none; } .pr[data-busy] .b { display: block; }
 .pr .seg button { flex: 1 0 auto; padding: 6px 8px; font-size: 12.5px; white-space: nowrap; } #opts .seg button.on { background: var(--accent); color: #fff; box-shadow: none; }
 @media (max-width: 900px) and (max-height: 600px) { #opts { width: min(352px, calc(100vw - 76px)); } }      /* a phone on its side: clear of the side panel */
 @media (max-width: 460px) { .pr { grid-template-columns: 1fr; gap: 6px; } .pr > span { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; } .pr small { text-align: right; } }      /* no room side by side */
@@ -448,6 +451,12 @@ body.img #side2 { opacity: 1; visibility: visible; transform: none; transition: 
 .pick:hover { box-shadow: inset 0 0 0 2px var(--accent); } .pick:active { transform: scale(.98); }
 .pick i { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 12px; background: var(--accent); color: #fff; } .pick[data-pick="all"] i { background: var(--ink); color: var(--ground); }
 .pick b { display: block; font-size: 17px; font-weight: 600; letter-spacing: -.01em; } .pick small { display: block; font-size: 13.5px; line-height: 1.35; color: var(--ink2); }
+/* how buses look: two pictures of the same street */
+.looks { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 16px; } .looks > b { grid-column: span 2; margin: 0 2px -2px; font-size: 15px; font-weight: 600; }
+.looks button { display: flex; flex-direction: column; justify-content: flex-start; padding: 3px 3px 10px; border-radius: 16px; background: var(--card); text-align: left; transition: box-shadow .2s; } .looks button.on { box-shadow: inset 0 0 0 2.5px var(--accent); }
+.looks img { display: block; width: 100%; height: 72px; margin-bottom: 8px; border-radius: 13px 13px 4px 4px; object-fit: cover; } .looks button > :is(b, small) { display: block; padding: 0 10px; } .looks button b { font-size: 15px; font-weight: 600; } .looks small { font-size: 12.5px; line-height: 1.35; color: var(--ink2); }
+.tag { display: inline-block; margin-left: 4px; padding: 0 7px; border-radius: 6px; font-size: 11.5px; line-height: 18px; vertical-align: 1px; background: color-mix(in srgb, var(--live) 16%, transparent); color: var(--ok); } .tag[class~="3d"] { background: color-mix(in srgb, var(--moderate) 18%, transparent); color: var(--warn); }
+@media (max-height: 700px) { .hello:not(.can) { padding-top: 18px; background: var(--ground); } .hello:not(.can) h1, .hello .langs, .looks { margin-bottom: 12px; } .looks img { height: 56px; } .hello p { margin-top: 8px; } }      /* a short phone: everything in view, so no pattern */
 .hello:focus { outline: 0; } @media (pointer: coarse) { #guide :focus-visible { outline: 0; } }
 #guide .skip { min-height: 44px; padding: 0 14px; color: var(--link); font-size: 15px; font-weight: 500; } .hello .skip { display: block; width: 100%; }
 /* everything the map can do, in one list; two columns where there is room */
@@ -515,6 +524,7 @@ body.img #side2 { opacity: 1; visibility: visible; transform: none; transition: 
 @media (max-width: 760px) and (max-height: 900px) and (pointer: coarse), (max-height: 480px) and (pointer: coarse) { .ctl:has(#c-in) { display: none; } }      /* a short phone, or one on its side: no room for every button, and fingers can pinch */
 @media (max-width: 480px) and (max-height: 639px) { #controls { gap: 6px; bottom: calc(8px + var(--in-b, 0px)); } .ctl :is(button, a) { height: 38px; } }
 @media (min-width: 481px) and (max-width: 760px) and (max-height: 480px) { :root { --gap: 8px; --side: max(304px, 50vw); } h1 { font-size: 22px; } .head { padding: 8px 18px 12px; } .search { margin-top: 10px; } #side .head h1 { min-height: 52px; } #side .view.top h1 { min-height: 78px; } #side > .view[data-art="stop"] { --aw: 70px; --ah: 60px; --room: 80px; } #side > .view[data-art="trip"] { --aw: 90px; --ah: 60px; } #side > .view[data-art="home"] { --aw: 70px; --ah: 60px; --room: 84px; } #controls { right: calc(8px + env(safe-area-inset-right, 0px)); bottom: 8px; gap: 8px; } #opts, #srcs { right: 60px; bottom: 8px; max-height: calc(100dvh - 16px); background: var(--ground); } #followbar .seg button { padding-inline: 3px; } .tipcard { width: calc(100vw - var(--side) - 52px); padding: 13px 14px 8px 15px; } .tipcard p { font-size: 13.5px; line-height: 1.35; } }      /* a small phone on its side: half panel, half map */
+@media (max-width: 480px), (max-width: 760px) and (min-height: 481px) { #opts { top: 10px; bottom: auto; max-height: calc(100dvh - 20px); } }      /* a phone: over the panel too, all rows in view */
 @media (max-width: 760px), (max-height: 600px) { #c-lang, #c-theme, .ctl:has(#c-git) { display: none; } .ctl #c-opts { border-top: 0; } #theme { display: flex; } #lang { display: block; } #git { display: flex; align-items: center; justify-content: center; gap: 7px; } #git svg { width: 17px; height: 17px; } }      /* no room for more buttons: language, theme and GitHub are in Map options */
 #wxtime.slim .lead { font-size: 0; gap: 0; padding-right: 6px; } #wxtime.slim button { padding: 5px 7px; }      /* short of room: only the icon */
 @media (max-width: 1100px) { #side2 { z-index: 20; background: var(--ground); } }      /* no room beside the list: the route map lies over the map (app.ts, `tight`), solid so the blue under it doesn't shine through */

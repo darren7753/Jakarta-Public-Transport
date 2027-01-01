@@ -446,15 +446,19 @@ function rest(e, road, raw, said, way = 1) {
     e.from = e.to = road ? pointAt(road.g, road.s) : raw;
 }
 // ============================== drawing ==============================
-// A bus is drawn in one of three ways:
-//   pictures  the model photographed from 48 directions (bus_models/ makes them); the flat map, and the 3D view when zoomed out
-//   solids    the model itself, turning and tilting with the map; the 3D view up close
-//   dots      a dot with a nose in the route's colour; only until the pictures have loaded, or if they can't be
+// Visitors choose how buses look (setLook): 3D, or simple icons that save 3 MB of download and the graphics memory. Phones start with icons.
+// 3D     pictures  the model photographed from 48 directions (bus_models/ makes them); the flat map, and the 3D view when zoomed out
+//        solids    the model itself, turning and tilting with the map; the 3D view up close
+// icons  signs     the route's number on its colour, with a point where the bus is heading; close up, and always for the bus you opened or point at
+//        dots      a dot with a nose in the route's colour; zoomed out, and for buses that stand back
+// Icons also show until the 3D files have loaded, or if they can't be.
 const CAMERA = `
 attribute vec4 aPath; attribute vec3 aRgb; attribute vec4 aLook; attribute vec2 aTurn, aFade; attribute float aKind;
 uniform vec2 uCentre, uAnchor, uSize; uniform vec4 uTurn; uniform float uWorld, uStep, uMix, uD;
 vec2 ground() { return (mix(aPath.xy, aPath.zw, uStep) - uCentre) * uWorld; }      // where the bus is, in px from the map's centre
 float heading() { return mix(aTurn.x, aTurn.y, uStep); }
+uniform float uSigns;                                    // 0: dots, 1: signs (signsAt)
+float asSign() { float s = mix(aLook.z, aLook.w, uMix); return max(uSigns * smoothstep(.85, .98, s), uSigns < 0. ? 0. : smoothstep(1.1, 1.25, s)); }
 float seen() { return mix(aLook.x, aLook.y, uMix) * clamp(mix(aFade.x, aFade.y, uStep), 0., 1.); }      // aFade: changing places (hop)
 vec3 through(vec3 g) {                                   // same sum as through() in map.ts; z is the distance from the camera
   vec2 r = vec2(g.x * uTurn.y + g.y * uTurn.x, g.y * uTurn.y - g.x * uTurn.x);
@@ -474,7 +478,7 @@ varying vec3 vRgb; varying float vA, vR, vBox, vBrg, vDir;
 void main() {
   vec2 g = ground(); vec3 c = through(vec3(g, 0.));
   float s = mix(aLook.z, aLook.w, uMix);
-  vA = seen();
+  vA = seen() * (1. - asSign());
   vR = uR * s * clamp(uD / c.z, .62, 1.3);               // further away is smaller, within reason
   vDir = aTurn.y > -50. ? uDir * step(.9, s) : 0.;
   vBox = vR * 1.9 + 4.; vRgb = aRgb; vBrg = onScreen(g, c);
@@ -501,6 +505,33 @@ void main() {
 }`;
 // Pictures and solids need WebGL 2 (a stack of textures, and drawing one shape many times).
 const V2 = "#version 300 es\n#define attribute in\n#define varying out\nprecision highp float;\n", F2 = "#version 300 es\n#define varying in\nprecision highp float;\nprecision highp sampler2DArray;\nout vec4 colour;\n";
+// Signs. aKind holds what is on it: which text (its cell in the texture), dark or white letters, and the width in px.
+const CELL = [64, 20], ROW = 8, CRISP = 3, TALL = 9; // px of one text in the texture, texts beside each other, how sharp; half a sign's height
+const VSG = V2 + CAMERA + `
+attribute vec2 aPos; uniform float uGrow; varying vec2 vP, vCell; varying vec3 vRgb; varying float vA, vHalf, vBrg, vDir, vInk, vS;
+void main() {
+  float k = floor(aKind / 128.), tag = floor(k / 2.); vInk = k - tag * 2.; vHalf = (aKind - k * 128.) * .5; vCell = vec2(mod(tag, ${ROW}.), floor(tag / ${ROW}.));
+  vec2 g = ground(); vec3 c = through(vec3(g, 0.));
+  vA = seen() * asSign(); vRgb = aRgb; vBrg = onScreen(g, c); vDir = aTurn.y > -50. ? 1. : 0.;
+  vS = uGrow * (1. + (mix(aLook.z, aLook.w, uMix) - 1.) * .6) * clamp(uD / c.z, .62, 1.3);
+  vP = aPos * 2. * vec2(vHalf + 10., ${TALL + 10}.);
+  gl_Position = clip(c); gl_Position.xy += vP * vS * vec2(2., -2.) / uSize * gl_Position.w;
+  if (vA < .01 || c.z < uD * .05) gl_Position = vec4(2., 2., 0., 1.);
+}`;
+const FSG = F2.replace("out vec4", "uniform sampler2D uTexts; uniform vec2 uCells; uniform float uDpr; uniform vec3 uRing; out vec4") + `
+varying vec2 vP, vCell; varying vec3 vRgb; varying float vA, vHalf, vBrg, vDir, vInk, vS;
+void main() {
+  vec2 b = vec2(vHalf, ${TALL}.), q = abs(vP) - b + 6.; float d = length(max(q, 0.)) + min(max(q.x, q.y), 0.) - 6.;
+  if (vDir > .5) {                                       // the point, on the edge towards where the bus is heading
+    vec2 f = vec2(sin(vBrg), -cos(vBrg)), e = vP - f * min(b.x / max(abs(f.x), 1e-4), b.y / max(abs(f.y), 1e-4)); float y = dot(e, f), x = abs(e.y * f.x - e.x * f.y);
+    d = min(d, max((x * 7.5 + (y - 5.5) * 5.) / 9.014, -y - 5.));
+  }
+  float aa = .75 / (uDpr * vS), body = 1. - smoothstep(-aa, aa, d - .75), fill = 1. - smoothstep(-aa, aa, d + .75);
+  vec2 t = vP + vec2(${CELL[0] / 2}., ${CELL[1] / 2}.); float ink = t.x < 0. || t.y < 0. || t.x > ${CELL[0]}. || t.y > ${CELL[1]}. ? 0. : texture(uTexts, (vCell + t / vec2(${CELL[0]}., ${CELL[1]}.)) / uCells).r;
+  vec3 col = mix(uRing, mix(vRgb, vInk > .5 ? vec3(.114, .114, .122) : vec3(1.), ink), fill);
+  float shade = .22 * (1. - smoothstep(0., 3., d)) * (1. - body);
+  colour = vec4(col * body * vA, vA * (body + shade));
+}`;
 const N = MODELS.length;
 const BIG = `
 uniform float uPx[${N}], uSpan[${N}], uHigh[${N}]; uniform float uSolid;
@@ -551,7 +582,7 @@ const busCanvas = document.getElementById("buses"), halo = document.getElementBy
 const asked = { alpha: true, antialias: true, premultipliedAlpha: true, powerPreference: "high-performance" };
 const gl2 = busCanvas.getContext("webgl2", asked), gl = (gl2 || busCanvas.getContext("webgl", asked)); // WebGL 2 calls only where gl2 is there
 const STRIDE = 16, SPAN = 300, EVERY = 250; // ms: how much movement each upload covers, and how often to upload
-let dots, pics, solid, quad, corners, triangles, busBuffer, busCount = 0, rounds = [], busData = new Float32Array(0), busesReady = false, modelsReady = false;
+let dots, signs, pics, solid, quad, corners, triangles, busBuffer, busCount = 0, rounds = [], busData = new Float32Array(0), busesReady = false, modelsReady = false;
 let uploadAt = 0, uploadView = null, lookAt = 0, lastDraw = 0;
 const busLayer = { show: true, halo: null, beforeFrame: null }; // set by app.ts: buses on/off, which bus has the halo, per-frame hook
 const LOOK_MS = 320;
@@ -574,48 +605,139 @@ function initGl() {
     dots = program(VS, FS);
     busBuffer = gl.createBuffer();
     modelsReady = false;
+    textsAt = null;
+    made = [];
     INSTANCE.forEach((_, i) => gl.enableVertexAttribArray(i));
     gl.enable(gl.BLEND);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     busesReady = true;
-    if (gl2)
-        loadModels().then(m => {
-            if (gl.isContextLost())
-                return;
-            pics = program(VSP, FSP);
-            solid = program(VSS, FSS);
-            quad = gl.createBuffer();
-            gl.bindBuffer(gl.ARRAY_BUFFER, quad);
-            gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-.5, -.5, .5, -.5, -.5, .5, .5, .5]), gl.STATIC_DRAW);
-            corners = gl.createBuffer();
-            gl.bindBuffer(gl.ARRAY_BUFFER, corners);
-            gl.bufferData(gl.ARRAY_BUFFER, new Uint8Array(m.bin, 0, m.corners * 16), gl.STATIC_DRAW);
-            triangles = gl.createBuffer();
-            gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, triangles);
-            gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint8Array(m.bin, m.corners * 16), gl.STATIC_DRAW);
-            const tex = (type, unit) => { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(type, gl.createTexture()); }, smooth = (type) => {
-                gl.generateMipmap(type);
-                gl.texParameteri(type, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
-                [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T].forEach(w => gl.texParameteri(type, w, gl.CLAMP_TO_EDGE));
-            };
-            const { size, cols, frames } = m.sheet, w = size * cols, h = size * frames / cols;
-            tex(gl.TEXTURE_2D_ARRAY, 0);
-            gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 5, gl.RGBA8, w, h, N);
-            m.pics.forEach((img, i) => gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, i, w, h, 1, gl.RGBA, gl.UNSIGNED_BYTE, img));
-            smooth(gl.TEXTURE_2D_ARRAY);
-            m.skins.forEach((img, i) => { tex(gl.TEXTURE_2D, 1 + i); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img); smooth(gl.TEXTURE_2D); });
-            modelsReady = true;
-            uploadBuses();
-        }).catch(err => console.warn("No bus models, drawing dots instead:", err));
+    if (!gl2)
+        return;
+    signs = program(VSG, FSG);
+    quad = gl.createBuffer();
+    gl.bindBuffer(gl.ARRAY_BUFFER, quad);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-.5, -.5, .5, -.5, -.5, .5, .5, .5]), gl.STATIC_DRAW);
+    if (look === "3d")
+        useModels();
 }
-let models = null, loading = null; // models.bin: `corners` x 16 bytes, then the triangles
+const phone = matchMedia("(pointer: coarse)").matches && Math.min(screen.width, screen.height) < 600;
+let look = phone ? "icon" : "3d";
+try {
+    const v = localStorage.getItem("tj.look");
+    if (v === "3d" || v === "icon")
+        look = v;
+}
+catch (e) { }
+const busLook = () => look;
+// false: the 3D files couldn't be loaded, so the icons stay
+async function setLook(v) {
+    try {
+        localStorage.setItem("tj.look", v);
+    }
+    catch (e) { }
+    if (v === look)
+        return true;
+    look = v;
+    if (v === "3d")
+        return gl2 ? useModels() : false;
+    dropModels();
+    uploadBuses();
+    return true;
+}
+let made = []; // on the graphics card for 3D only
+async function useModels() {
+    try {
+        const m = await loadModels();
+        if (look !== "3d" || modelsReady || gl.isContextLost())
+            return true;
+        pics = program(VSP, FSP);
+        solid = program(VSS, FSS);
+        corners = gl.createBuffer();
+        gl.bindBuffer(gl.ARRAY_BUFFER, corners);
+        gl.bufferData(gl.ARRAY_BUFFER, new Uint8Array(m.bin, 0, m.corners * 16), gl.STATIC_DRAW);
+        triangles = gl.createBuffer();
+        gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, triangles);
+        gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint8Array(m.bin, m.corners * 16), gl.STATIC_DRAW);
+        made = [pics, solid, corners, triangles];
+        const tex = (type, unit) => { const t = gl.createTexture(); made.push(t); gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(type, t); }, smooth = (type) => {
+            gl.generateMipmap(type);
+            gl.texParameteri(type, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+            [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T].forEach(w => gl.texParameteri(type, w, gl.CLAMP_TO_EDGE));
+        };
+        const { size, cols, frames } = m.sheet, w = size * cols, h = size * frames / cols;
+        tex(gl.TEXTURE_2D_ARRAY, 0);
+        gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 5, gl.RGBA8, w, h, N);
+        m.pics.forEach((img, i) => gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, i, w, h, 1, gl.RGBA, gl.UNSIGNED_BYTE, img));
+        smooth(gl.TEXTURE_2D_ARRAY);
+        m.skins.forEach((img, i) => { tex(gl.TEXTURE_2D, 1 + i); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, img); smooth(gl.TEXTURE_2D); });
+        modelsReady = true;
+        uploadBuses();
+        return true;
+    }
+    catch (err) {
+        if (look !== "3d")
+            return true;
+        loading = null;
+        console.warn("No bus models, drawing icons instead:", err);
+        return false;
+    }
+}
+function dropModels() {
+    stop.abort();
+    loading?.then(m => [...m.pics, ...m.skins].forEach(p => p.close()), () => { });
+    loading = null;
+    models = null;
+    sheet = null;
+    modelsReady = false;
+    rounds = [];
+    made.forEach(x => "id" in x ? gl.deleteProgram(x.id) : x instanceof WebGLTexture ? gl.deleteTexture(x) : gl.deleteBuffer(x));
+    made = [];
+}
+let models = null, stop = new AbortController(), loading = null; // models.bin: `corners` x 16 bytes, then the triangles
 function loadModels() {
-    const get = (f, as) => fetch("buses/" + f, { cache: "no-cache" }).then(r => { if (!r.ok)
+    if (loading)
+        return loading;
+    const { signal } = stop = new AbortController();
+    const get = (f, as) => fetch("buses/" + f, { cache: "no-cache", signal }).then(r => { if (!r.ok)
         throw new Error(f + " " + r.status); return r[as](); });
     const picture = (f) => get(f, "blob").then(b => createImageBitmap(b, { premultiplyAlpha: "premultiply" }));
-    return loading ||= Promise.all([get("buses.json", "json"), get("models.bin", "arrayBuffer"), Promise.all(MODELS.map(id => picture(id + ".webp"))), Promise.all(MODELS.map(id => picture(id + "-skin.webp")))])
-        .then(([meta, bin, pics, skins]) => { models = MODELS.map(id => meta.models[id]); return { sheet: sheet = meta.sheet, corners: meta.corners, bin, pics, skins }; });
+    return loading = Promise.all([get("buses.json", "json"), get("models.bin", "arrayBuffer"), Promise.all(MODELS.map(id => picture(id + ".webp"))), Promise.all(MODELS.map(id => picture(id + "-skin.webp")))])
+        .then(([meta, bin, pics, skins]) => { if (!signal.aborted) {
+        models = MODELS.map(id => meta.models[id]);
+        sheet = meta.sheet;
+    } return { sheet: meta.sheet, corners: meta.corners, bin, pics, skins }; });
 }
+// ---------- the numbers on the signs: every text is drawn once, into one texture ----------
+const texts = new Map(), pen = document.createElement("canvas").getContext("2d"), LETTERS = '700 11px "Plus Jakarta Sans", -apple-system, "Segoe UI", sans-serif';
+let textsAt = null, textsIn = 0; // textsIn: how many are in the texture
+const textOf = (t) => { let x = texts.get(t); if (!x) {
+    pen.font = LETTERS;
+    x = { n: texts.size, w: Math.round(Math.min(CELL[0] - 2, Math.max(20, pen.measureText(t).width + 9))) };
+    texts.set(t, x);
+} return x; };
+document.fonts?.load(LETTERS, "JAK 1").then(() => { texts.clear(); textsIn = 0; uploadBuses(); }, () => { }); // measured and drawn again with the real letters
+const textRows = () => Math.ceil(textsIn / ROW);
+function drawTexts() {
+    textsIn = Math.ceil((texts.size + 1) / ROW) * ROW;
+    const c = document.createElement("canvas"), g = (c.width = CELL[0] * ROW * CRISP, c.height = CELL[1] * textRows() * CRISP, c.getContext("2d"));
+    g.scale(CRISP, CRISP);
+    g.font = LETTERS;
+    g.textAlign = "center";
+    g.fillStyle = "#fff";
+    texts.forEach(({ n, w }, t) => g.fillText(t, (n % ROW + .5) * CELL[0], (Math.floor(n / ROW) + .5) * CELL[1] + 4, w - 5));
+    gl.activeTexture(gl.TEXTURE0 + N + 1);
+    textsAt ||= gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, textsAt);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, gl.RED, gl.UNSIGNED_BYTE, c);
+    gl.generateMipmap(gl.TEXTURE_2D);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T].forEach(w => gl.texParameteri(gl.TEXTURE_2D, w, gl.CLAMP_TO_EDGE));
+    c.width = c.height = 0;
+}
+const signsAt = (z) => Math.min(1, Math.max(0, (z - 12.9) / .4)); // 0: dots, 1: signs
+const signSize = (z) => .86 + .14 * Math.min(1, Math.max(0, (z - 13) / 1.5)) + .15 * Math.min(1, Math.max(0, (z - 15.5) / 2));
+const textOn = (e) => textOf(e.sign || e.b.route || "?");
+const isSign = (e, v) => !!gl2 && !modelsReady && (e.s1 > 1.2 || signsAt(v.z) > .5 && e.s1 > .9);
 let sheet = null;
 busCanvas.addEventListener("webglcontextlost", e => { e.preventDefault(); busesReady = modelsReady = false; });
 busCanvas.addEventListener("webglcontextrestored", () => { initGl(); sizeBuses(); uploadBuses(); });
@@ -642,10 +764,11 @@ function styleBuses(lookOf) {
 }
 const metresPerPx = (z) => 78271.5 * Math.cos(6.2 * Math.PI / 180) / 2 ** z;
 const tier = (e) => e.s1 < 1 ? 0 : e.s1 === 1 ? 1 : 2; // faded buses underneath, highlighted ones on top
+const signOf = (e) => { const t = textOn(e); return (t.n * 2 + (e.inky ? 1 : 0)) * 128 + t.w; };
 function uploadBuses() {
     if (!busesReady)
         return;
-    const now = uploadAt = performance.now(), then = now + SPAN, v = uploadView = viewNow(), pointing = modelsReady || v.z > 12.4, list = [];
+    const now = uploadAt = performance.now(), then = now + SPAN, v = uploadView = viewNow(), pointing = modelsReady || v.z > 12.4, icons = !!gl2 && !modelsReady, list = [];
     const half = v.px.map((px, i) => Math.min(24, Math.max(8, .35 * (models ? models[i].len : 12) * px * metresPerPx(v.z)))); // where the wheels are on the bus as drawn
     fleet.forEach(e => {
         if (!e.a0 && !e.a1)
@@ -666,7 +789,7 @@ function uploadBuses() {
             i += STRIDE;
             return;
         }
-        const { e, p, gone } = o, q = gone ? p : posAt(e, then), f = hopAt(e, now), f2 = hopAt(e, then), h = !pointing ? NONE : gone ? e.hop.h : headingAt(e, now, half[e.kind]), k = h === NONE || gone ? h : h + turnBy(h, headingAt(e, then, half[e.kind]));
+        const { e, p, gone } = o, q = gone ? p : posAt(e, then), f = hopAt(e, now), f2 = hopAt(e, then), h = !pointing && e.s1 < 1.2 ? NONE : gone ? e.hop.h : headingAt(e, now, half[e.kind]), k = h === NONE || gone ? h : h + turnBy(h, headingAt(e, then, half[e.kind]));
         o.at = i;
         d[i] = p[0];
         d[i + 1] = p[1];
@@ -681,7 +804,7 @@ function uploadBuses() {
         d[i + 10] = e.s1;
         d[i + 11] = h;
         d[i + 12] = k;
-        d[i + 13] = e.kind;
+        d[i + 13] = icons ? signOf(e) : e.kind;
         d[i + 14] = gone ? 1 - f : f;
         d[i + 15] = gone ? 1 - f2 : f2;
         i += STRIDE;
@@ -726,7 +849,7 @@ function screenOf(e, v, now, up = 0) {
     return s ? [v.ax + s[0], v.ay + s[1]] : [-1e4, -1e4];
 }
 const grown = (e) => 1 + (e.s1 - 1) * .6; // as grown() in the shaders
-const lengthOf = (e, v) => modelsReady ? models[e.kind].len * v.px[e.kind] * grown(e) : busRadius(v.z) * 2; // px on screen
+const lengthOf = (e, v) => modelsReady ? models[e.kind].len * v.px[e.kind] * grown(e) : isSign(e, v) ? textOn(e).w * signSize(v.z) * grown(e) : busRadius(v.z) * 2; // px on screen
 function drawBuses() {
     if (!busesReady)
         return;
@@ -747,6 +870,7 @@ function drawBuses() {
         gl.uniform1f(u.uWorld, v.world);
         gl.uniform1f(u.uStep, Math.min(1.5, (now - uploadAt) / SPAN));
         gl.uniform1f(u.uMix, mixNow());
+        gl.uniform1f(u.uSigns, gl2 ? signsAt(v.z) : -1);
         if (u.uPx) {
             gl.uniform1fv(u.uPx, v.px);
             gl.uniform1fv(u.uSpan, models.map(m => m.span));
@@ -757,6 +881,7 @@ function drawBuses() {
     };
     const buses = (at, each) => { gl.bindBuffer(gl.ARRAY_BUFFER, busBuffer); let off = at * 4; INSTANCE.forEach(([, k], i) => { gl.vertexAttribPointer(i, k, gl.FLOAT, false, STRIDE * 4, off); if (gl2)
         gl.vertexAttribDivisor(i, each); off += k * 4; }); };
+    const ring = (u) => dark ? gl.uniform3f(u.uRing, .08, .08, .09) : gl.uniform3f(u.uRing, 1, 1, 1);
     const shape = (...on) => [0, 1, 2].forEach(i => on.includes(i) ? gl.enableVertexAttribArray(SHAPE + i) : gl.disableVertexAttribArray(SHAPE + i));
     if (busLayer.show && busCount && !modelsReady) {
         const u = use(dots);
@@ -766,8 +891,23 @@ function drawBuses() {
         gl.uniform1f(u.uR, busRadius(v.z));
         gl.uniform1f(u.uDpr, d);
         gl.uniform1f(u.uDir, Math.min(1, Math.max(0, v.z - 12.5)));
-        dark ? gl.uniform3f(u.uRing, .08, .08, .09) : gl.uniform3f(u.uRing, 1, 1, 1);
+        ring(u);
         gl.drawArrays(gl.POINTS, 0, busCount);
+        if (gl2) {
+            if (texts.size > textsIn || !textsAt || !textsIn)
+                drawTexts();
+            const u = use(signs);
+            buses(0, 1);
+            shape(0);
+            gl.bindBuffer(gl.ARRAY_BUFFER, quad);
+            gl.vertexAttribPointer(SHAPE, 2, gl.FLOAT, false, 8, 0);
+            gl.uniform1i(u.uTexts, N + 1);
+            gl.uniform2f(u.uCells, ROW, textRows());
+            gl.uniform1f(u.uGrow, signSize(v.z));
+            gl.uniform1f(u.uDpr, d);
+            ring(u);
+            gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, busCount);
+        }
     }
     if (busLayer.show && busCount && modelsReady && v.solid < 1) {
         const u = use(pics);
@@ -833,6 +973,14 @@ function busAt(pt) {
         let dx = pt.x - x, dy = pt.y - y;
         if (Math.abs(dx) > len + 12 || Math.abs(dy) > len + 12)
             return;
+        if (isSign(e, v)) {
+            const d2 = Math.max(Math.abs(dx) / (len / 2 + 4), Math.abs(dy) / (TALL * len / textOn(e).w + 5)) + (e.s1 < 1 ? .3 : 0);
+            if (d2 <= Math.min(bestD, 1)) {
+                bestD = d2;
+                best = id;
+            }
+            return;
+        }
         const wide = modelsReady ? models[e.kind].wid / models[e.kind].len : 1, h = headingAt(e, now), p = posAt(e, now);
         if (modelsReady && h !== NONE) {
             const s = Math.max(0, len * (1 - wide) / 2) / v.world, q = through(v, (p[0] + Math.sin(h) * s - v.cx) * v.world, (p[1] - Math.cos(h) * s - v.cy) * v.world, up);
@@ -850,4 +998,4 @@ function busAt(pt) {
     });
     return best;
 }
-export { LIVE_AGE, BEHIND, minutesBehind, behindAt, delayMap, watchBus, alongBehind, spotBehind, alongAt, fleet, busLayer, headingAt, posAt, ageOf, isLive, lngLatOf, ingest, toRoads, styleBuses, uploadBuses, redrawBuses, setServerTime, busAt, viewNow, screenOf };
+export { LIVE_AGE, BEHIND, minutesBehind, behindAt, delayMap, watchBus, alongBehind, spotBehind, alongAt, fleet, busLayer, headingAt, posAt, ageOf, isLive, lngLatOf, ingest, toRoads, styleBuses, uploadBuses, redrawBuses, setServerTime, busAt, viewNow, screenOf, busLook, setLook };

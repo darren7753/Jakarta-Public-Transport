@@ -10,11 +10,11 @@
 <meta property="og:title" content="Keliling Jakarta">
 <meta property="og:description" content="Lihat posisi semua bus Transjakarta, kapan tiba di haltemu, dan rencanakan perjalanan.">
 <meta property="og:url" content="https://kelilingjakarta.duckdns.org/">
-<meta property="og:image" content="https://kelilingjakarta.duckdns.org/share.jpg?v=3">
+<meta property="og:image" content="https://kelilingjakarta.duckdns.org/share.jpg?v=4">
 <meta property="og:image:type" content="image/jpeg">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="Keliling Jakarta: semua bus Transjakarta, langsung di satu peta">
+<meta property="og:image:alt" content="Keliling Jakarta: semua bus Transjakarta, live di satu peta">
 <meta property="og:locale" content="id_ID">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
@@ -115,10 +115,11 @@ try { if (localStorage.getItem("tj.theme") === "dark") document.documentElement.
 <div id="opts" class="panel" role="group" aria-label="Map options">
   <div class="seg" id="theme"><button type="button" data-v="light">Light</button><button type="button" data-v="dark">Dark</button></div>
   <div id="lang"></div>
-  <div class="pr" id="o-buses" role="group" aria-label="Buses"><span><b>Buses</b><small class="y">Whole city, uses more data</small><small class="n">Your route, stop or trip</small></span><div class="seg"><button type="button" data-v="1">All</button><button type="button" data-v="0">Only what I open</button></div></div>
-  <div class="pr" id="o-stops" role="group" aria-label="Stops"><span><b>Stops</b><small class="y">Whole city</small><small class="n">Your route, stop or trip</small></span><div class="seg"><button type="button" data-v="1">All</button><button type="button" data-v="0">Only what I open</button></div></div>
-  <div class="pr" id="o-cams" role="group" aria-label="Cameras"><span><b>Cameras</b><small class="y">Tap one to watch</small><small class="n">Not on the map</small></span><div class="seg"><button type="button" data-v="1">Show</button><button type="button" data-v="0">Hide</button></div></div>
-  <div class="pr" id="o-wx" role="group" aria-label="Weather"><span><b>Weather</b><small class="y">Forecast by area</small><small class="n">Warnings still show</small></span><div class="seg"><button type="button" data-v="1">Show</button><button type="button" data-v="0">Hide</button></div></div>
+  <div class="pr" id="o-buses" role="group" aria-label="Buses"><span><b>Buses</b><small class="y more">About 1 MB a minute</small><small class="n">Uses the least data</small></span><div class="seg"><button type="button" data-v="1">All</button><button type="button" data-v="0">Only what I open</button></div></div>
+  <div class="pr" id="o-look" role="group" aria-label="Bus style"><span><b>Bus style</b><small class="y more">3 MB more, downloaded once</small><small class="n">Route number, the lightest</small><small class="b">Downloading…</small></span><div class="seg"><button type="button" data-v="1">3D</button><button type="button" data-v="0">Icons</button></div></div>
+  <div class="pr" id="o-stops" role="group" aria-label="Stops"><span><b>Stops</b><small class="y">Hardly any data</small><small class="n">Your route, stop or trip</small></span><div class="seg"><button type="button" data-v="1">All</button><button type="button" data-v="0">Only what I open</button></div></div>
+  <div class="pr" id="o-cams" role="group" aria-label="Cameras"><span><b>Cameras</b><small class="y more">3–30 MB a minute to watch</small><small class="n">Not on the map</small></span><div class="seg"><button type="button" data-v="1">Show</button><button type="button" data-v="0">Hide</button></div></div>
+  <div class="pr" id="o-wx" role="group" aria-label="Weather"><span><b>Weather</b><small class="y">Hardly any data</small><small class="n">Warnings still show</small></span><div class="seg"><button type="button" data-v="1">Show</button><button type="button" data-v="0">Hide</button></div></div>
   <button id="again" type="button">Show the guide</button>
   <a id="git" href="https://github.com/darren7753/kelilingjakarta" target="_blank" rel="noopener">Like this map? Give it a star</a>
 </div>

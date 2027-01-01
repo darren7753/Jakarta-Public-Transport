@@ -87,7 +87,7 @@ export interface LiveBus {
   lag: number;
   hop?: { at: number; p: Pt; h: number };                 // changing places: since when, and the place it fades out of
   mark: Pt; markS: number; known?: boolean; start: Pt;
-  a0: number; a1: number; s0: number; s1: number; next?: Pt; rgb: Rgb;      // looks: opacity and scale, before and after; next: [opacity, scale]
+  a0: number; a1: number; s0: number; s1: number; next?: Pt; rgb: Rgb; sign?: string; inky?: boolean;      // looks: opacity and scale, before and after; next: [opacity, scale]; sign: the route number on its icon, in dark letters if inky
   track?: Track | null; hist?: HistoryEntry[]; speed?: Speed | null;
   alt?: { recv: number; road: RoadSpot | null };          // cctv.ts: the road guessed for a trip the schedule doesn't know
 }
