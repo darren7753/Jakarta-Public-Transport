@@ -52,6 +52,7 @@ And also:
 - **Start anywhere.** Plan from a stop, a route, a place, an address, a Google Maps link or a spot on the map.
 - **Fares that follow the date.** Today's fares today, and the new ones from 2 January 2027.
 - **Every bus, or only yours.** Show the whole city, or just the buses you need to save data.
+- **Light on your phone.** Simple icons with the route number, or 3D buses if you like. Map options says how much data each one uses.
 - **Indonesian and English**, on a computer, a tablet or a phone. It opens in Indonesian; one button switches it.
 
 ## Every kind of bus
