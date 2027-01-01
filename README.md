@@ -50,7 +50,7 @@ And also:
 - **Stops near me.** The closest stops, the walk to each and the buses you can still catch.
 - **Next buses.** Tap any stop to see what comes next.
 - **Start anywhere.** Plan from a stop, a route, a place, an address, a Google Maps link, a Plus Code or a spot on the map.
-- **Fares that follow the date.** Today's fares today, and the new ones from 2 January 2027.
+- **The fare for the whole trip.** With the fares in force since 2 January 2027, and what each bus adds.
 - **Every bus, or only yours.** Show the whole city, or just the buses you need to save data.
 - **Light on your phone.** Simple icons with the route number, or 3D buses if you like. Settings says how much data each one uses.
 - **Indonesian and English**, on a computer, a tablet or a phone. It opens in Indonesian; you can switch it in Settings.
