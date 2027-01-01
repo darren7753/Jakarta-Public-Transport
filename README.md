@@ -52,8 +52,8 @@ And also:
 - **Start anywhere.** Plan from a stop, a route, a place, an address, a Google Maps link, a Plus Code or a spot on the map.
 - **Fares that follow the date.** Today's fares today, and the new ones from 2 January 2027.
 - **Every bus, or only yours.** Show the whole city, or just the buses you need to save data.
-- **Light on your phone.** Simple icons with the route number, or 3D buses if you like. Map options says how much data each one uses.
-- **Indonesian and English**, on a computer, a tablet or a phone. It opens in Indonesian; one button switches it.
+- **Light on your phone.** Simple icons with the route number, or 3D buses if you like. Settings says how much data each one uses.
+- **Indonesian and English**, on a computer, a tablet or a phone. It opens in Indonesian; you can switch it in Settings.
 
 ## Every kind of bus
 
@@ -104,9 +104,9 @@ Live buses need one extra file, because their feed isn't published for public us
 | Basemap | [OpenFreeMap](https://openfreemap.org), © [OpenMapTiles](https://openmaptiles.org), © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) | Open |
 | Map library, video players | [MapLibre GL JS](https://maplibre.org) (BSD), [hls.js](https://github.com/video-dev/hls.js) (Apache 2.0), [mpegts.js](https://github.com/xqq/mpegts.js) (MIT) | Open |
 | Font | [Plus Jakarta Sans](https://github.com/tokotype/PlusJakartaSans) by Tokotype ([OFL 1.1](web/fonts/PlusJakartaSans-LICENSE.txt)) | Open |
-| Icons | [Material Design Icons](https://pictogrammers.com/library/mdi/), [Temaki](https://github.com/rapideditor/temaki) | Open |
+| Icons | [Material Design Icons](https://pictogrammers.com/library/mdi/), [Temaki](https://github.com/rapideditor/temaki), [Tabler Icons](https://tabler.io/icons) | Open |
 
-The app shows the same list in its **Sources** card (the ⓘ button, bottom right).
+The app shows the same list in **Settings → Sources** (the gear button, bottom right).
 
 ## Disclaimer
 

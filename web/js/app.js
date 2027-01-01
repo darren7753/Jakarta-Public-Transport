@@ -5,7 +5,7 @@ import { FRONT_MODELS, MODELS, frontsOf, vehicleName, vehicleOf } from "./vehicl
 import { langSwitch, many, min, num, onLang, sec, setLang, tr } from "./lang.js";
 import { ORIGIN, initRoads } from "./road.js";
 import { viewer } from "./viewer.js";
-import { stopKind, glyph, camGlyph } from "./icons.js";
+import { GEAR, stopKind, glyph, camGlyph } from "./icons.js";
 import { initCams, spotAt, camsAhead, secondsTo, secondsAtMost, far, soon, player, warm, stillOf } from "./cctv.js";
 import { initLine, showLine, updateLine, redrawLine, lineInfo, onLineClick, setFull, clock, forgetNames } from "./line.js";
 import { initWeather, routeWarning, bolted, showChips, placeWx } from "./weather.js";
@@ -28,9 +28,7 @@ const ICON = {
     near: svg('<path d="m16.500 3.500-5.700 13-2-5.300-5.300-2z"/>'), walk: svg('<circle cx="11" cy="3.600" r="1.500" fill="currentColor" stroke="none"/><path d="M8.200 17.500l1.600-4.600M12.800 17.500l-.900-3.700-2.200-2.300.800-4.200-2.900 1.500-.600 2.600M10.500 7.300l1.500 2.500 2.500.8"/>', 16),
     north: svg('<path d="M10 2.500 13 10H7z" fill="#ff3b30" stroke="none"/><path d="M10 17.500 13 10H7z" fill="currentColor" stroke="none" opacity=".4"/>', 24),
     info: svg('<circle cx="10" cy="10" r="7.500"/><path d="M10 9v5M10 6.300v.1"/>'),
-    opts: svg('<path d="M3 6.500h7m5 0h2M3 13.500h2m5 0h7"/><circle cx="12.500" cy="6.500" r="2"/><circle cx="7.500" cy="13.500" r="2"/>'),
-    moon: svg('<path d="M16.500 12A7 7 0 0 1 8 3.500a7 7 0 1 0 8.500 8.500z"/>'), sun: svg('<circle cx="10" cy="10" r="3.400"/><path d="M10 2v1.500M10 16.500V18M2 10h1.500M16.500 10H18M4.300 4.300l1.100 1.100M14.600 14.600l1.100 1.100M4.300 15.700l1.100-1.100M14.600 5.400l1.100-1.100"/>'),
-    git: '<svg class="solid" width="20" height="20" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 0C3.580 0 0 3.580 0 8c0 3.540 2.290 6.530 5.470 7.590.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.490-2.010.37-2.530-.49-2.690-.94-.09-.23-.48-.94-.82-1.130-.28-.15-.68-.52-.01-.53.63-.01 1.080.58 1.230.82.72 1.210 1.870.87 2.330.66.07-.52.28-.87.51-1.070-1.780-.2-3.640-.89-3.640-3.950 0-.87.31-1.590.82-2.150-.08-.2-.36-1.020.08-2.120 0 0 .67-.21 2.200.82.64-.18 1.320-.27 2-.27.68 0 1.360.09 2 .27 1.530-1.040 2.200-.82 2.200-.82.44 1.100.16 1.920.08 2.120.51.56.82 1.270.82 2.150 0 3.070-1.870 3.750-3.650 3.950.29.25.54.73.54 1.480 0 1.070-.01 1.930-.01 2.200 0 .21.15.46.55.38A8.013 8.013 0 0 0 16 8c0-4.420-3.580-8-8-8z"/></svg>',
+    opts: svg(GEAR),
     pin: svg('<path d="M7.500 3h5l-.8 4.600 2.800 2.800H5.500l2.800-2.800zM10 10.400V17"/>', 16),
 };
 const routes = (k) => many(k, "route", "routes", "rute"), buses = (k) => many(k, "bus", "buses", "bus");
@@ -84,7 +82,7 @@ function setShow(v) {
         lookNow();
     }
 }
-let everyStop = false; // Map options: every stop on the map, not only those of what is open
+let everyStop = false; // Settings: every stop on the map, not only those of what is open
 let tripOn = false, stepsOn = false; // the trip planner is open (a bus or route opened from it goes back to it); its steps are open (phone: a level of their own)
 const picks = (step, which, r = null, back = null) => ({ step, which, r, back, way: 0, on: -1, off: -1, q: "", here: null });
 let pick = null;
@@ -1190,6 +1188,12 @@ function camView(sp) {
 function openCam(i) { if (camOpen === i)
     return; camOpen = i; peek(null); showView(1); }
 document.addEventListener("visibilitychange", () => {
+    if (D) {
+        if (document.hidden)
+            sawIt();
+        else
+            welcomeBack(visit());
+    }
     if (!document.hidden)
         current?.update(); // first the camera the bus is at now, so the one from before isn't loaded again
     playing();
@@ -1781,7 +1785,7 @@ $("steps").onclick = e => { const b = e.target.closest("[data-bus],[data-route]"
 // Choosing on the map (spot.ts)
 initSpot({ layout: move => { layout(move); queueHover(); }, ok: (w, p) => { closeSpot(); setEnd(w, p); setStage("half"); nextBox(); }, cancel: () => closeSpot() });
 // ============================== controls ==============================
-[["c-route", "route"], ["c-home", "home"], ["c-in", "plus"], ["c-out", "minus"], ["c-opts", "opts"], ["c-src", "info"], ["c-git", "git"], ["hide2", "close"], ["imgzoomin", "plus"], ["imgzoomout", "minus"]].forEach(([id, k]) => $(id).innerHTML = ICON[k]);
+[["c-route", "route"], ["c-home", "home"], ["c-in", "plus"], ["c-out", "minus"], ["c-opts", "opts"], ["hide2", "close"], ["imgzoomin", "plus"], ["imgzoomout", "minus"]].forEach(([id, k]) => $(id).innerHTML = ICON[k]);
 const zoomBy = (d) => {
     zoomTo = Math.min(18, Math.max(map.getMinZoom(), (zoomTo ?? map.getZoom()) + d));
     if (follow)
@@ -1826,44 +1830,93 @@ north.onpointermove = e => {
 north.onpointerup = north.onpointercancel = () => { setTimeout(() => grab = null); };
 north.onclick = () => { if (grab?.moved)
     return; holdMap(); tilted ? turn(0, map.getPitch(), 600) : map.easeTo({ ...pose(), duration: 600, easing: ease }); };
-// Map options and Sources: two cards that open from the buttons at the bottom right, one at a time
-const card = (id, btn) => (v) => { $(id).classList.toggle("on", v); $(id).inert = !v; $(btn).setAttribute("aria-expanded", String(v)); };
-const opts = card("opts", "c-opts"), srcs = card("srcs", "c-src");
-opts(false);
-srcs(false);
-$("c-opts").onclick = () => { srcs(false); opts(!$("opts").classList.contains("on")); };
-$("c-src").onclick = () => { opts(false); srcs(!$("srcs").classList.contains("on")); };
-document.addEventListener("pointerdown", e => { if (guiding())
-    return; if (!e.target.closest("#opts, #c-opts"))
-    opts(false); if (!e.target.closest("#srcs, #c-src"))
-    srcs(false); });
-// Language and theme have a button each on the map, showing what it switches to (like 2D / 3D). A small screen has no room for them, so there they are in Map options
-const name = (id, t) => $(id).setAttribute("aria-label", t);
-const paintTheme = () => {
-    $("theme").querySelectorAll("button").forEach(b => { b.classList.toggle("on", (b.dataset.v === "dark") === dark); b.setAttribute("aria-pressed", String((b.dataset.v === "dark") === dark)); });
-    $("c-theme").innerHTML = dark ? ICON.sun : ICON.moon;
-    name("c-theme", dark ? tr("Switch to light mode", "Ganti ke mode terang") : tr("Switch to dark mode", "Ganti ke mode gelap"));
-};
-$("git").insertAdjacentHTML("afterbegin", ICON.git);
-const useTheme = (d) => { setTheme(d); paintTheme(); colourBuses(); uploadBuses(); redrawLine(); };
-$("theme").onclick = e => { const b = e.target.closest("button"); if (b)
-    useTheme(b.dataset.v === "dark"); };
-$("c-theme").onclick = () => useTheme(!dark);
-paintTheme();
-// Map options: four rows with two choices each. What the map leaves out is said in words, as "off" sounded like no buses at all (owner, 2026-12-29)
-const choice = (id, set) => {
-    const paint = (on) => { $(id).dataset.on = on ? "1" : "0"; $(id).querySelectorAll("button").forEach(b => { const me = (b.dataset.v === "1") === on; b.classList.toggle("on", me); b.setAttribute("aria-pressed", String(me)); }); };
-    $(id).onclick = e => { const b = e.target.closest("button"); if (!b || b.classList.contains("on"))
-        return; paint(b.dataset.v === "1"); set(b.dataset.v === "1"); };
+const win = $("opts"), wide = matchMedia("(min-width: 761px) and (min-height: 481px)"), optsOpen = () => win.classList.contains("on");
+$("optback").innerHTML = ICON.back;
+$("optx").innerHTML = ICON.close;
+function optsPage(p) {
+    if (win.dataset.tab !== p) {
+        win.dataset.tab = p;
+        win.querySelector(".scroll").scrollTop = 0;
+    }
+    win.querySelectorAll("nav button").forEach(b => b.dataset.tab === p ? b.setAttribute("aria-current", "page") : b.removeAttribute("aria-current"));
+    $("optname").textContent = p === "sources" ? tr("Sources", "Sumber data") : !wide.matches ? tr("Settings", "Pengaturan") : p === "general" ? tr("General", "Umum") : p === "map" ? tr("Map", "Peta") : tr("About", "Tentang");
+}
+const optsPaint = () => optsPage(win.dataset.tab);
+wide.addEventListener("change", optsPaint);
+// Android's back button closes it, like a dialog (browsers without CloseWatcher leave the page, as they always did)
+let watcher = null;
+function watchBack() {
+    watcher?.destroy();
+    watcher = null;
+    const W = window.CloseWatcher;
+    if (W && optsOpen() && !guiding()) {
+        watcher = new W();
+        watcher.onclose = () => { watcher = null; optsUp(); };
+    }
+}
+function opts(p) {
+    const was = optsOpen();
+    if (p) {
+        optsPage(p);
+        if (!was)
+            win.querySelector(".scroll").scrollTop = 0;
+    }
+    if (was === !!p)
+        return;
+    const inside = win.contains(document.activeElement);
+    win.classList.toggle("on", !!p);
+    win.inert = !p;
+    $("c-opts").setAttribute("aria-expanded", String(!!p));
+    watchBack();
+    if (p)
+        win.focus({ preventScroll: true });
+    else if (inside)
+        $("c-opts").focus({ preventScroll: true });
+}
+const optsUp = () => { if (!wide.matches && win.dataset.tab === "sources") {
+    optsPage("map");
+    $("tosrcs").focus();
+    watchBack();
+}
+else
+    opts(false); }; // one step back: from the sources to the rest, else closed
+win.inert = true;
+optsPaint();
+$("c-opts").onclick = () => opts("map");
+$("optx").onclick = () => opts(false);
+$("optback").onclick = optsUp;
+$("tosrcs").onclick = () => { optsPage("sources"); $("optback").focus(); };
+win.querySelector("nav").onclick = e => { const b = e.target.closest("button"); if (b)
+    optsPage(b.dataset.tab); };
+let onDim = false;
+win.onpointerdown = e => { onDim = e.target === win; };
+win.onclick = e => { if (onDim && e.target === win)
+    opts(false); }; // a press beside it, not one that began inside it
+win.addEventListener("keydown", e => {
+    if (e.key !== "Tab")
+        return;
+    const all = [...win.querySelectorAll("button, a")].filter(x => x.offsetWidth), at = document.activeElement, first = all[0], last = all.at(-1);
+    if (e.shiftKey ? at === first || at === win : at === last) {
+        e.preventDefault();
+        (e.shiftKey ? last : first).focus();
+    }
+});
+// A switch says underneath what you get, as "All buses" off alone sounded like no buses at all (owner, 2026-12-29)
+const toggle = (id, set) => {
+    const paint = (on) => { $(id).dataset.on = on ? "1" : "0"; $(id).setAttribute("aria-checked", String(on)); };
+    $(id).onclick = () => { const on = $(id).dataset.on !== "1"; paint(on); set(on); };
     return paint;
 };
-const paintBuses = choice("o-buses", on => setShow(on ? "all" : "lite"));
+toggle("o-dark", d => { setTheme(d); colourBuses(); uploadBuses(); redrawLine(); })(dark);
+const paintBuses = toggle("o-buses", on => setShow(on ? "all" : "lite"));
 paintBuses(!lite());
-choice("o-stops", on => { everyStop = on; if (D)
+toggle("o-stops", on => { everyStop = on; if (D)
     syncMap(); })(everyStop);
-choice("o-cams", on => { camsOn = on; save("tj.cams", on); syncCams(); })(camsOn);
+toggle("o-cams", on => { camsOn = on; save("tj.cams", on); syncCams(); })(camsOn);
 // How buses look. 3D is downloaded when it is chosen, which the row says meanwhile; if that fails it goes back to icons
-const paintLook = choice("o-look", on => { useLook(on ? "3d" : "icon"); });
+const paintLook = (on) => { $("o-look").dataset.on = on ? "1" : "0"; $("o-look").querySelectorAll("button").forEach(b => { const me = (b.dataset.v === "1") === on; b.classList.toggle("on", me); b.setAttribute("aria-pressed", String(me)); }); };
+$("o-look").onclick = e => { const b = e.target.closest("button"); if (b && !b.classList.contains("on"))
+    useLook(b.dataset.v === "1" ? "3d" : "icon"); };
 paintLook(busLook() === "3d");
 async function useLook(v) {
     paintLook(v === "3d");
@@ -1886,11 +1939,10 @@ try {
     wxOn = localStorage.getItem("tj.wxChips") !== "0";
 }
 catch (e) { }
-choice("o-wx", on => { wxOn = on; showChips(on); })(wxOn);
-initLabels({ tilted: () => tilted, dark: () => dark, route: () => !!route, busy: () => guiding() || $("opts").classList.contains("on") || $("srcs").classList.contains("on") });
+toggle("o-wx", on => { wxOn = on; showChips(on); })(wxOn);
+initLabels({ tilted: () => tilted, route: () => !!route, busy: () => guiding() || optsOpen() });
 // The other language: every text is written again, and what is open stays open
-const paintLang = () => { $("lang").innerHTML = langSwitch(); $("c-lang").textContent = tr("ID", "EN"); name("c-lang", tr("Switch to Indonesian", "Ganti ke bahasa Inggris")); };
-$("c-lang").onclick = () => setLang(tr("id", "en"));
+const paintLang = () => { $("lang").innerHTML = langSwitch(); };
 $("lang").onclick = e => { const l = e.target.closest("[data-lang]"); if (l) {
     setLang(l.dataset.lang);
     $("lang").querySelector(".on").focus({ preventScroll: true });
@@ -1898,7 +1950,7 @@ $("lang").onclick = e => { const l = e.target.closest("[data-lang]"); if (l) {
 paintLang();
 onLang(() => {
     paintLang();
-    paintTheme();
+    optsPaint();
     paintTilt();
     if (!D || !current)
         return;
@@ -1963,8 +2015,8 @@ const tilt = (v) => { if (tilted !== v) {
 const closeAll = () => { pick = null; closeSpot(); halt = null; closeNear(); tripOn = stepsOn = false; setTripOpen(false); drawTrip(); };
 async function showMe(what) {
     const mine = ++turnNo;
-    opts(false);
-    srcs(false);
+    if (!["weather", "look", "options", "language", "sources"].includes(what))
+        opts(false);
     const b = before ||= { service, route, bus, halt, near, tripOn, stepsOn, follow, hide1, hide2, mode, tilted, stage: stageNow(), from: trip.from, to: trip.to, ret: returnCam, at: performance.now() - sliding.t < 900 ? sliding.at : { center: map.getCenter(), zoom: map.getZoom() } };
     if (hide1) {
         hide1 = false;
@@ -2059,8 +2111,7 @@ async function showMe(what) {
     }
     else { // on the first page
         home();
-        if (what === "options" || what === "look" || what === "language" && !$("c-lang").offsetParent || what === "weather" && !wxOn)
-            opts(true);
+        opts(what === "options" || what === "look" || what === "weather" && !wxOn ? "map" : what === "language" ? "general" : what === "sources" ? "sources" : false);
     }
 }
 function putBack() {
@@ -2068,7 +2119,6 @@ function putBack() {
     turnNo++;
     before = null;
     opts(false);
-    srcs(false);
     if (!b)
         return;
     setTripOpen(false);
@@ -2096,14 +2146,16 @@ function putBack() {
     if (id && b.follow)
         setFollow(true, true, b.at.zoom);
 }
-const guide = (first) => startGuide({
+const guide = (how) => startGuide({
     look: busLook, setLook: useLook,
     pick: what => {
+        if (how === "back" && what === "skip")
+            return; // everything stays as it was
         setShow(what === "skip" ? sheet.matches ? "lite" : "all" : what);
         if (camOpen != null)
             up(false);
         if (what === "skip")
-            showTour(() => guide(false));
+            showTour(() => guide("list"));
         if (what === "trip")
             openTrip();
         else if (what === "all") {
@@ -2111,14 +2163,41 @@ const guide = (first) => startGuide({
             go({ service: null }, { cam: () => fitList() });
         }
     },
-    open: showMe, back: putBack, stay: () => { turnNo++; before = null; example = false; if (near && (near.example || !near.name && !watching))
+    open: showMe, back: putBack, stay: () => { turnNo++; before = null; example = false; if (optsOpen())
+        setTimeout(() => { win.focus({ preventScroll: true }); watchBack(); }); if (near && (near.example || !near.name && !watching))
         openNear(); }, // the example place is not yours: now really look
     example: () => example || near?.example ? tr("Here is an example. ", "Ini contohnya. ") : "",
-}, first);
-$("again").onclick = () => { opts(false); guide(false); };
+}, how);
+$("again").onclick = () => { opts(false); guide("list"); };
+// Back after a few hours: the welcome screen's main question once more, without the language, the bus style and the guide. Only when nothing is
+// open, so nobody loses a route or trip they were looking at. tj.seen: when the map was last on screen, in any tab of this browser
+const AWAY = 3 * 3600e3;
+let seen = 0;
+function visit() {
+    if (document.hidden)
+        return false;
+    let was = seen;
+    try {
+        was = Math.max(was, +localStorage.getItem("tj.seen") || 0);
+    }
+    catch (e) { }
+    sawIt();
+    return seen - was > AWAY;
+}
+function sawIt() { seen = Date.now(); try {
+    localStorage.setItem("tj.seen", String(seen));
+}
+catch (e) { } }
+function welcomeBack(away) {
+    const busy = route || bus || service || halt || near || camOpen != null || tripOn && (trip.from || trip.to) || picking() || guiding() || howBox.open || document.activeElement?.matches("input");
+    if (away && start && !busy) {
+        opts(false);
+        guide("back");
+    }
+}
 document.addEventListener("keydown", e => {
     const typing = e.target.matches("input[type=search]");
-    if (e.key === "/" && !typing && D && !guiding() && !howBox.open && !route && !hide1) {
+    if (e.key === "/" && !typing && D && !guiding() && !optsOpen() && !howBox.open && !route && !hide1) {
         e.preventDefault();
         current.$("input")?.focus();
     }
@@ -2128,10 +2207,10 @@ document.addEventListener("keydown", e => {
         closeSpot();
         return;
     }
-    if ($("opts").classList.contains("on"))
-        opts(false);
-    else if ($("srcs").classList.contains("on"))
-        srcs(false);
+    if (optsOpen()) {
+        e.preventDefault();
+        optsUp();
+    } // handled here, so the browser doesn't also pass it to CloseWatcher
     else if (!(typing && e.target.value))
         up(); // Esc in a search field first clears it (the browser does that)
 });
@@ -2307,8 +2386,12 @@ Promise.all([fetch("data.json").then(r => r.json()), fetch("route_images.json").
     poll();
     look();
     loadRoads();
+    const away = visit();
     if (!start)
-        guide(true);
+        guide("first");
+    else if (away)
+        guide("back");
+    setInterval(() => welcomeBack(visit()), 60000);
     initWeather(D, { onChange: () => current?.update(), state: () => ({ follow, hide1 }) });
     setTimeout(warm, 3000); // fetch the video player early, so the first camera only waits for its video
     if (matchMedia("(hover: hover)").matches)

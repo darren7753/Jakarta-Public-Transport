@@ -133,7 +133,7 @@ with sync_playwright() as p:
             page.keyboard.press("Escape"); page.wait_for_timeout(500)
 
     def theme(v):
-        page.evaluate("v=>document.querySelector(`#theme [data-v='${v}']`).click()", v); settle()
+        page.evaluate("v=>{const b=document.getElementById('o-dark');if((b.ariaChecked==='true')!==(v==='dark'))b.click()}", v); settle()
 
     settle()
     for name in ("hero", "city"):

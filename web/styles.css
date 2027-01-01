@@ -382,7 +382,6 @@ body.img #side2 { opacity: 1; visibility: visible; transform: none; transition: 
 #label { position: absolute; right: calc(100% + 10px); top: 0; display: flex; align-items: center; gap: 11px; width: max-content; max-width: 260px; padding: 9px 14px 10px; border-radius: 14px; background: var(--card); box-shadow: var(--shadow); font-size: 13.5px; line-height: 1.35;
          pointer-events: none; opacity: 0; visibility: hidden; transform: translate3d(6px, 0, 0); transition: opacity .14s, transform .22s var(--spring), visibility 0s .14s; }
 #label.on { opacity: 1; visibility: visible; transform: none; transition: opacity .14s, transform .22s var(--spring); } #label b { display: block; font-weight: 700; } #label small { display: block; font-size: 12px; color: var(--ink2); }
-#label.star { background: var(--field); color: #fff; } #label.star small { color: #dbe7ff; } #label svg { width: 24px; height: 24px; flex: none; fill: #ffc400; stroke: none; } #label.star.on svg { animation: star .5s cubic-bezier(.3, 1.6, .5, 1); } @keyframes star { from { transform: scale(0) rotate(-70deg); } }
 /* the one tip for someone who skipped the welcome screen (src/labels.ts) */
 #tour { position: absolute; right: calc(100% + 12px); top: 0; display: flex; align-items: center; gap: 4px; width: max-content; padding: 11px 6px 12px 16px; border-radius: 16px; background: var(--field); color: #fff; box-shadow: var(--shadow); font-size: 14px; line-height: 1.35; white-space: nowrap;
         opacity: 0; visibility: hidden; transform: translate3d(10px, 0, 0); transition: opacity .2s, transform .4s var(--spring), visibility 0s .2s; }
@@ -393,23 +392,41 @@ body.img #side2 { opacity: 1; visibility: visible; transform: none; transition: 
 .ctl button + button:not([hidden]) { border-top: 1px solid var(--line); } .ctl button[hidden] + button { border-top: 0; }
 .ctl :is(button, a):hover { background: var(--press); } .ctl :is(button, a):active svg { transform: scale(.88); } .ctl svg { transition: transform .25s var(--spring); }
 #c-route { color: var(--link); }
-:is(#c-3d, #c-lang) { font-size: 15px; font-weight: 600; letter-spacing: -.01em; } #c-north { touch-action: none; cursor: grab; perspective: 60px; } #c-north:active { cursor: grabbing; } #c-north svg { transition: none; }
+#c-3d { font-size: 15px; font-weight: 600; letter-spacing: -.01em; } #c-north { touch-action: none; cursor: grab; perspective: 60px; } #c-north:active { cursor: grabbing; } #c-north svg { transition: none; }
 /* shown while following a bus, over the middle of the visible map; on a narrow one, left of the map buttons */
 #followbar { z-index: 9; top: 16px; left: min((100vw + var(--in-l, 0px) - var(--in-r, 0px)) / 2, 100vw - var(--in-r, 0px) - env(safe-area-inset-right, 0px) - 68px - var(--follow) / 2); width: var(--follow); margin-left: calc(var(--follow) / -2); padding: 5px; border-radius: 17px;
              opacity: 0; visibility: hidden; transform: translate3d(0, -16px, 0) scale(.96); transition: opacity .2s, transform .45s var(--spring), left .5s var(--spring), visibility 0s .45s; }
 #followbar.on { opacity: 1; visibility: visible; transform: none; transition: opacity .25s, transform .45s var(--spring), left .5s var(--spring); }
 #followbar .seg { border-radius: 12px; } #followbar .seg button { border-radius: 10px; padding: 7px 8px; white-space: nowrap; }
-#opts { right: 70px; bottom: calc(16px + var(--in-b, 0px)); width: min(416px, calc(100vw - 76px)); max-height: calc(100dvh - 32px); overflow-y: auto; padding: 12px; border-radius: 20px; transform-origin: calc(100% + 30px) calc(100% - 130px);
-        opacity: 0; visibility: hidden; transform: translate3d(calc(-1 * var(--in-r, 0px)), 0, 0) scale(.9); transition: opacity .18s, transform .35s var(--spring), visibility 0s .35s; }
-#opts.on { opacity: 1; visibility: visible; transform: translate3d(calc(-1 * var(--in-r, 0px)), 0, 0); transition: opacity .18s, transform .35s var(--spring); }
-/* where every part of the map comes from: opens from the (i) button at the bottom right, like Map options */
-#srcs { right: 70px; bottom: calc(16px + var(--in-b, 0px)); width: 360px; max-height: calc(100vh - 32px - var(--in-b, 0px)); overflow-y: auto; overscroll-behavior: contain; padding: 12px 14px 6px;
-        border-radius: 20px; scrollbar-width: thin; transform-origin: calc(100% + 30px) calc(100% - 22px);
-        opacity: 0; visibility: hidden; transform: translate3d(calc(-1 * var(--in-r, 0px)), 0, 0) scale(.9); transition: opacity .18s, transform .35s var(--spring), visibility 0s .35s; }
-#srcs.on { opacity: 1; visibility: visible; transform: translate3d(calc(-1 * var(--in-r, 0px)), 0, 0); transition: opacity .18s, transform .35s var(--spring); }
-#srcs h2 { margin: 0 2px 6px; } #srcs h2 small { display: block; margin-top: 1px; font-size: 12px; font-weight: 400; letter-spacing: 0; color: var(--ink2); }
+/* Settings (owner's pick, 2027-01-02): on a phone one card with everything in it, on a computer a window with tabs. The map behind it is dimmed; while the guide shows something in it, the guide does the dimming */
+#opts { position: fixed; inset: 0; z-index: 30; display: flex; align-items: flex-end; justify-content: center; padding: 16px max(8px, env(safe-area-inset-right, 0px)) max(8px, env(safe-area-inset-bottom, 0px)) max(8px, env(safe-area-inset-left, 0px)); background: rgba(0, 0, 0, .42); outline: 0;
+        opacity: 0; visibility: hidden; transition: opacity .2s, visibility 0s .2s; }
+#opts.on { opacity: 1; visibility: visible; transition: opacity .2s; } body:has(#guide[open]) #opts { background: none; }
+#opts .win { display: flex; width: min(520px, 100%); max-height: 100%; border-radius: 24px; background: var(--ground); box-shadow: var(--shadow); overflow: hidden; transform: translate3d(0, 40px, 0); transition: transform .4s var(--spring); } #opts.on .win { transform: none; }
+#opts nav, #opts .r .w { display: none; } #opts .in { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+#opts header { display: flex; align-items: center; gap: 10px; padding: 14px 14px 0 20px; } #opts h2 { flex: 1; margin: 0; font-size: 21px; line-height: 1.3; letter-spacing: -.02em; } #opts .round { position: relative; width: 34px; height: 34px; } #opts .round::before { content: ""; position: absolute; inset: -6px; }
+#opts .scroll { padding: 8px 14px 16px; } #opts h3 { margin: 14px 6px 6px; font-size: 13px; line-height: 1.4; font-weight: 600; color: var(--ink2); } #opts section:first-child > h3 { margin-top: 2px; } #opts .g { border-radius: 16px; background: var(--card); overflow: hidden; }
+#opts[data-tab="sources"] [data-page]:not([data-page="sources"]), #opts:not([data-tab="sources"]) :is([data-page="sources"], #optback) { display: none; } #opts[data-tab="sources"] header { padding-left: 14px; }
+#opts .r { position: relative; display: flex; align-items: center; gap: 12px; width: 100%; min-height: 51px; padding: 7px 14px; text-align: left; color: inherit; text-decoration: none; transition: background .18s; } #opts :is(button, a).r:hover { background: var(--press); } #opts .r:focus-visible { outline-offset: -3px; border-radius: 16px; }
+#opts .r + .r::before { content: ""; position: absolute; left: 58px; right: 0; top: 0; height: 1px; background: var(--line); }
+#opts .r > u { display: grid; place-items: center; width: 32px; height: 32px; flex: none; border-radius: 9px; background: var(--accent); color: #fff; } #opts .r > span { flex: 1; min-width: 0; } #opts .r b { display: block; font-size: 15px; line-height: 1.3; font-weight: 500; } #opts .r small { display: block; font-size: 12px; line-height: 15px; color: var(--ink2); }
+#opts .go { flex: none; color: var(--quiet); } #opts .more { color: var(--warn) !important; } #opts .b, #opts [data-on="1"] .n, #opts .r:not([data-on="1"]) .y, #opts [data-busy] :is(.y, .n) { display: none !important; } #opts [data-busy] .b { display: block !important; }
+.sw { position: relative; flex: none; width: 46px; height: 28px; border-radius: 14px; background: color-mix(in srgb, var(--ink) 20%, transparent); transition: background .25s; } .sw::after { content: ""; position: absolute; left: 3px; top: 3px; width: 22px; height: 22px; border-radius: 50%; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, .25); transition: transform .3s var(--spring); }
+[aria-checked="true"] > .sw { background: var(--accent); } [aria-checked="true"] > .sw::after { transform: translateX(18px); }
+#opts .seg { flex: none; } #opts .seg button { min-height: 28px; padding: 5px 11px; font-size: 12.5px; white-space: nowrap; } #opts .seg button.on { background: var(--accent); color: #fff; box-shadow: none; }
+@media (max-width: 359px) { #opts header { padding-inline: 16px 10px; } #opts .scroll { padding-inline: 8px; } #opts .r { gap: 9px; padding-inline: 10px; } #opts .r > u { width: 28px; height: 28px; } #opts .r + .r::before { left: 47px; } #opts .seg button { padding-inline: 8px; } }
+@media (max-width: 300px) { #opts .r > u { display: none; } #opts .r + .r::before { left: 10px; } }      /* a folded phone: the words need the room */
+/* room for the window with tabs: the same line as `wide` in app.ts */
+@media (min-width: 761px) and (min-height: 481px) {
+  #opts { align-items: center; padding: 16px; } #opts .win { width: 740px; height: 480px; transform: scale(.96); }
+  #opts nav { display: block; flex: none; width: 220px; padding: 18px 12px; background: var(--fill); overflow-y: auto; } #opts nav h2 { margin: 0 8px 14px; }
+  #opts nav button { display: flex; align-items: center; gap: 10px; width: 100%; padding: 10px; border-radius: 12px; font-size: 14.5px; font-weight: 500; text-align: left; transition: background .18s; } #opts nav button:hover { background: var(--press); } #opts nav button[aria-current] { background: var(--accent); color: #fff; }
+  #opts header { padding: 16px 16px 0 20px !important; } #optback, #tosrcs { display: none !important; } #opts .r .w { display: block; }
+  #opts[data-tab="general"] [data-page]:not([data-page="general"]), #opts[data-tab="map"] [data-page]:not([data-page="map"]), #opts[data-tab="about"] [data-page]:not([data-page="about"]), #opts :is([data-page="general"], [data-page="about"]) > h3 { display: none; } #opts [data-page="map"] > h3:first-child { margin-top: 2px; }
+}
+/* where every part of the map comes from: a page of Settings */
 #srcs ul { margin: 0; padding: 0; list-style: none; }
-#srcs a { overflow-wrap: anywhere; } #srcs li { display: grid; grid-template-columns: 118px minmax(0, 1fr); column-gap: 10px; padding: 7px 2px; border-top: 1px solid var(--line); font-size: 12.5px; line-height: 1.35; }
+#srcs a { overflow-wrap: anywhere; } #srcs .g { padding: 3px 14px; } #srcs li + li { border-top: 1px solid var(--line); } #srcs li { display: grid; grid-template-columns: 118px minmax(0, 1fr); column-gap: 12px; padding: 8px 0; font-size: 12.5px; line-height: 1.35; }
 #srcs .k { grid-row: span 3; color: var(--ink2); } #srcs b { font-weight: 600; } #srcs .n { color: var(--ink2); font-size: 11.5px; }
 #srcs em { display: inline-block; margin-right: 5px; padding: 0 5px; border-radius: 5px; background: var(--fill); color: var(--ink2); font-style: normal; font-size: 10.5px; font-weight: 600; }
 #srcs em.of { background: var(--rainbg); color: var(--rainink); } #srcs em.un { background: color-mix(in srgb, var(--moderate) 16%, transparent); color: var(--warn); } /* .os (open source): the plain grey */
@@ -418,16 +435,7 @@ body.img #side2 { opacity: 1; visibility: visible; transform: none; transition: 
 .seg button { flex: 1; padding: 6px 12px; border-radius: 8px; font-size: 13px; font-weight: 500; transition: background .25s, box-shadow .25s; }
 .seg button.on { background: var(--seg); box-shadow: 0 1px 4px rgba(0, 0, 0, .14); }
 #imgtabs { background: rgba(29, 29, 31, .07); border-radius: 16px; } #imgtabs button { border-radius: 14px; padding: 5px 10px; } #imgtabs .on { background: #fff; }
-#opts #lang { margin: 8px 0; } .hello .langs { margin-bottom: 18px; }
-/* Map options: a name with a line that says what is chosen, and its two choices. The chosen one is solid blue in this card (owner's pick) */
-.pr { display: grid; grid-template-columns: minmax(0, 1fr) 192px; align-items: center; gap: 12px; padding: 8px 4px; } .pr + .pr { border-top: 1px solid var(--line); }
-.pr b { display: block; font-size: 15px; font-weight: 400; } .pr small { display: block; font-size: 12px; line-height: 15px; color: var(--ink2); } .pr[data-on="1"] .n, .pr:not([data-on="1"]) .y { display: none; }
-.pr .more { color: var(--warn); } .pr .b, .pr[data-busy] :is(.y, .n) { display: none; } .pr[data-busy] .b { display: block; }
-.pr .seg button { flex: 1 0 auto; padding: 6px 8px; font-size: 12.5px; white-space: nowrap; } #opts .seg button.on { background: var(--accent); color: #fff; box-shadow: none; }
-@media (max-width: 900px) and (max-height: 600px) { #opts { width: min(352px, calc(100vw - 76px)); } }      /* a phone on its side: clear of the side panel */
-@media (max-width: 460px) { .pr { grid-template-columns: 1fr; gap: 6px; } .pr > span { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; } .pr small { text-align: right; } }      /* no room side by side */
-#again, #git { display: grid; place-items: center; width: 100%; height: 40px; border-top: 1px solid var(--line); color: var(--link); font-size: 14px; text-decoration: none; } #again { margin-top: 2px; }
-#theme, #lang, #git { display: none; }                    /* they have their own buttons on the map, except on a small screen (below) */
+.hello .langs { margin-bottom: 18px; }
 
 /* ---------- the first visit (guide.ts) ---------- */
 /* the card behind "Live, about a minute behind" */
@@ -516,7 +524,7 @@ body.img #side2 { opacity: 1; visibility: visible; transform: none; transition: 
   .head { padding: 4px 18px 12px; } h1 { font-size: 22px; } .search { margin-top: 12px; }
   #side2 { z-index: 20; left: 8px; width: auto !important; }
   #wxtime button { padding: 5px 9px; }
-  #controls { right: 8px; } #opts, #srcs { right: 60px; } #opts { bottom: min(16px + var(--in-b, 0px), max(8px, 100dvh - 528px)); } :is(#opts, #srcs) { background: var(--ground); } #wxbar b { font-size: 14px; } #srcs { width: min(360px, calc(100vw - 76px)); } #srcs li { grid-template-columns: 90px minmax(0, 1fr); }
+  #controls { right: 8px; } #wxbar b { font-size: 14px; } #srcs li { grid-template-columns: 90px minmax(0, 1fr); }
 }
 @media (max-width: 760px) { body.hide1 #followbar { top: 64px; } }      /* under the "show the panel" pill */
 @media (max-width: 310px) { h1 { font-size: 19px; } .acts .pill { padding-inline: 11px; font-size: 13.5px; white-space: nowrap; } }      /* a folded phone */
@@ -524,9 +532,7 @@ body.img #side2 { opacity: 1; visibility: visible; transform: none; transition: 
 @media (max-width: 380px) { #side > .view[data-art="home"] { --at: 46px; --aw: 70px; --ah: 60px; --room: 84px; } }      /* the narrowest phones */
 @media (max-width: 760px) and (max-height: 900px) and (pointer: coarse), (max-height: 480px) and (pointer: coarse) { .ctl:has(#c-in) { display: none; } }      /* a short phone, or one on its side: no room for every button, and fingers can pinch */
 @media (max-width: 480px) and (max-height: 639px) { #controls { gap: 6px; bottom: calc(8px + var(--in-b, 0px)); } .ctl :is(button, a) { height: 38px; } }
-@media (min-width: 481px) and (max-width: 760px) and (max-height: 480px) { :root { --gap: 8px; --side: max(304px, 50vw); } h1 { font-size: 22px; } .head { padding: 8px 18px 12px; } .search { margin-top: 10px; } #side .head h1 { min-height: 52px; } #side .view.top h1 { min-height: 78px; } #side > .view[data-art="stop"] { --aw: 70px; --ah: 60px; --room: 80px; } #side > .view[data-art="trip"] { --aw: 90px; --ah: 60px; } #side > .view[data-art="home"] { --aw: 70px; --ah: 60px; --room: 84px; } #controls { right: calc(8px + env(safe-area-inset-right, 0px)); bottom: 8px; gap: 8px; } #opts, #srcs { right: 60px; bottom: 8px; max-height: calc(100dvh - 16px); background: var(--ground); } #followbar .seg button { padding-inline: 3px; } .tipcard { width: calc(100vw - var(--side) - 52px); padding: 13px 14px 8px 15px; } .tipcard p { font-size: 13.5px; line-height: 1.35; } }      /* a small phone on its side: half panel, half map */
-@media (max-width: 480px), (max-width: 760px) and (min-height: 481px) { #opts { top: 10px; bottom: auto; max-height: calc(100dvh - 20px); } }      /* a phone: over the panel too, all rows in view */
-@media (max-width: 760px), (max-height: 600px) { #c-lang, #c-theme, .ctl:has(#c-git) { display: none; } .ctl #c-opts { border-top: 0; } #theme { display: flex; } #lang { display: block; } #git { display: flex; align-items: center; justify-content: center; gap: 7px; } #git svg { width: 17px; height: 17px; } }      /* no room for more buttons: language, theme and GitHub are in Map options */
+@media (min-width: 481px) and (max-width: 760px) and (max-height: 480px) { :root { --gap: 8px; --side: max(304px, 50vw); } h1 { font-size: 22px; } .head { padding: 8px 18px 12px; } .search { margin-top: 10px; } #side .head h1 { min-height: 52px; } #side .view.top h1 { min-height: 78px; } #side > .view[data-art="stop"] { --aw: 70px; --ah: 60px; --room: 80px; } #side > .view[data-art="trip"] { --aw: 90px; --ah: 60px; } #side > .view[data-art="home"] { --aw: 70px; --ah: 60px; --room: 84px; } #controls { right: calc(8px + env(safe-area-inset-right, 0px)); bottom: 8px; gap: 8px; } #followbar .seg button { padding-inline: 3px; } .tipcard { width: calc(100vw - var(--side) - 52px); padding: 13px 14px 8px 15px; } .tipcard p { font-size: 13.5px; line-height: 1.35; } }      /* a small phone on its side: half panel, half map */
 #wxtime.slim .lead { font-size: 0; gap: 0; padding-right: 6px; } #wxtime.slim button { padding: 5px 7px; }      /* short of room: only the icon */
 @media (max-width: 1100px) { #side2 { z-index: 20; background: var(--ground); } }      /* no room beside the list: the route map lies over the map (app.ts, `tight`), solid so the blue under it doesn't shine through */
 /* fingers: a bigger area to hit around the small round buttons, and text fields large enough that iOS doesn't zoom in on them */

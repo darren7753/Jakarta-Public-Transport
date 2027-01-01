@@ -1,11 +1,10 @@
 // What each round button on the right does, on a small card beside it (owner's pick, 2026-12-29): a name, and a line where the name alone
-// says too little. For the mouse and the keyboard; a finger has nothing to hover with. GitHub's card is blue and asks for a star.
+// says too little. For the mouse and the keyboard; a finger has nothing to hover with.
 import { onLang, tr } from "./lang.js";
-const STAR = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 1.800l2.500 5.200 5.700.8-4.100 4 1 5.700-5.100-2.700-5.100 2.700 1-5.700-4.100-4 5.700-.8z"/></svg>';
 const column = document.getElementById("controls"), box = document.createElement("div");
 box.id = "label";
 box.setAttribute("aria-hidden", "true"); // the buttons carry their own names for screen readers
-// One tip beside Map options for someone who skipped the welcome screen: the guide is in there (owner's pick, 2026-12-29). It can only come
+// One tip beside Settings for someone who skipped the welcome screen: the guide is in there (owner's pick, 2026-12-29). It can only come
 // right after that Skip, so once per browser. It leaves with a press on it, or as soon as something else is opened.
 let tour = null;
 export function showTour(open) {
@@ -24,7 +23,7 @@ export function showTour(open) {
     };
     const end = () => { if (tour !== el)
         return; tour = null; el.classList.remove("on"); setTimeout(() => el.remove(), 300); document.removeEventListener("click", away); removeEventListener("resize", place); };
-    const away = (e) => { const b = e.target.closest("button, a, input"); if (b && !el.contains(b) && !["c-in", "c-out", "c-lang", "c-theme"].includes(b.id))
+    const away = (e) => { const b = e.target.closest("button, a, input"); if (b && !el.contains(b) && !["c-in", "c-out"].includes(b.id))
         end(); };
     el.onclick = e => { const b = e.target.closest("button"); if (!b)
         return; end(); if (b.className === "go")
@@ -43,11 +42,7 @@ export function initLabels(now) {
         "c-3d": () => now.tilted() ? [tr("Flat map", "Peta datar"), tr("Straight from above", "Dilihat tepat dari atas")] : [tr("3D view", "Tampilan 3D"), tr("Tilt the map, raise the buildings.<br>Right-click and drag to turn it", "Miringkan peta, munculkan gedung.<br>Klik kanan lalu geser untuk memutar")],
         "c-north": () => [tr("Compass", "Kompas"), tr("Click to face north. To turn the map,<br>drag this, or right-click and drag the map", "Klik untuk ke utara. Untuk memutar peta,<br>geser ini, atau klik kanan lalu geser peta")],
         "c-in": () => [tr("Zoom in", "Perbesar")], "c-out": () => [tr("Zoom out", "Perkecil")],
-        "c-lang": () => [tr("Switch to Indonesian", "Ganti ke bahasa Inggris")],
-        "c-theme": () => now.dark() ? [tr("Light mode", "Mode terang"), tr("Easier to read in daylight", "Lebih jelas di siang hari")] : [tr("Dark mode", "Mode gelap"), tr("Easier on the eyes at night", "Lebih nyaman di malam hari")],
-        "c-opts": () => [tr("Map options", "Opsi peta"), tr("Buses, stops, cameras, weather", "Bus, halte, kamera, cuaca")],
-        "c-src": () => [tr("Sources", "Sumber data"), tr("Where the map's data comes from", "Asal data di peta ini")],
-        "c-git": () => [tr("Like this map? Give it a star", "Suka peta ini? Beri bintang"), tr("It's free, and helps others<br>find this map on GitHub", "Gratis, dan membantu orang lain<br>menemukan peta ini di GitHub")],
+        "c-opts": () => [tr("Settings", "Pengaturan"), tr("The map, language, dark mode", "Peta, bahasa, mode gelap")],
     };
     let at = null, timer = 0;
     const hide = () => { clearTimeout(timer); at = null; box.classList.remove("on"); };
@@ -57,9 +52,8 @@ export function initLabels(now) {
             hide();
             return;
         }
-        const [name, line] = says[b.id](), star = b.id === "c-git", html = `${star ? STAR : ""}<span><b>${name}</b>${line ? `<small>${line}</small>` : ""}</span>`;
+        const [name, line] = says[b.id](), html = `<span><b>${name}</b>${line ? `<small>${line}</small>` : ""}</span>`;
         at = b;
-        box.classList.toggle("star", star);
         if (box._h !== html) {
             box._h = html;
             box.innerHTML = html;
@@ -84,7 +78,7 @@ export function initLabels(now) {
     column.addEventListener("pointerdown", e => { if (buttonOf(e)?.id === "c-north")
         hide(); }); // it is being turned
     column.addEventListener("click", e => { const b = buttonOf(e); if (b && b === at)
-        show(b); }); // it may do something else now: 3D is 2D, dark is light
+        show(b); }); // it may do something else now: 3D is 2D
     column.addEventListener("focusin", e => { const b = buttonOf(e); if (b?.matches(":focus-visible"))
         show(b); });
     column.addEventListener("focusout", hide);
