@@ -26,7 +26,6 @@ On a public server, put a web server with https in front (the app itself only an
 To rebuild the generated files:
 
 ```bash
-uv run build_route_colours.py  # refresh the route colours from transjakarta.co.id/rute
 uv run build_web_data.py       # after putting a fresh GTFS feed in gtfs_raw/extracted/
 uv run build_cctv.py           # refresh the camera list
 uv run build_weather.py        # refresh the weather places (rarely needed)
@@ -58,8 +57,7 @@ There are two kinds of data. **Streaming:** bus positions, polled from the TiJe 
 flowchart LR
     subgraph sources["Sources"]
         MQ["TiJe app API (REST)<br/>~3,800 buses,<br/>polled in 2 km circles"]
-        GT["Transjakarta GTFS<br/>routes, stops, trips, shapes"]
-        RC["transjakarta.co.id/rute<br/>route colours"]
+        GT["Transjakarta GTFS<br/>routes, stops, trips, shapes, colours"]
         CC["Camera lists<br/>Pemprov DKI, Bina Marga, BPJT"]
         OSM["OpenStreetMap<br/>street names, footpaths, places"]
         BM["BMKG open data<br/>forecasts + warnings"]
@@ -68,7 +66,6 @@ flowchart LR
     end
 
     subgraph batch["Batch build, Python"]
-        B0["build_route_colours.py"]
         B1["build_web_data.py"]
         B2["build_cctv.py"]
         B3["build_weather.py"]
@@ -77,7 +74,7 @@ flowchart LR
     end
 
     subgraph files["Static files"]
-        F1[("data.json, shapes.json<br/>241 routes · 694 trips")]
+        F1[("data.json, shapes.json<br/>242 routes · 697 trips")]
         F2[("cctv.json<br/>463 camera spots")]
         F3[("weather.json<br/>~600 places")]
         F4[("walk.bin, plan.json, places.json<br/>paths, walks between stops,<br/>~77,000 names")]
@@ -96,7 +93,6 @@ flowchart LR
 
     MQ --> SUB --> API
     BM --> FW --> API
-    RC --> B0 --> B1
     GT --> B1 --> F1
     CC --> B2
     OSM --> B2 --> F2
@@ -117,7 +113,7 @@ flowchart LR
     classDef data fill:#e6f0ff,stroke:#0060af,color:#222
     classDef live fill:#e3f6e8,stroke:#2e9d4f,color:#222
     class MQ,GT,CC,OSM,BM,WL,OV src
-    class B0,B1,B2,B3,B4,B5 job
+    class B1,B2,B3,B4,B5 job
     class F1,F2,F3,F4,F5 data
     class SUB,FW,API,APP live
 ```
@@ -156,8 +152,7 @@ sequenceDiagram
 
 | Script | Input | What it does | Output |
 |---|---|---|---|
-| `build_route_colours.py` | transjakarta.co.id/rute | Reads the colour Transjakarta gives each route on its own route page. The GTFS colours are partly wrong (corridor 7 brown instead of pink, Mikrotrans dark blue instead of cyan) | `route_colours.json` |
-| `build_web_data.py` | Transjakarta GTFS, `route_colours.json` | Joins routes, trips, stops, shapes and frequencies; thins shapes to ~12 m spacing; colours each route as on Transjakarta's site (GTFS colour if it isn't there) | `web/data.json`, `web/shapes.json` |
+| `build_web_data.py` | Transjakarta GTFS | Joins routes, trips, stops, shapes and frequencies; thins shapes to ~12 m spacing; keeps the GTFS's route colours | `web/data.json`, `web/shapes.json` |
 | `build_cctv.py` | Camera lists, OpenStreetMap, `cctv_places.json`, `cctv_review.json` | Keeps outdoor cameras within 30 m of a route **and** on the route's own street, groups views into spots, attaches the city's and the toll operators' streams | `web/cctv.json` |
 | `build_weather.py` | Region codes, BMKG | Finds every kelurahan in a kecamatan near a stop, in Jakarta and the 8 cities around it, with BMKG's position for each | `web/weather.json` |
 | `build_trip.py` | OpenStreetMap (all of Java, from Geofabrik), GTFS | Turns every walkable street and path near a stop into a small graph (3 MB), finds where each stop meets it and which stops are close enough to change between, and lists ~77,000 names to search for | `web/walk.bin`, `web/plan.json`, `web/places.json` |
@@ -197,8 +192,8 @@ Start Windows.bat     the same on Windows
 live_server.py        TiJe API poller (MQTT as a backup), BMKG worker, Molecool camera tokens and HTTP API (Python standard library + paho-mqtt + certifi)
 net.py                Web requests that skip an address that does not answer (used by the server and the Molecool sign-in)
 molecool_login.py     Molecool QR sign-in, so camera streams play direct, and the background job that keeps it signed in (Mac)
-build_route_colours.py  transjakarta.co.id/rute → route_colours.json
-build_web_data.py     GTFS + route colours → web/data.json, web/shapes.json
+build_route_colours.py  transjakarta.co.id/rute → route_colours.json (only to compare; the map uses the GTFS's colours)
+build_web_data.py     GTFS → web/data.json, web/shapes.json
 build_cctv.py         camera lists + OpenStreetMap + cctv_places.json + cctv_review.json → web/cctv.json
 cctv_places.json      names and positions of the Molecool and city cameras, whose own pages give none
 cctv_review.json      what each camera really shows, found by looking at its picture

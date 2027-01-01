@@ -855,7 +855,7 @@ function openMap(id: string | null, index = 0): Promise<void> {
   paintMode();
   if (!id || shownMode() === "live") { if (imageFor !== id) imageFor = image = null; layout(false); return Promise.resolve(); }
   if (id === imageFor && index === imageIndex && image) { layout(false); return Promise.resolve(); }
-  imageFor = id; imageIndex = index; image = null;
+  imageFor = id; imageIndex = index; image = null; paintMode();
   const list = pictures(), tabs = $("imgtabs"), im = new Image(); im.src = "/route-images/" + encodeURIComponent(list[index].file);
   let late = false;                                      // slow picture: the panel opens with the loading line in it, and the camera goes first
   const ready = im.decode().then(() => {
@@ -870,6 +870,8 @@ function openMap(id: string | null, index = 0): Promise<void> {
 }
 const mapAlt = (id: string) => tr("Official map of route ", "Peta resmi rute ") + routeById.get(id)!.short;
 function paintMode() {
+  const old = route && shownMode() === "original" ? pictures()[imageIndex]?.old : ""; $("oldcode").hidden = !old;
+  if (old) $("oldcode").textContent = tr(`This picture still has the old code (${old})`, `Gambar masih memakai kode lama (${old})`);
   $("mapmode").querySelectorAll("button").forEach(b => {
     const on = b.dataset.v === shownMode(); b.classList.toggle("on", on); b.setAttribute("aria-pressed", String(on));
     if (b.dataset.v === "original") { b.disabled = !!route && !pictures().length; b.title = b.disabled ? tr("There is no official map for this route", "Tidak ada peta resmi untuk rute ini") : ""; }

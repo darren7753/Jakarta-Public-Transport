@@ -47,6 +47,7 @@ MAX_M = 30                      # how close to a route a camera must be (the own
 SPOT_M = 25                     # cameras closer than this are views of one spot
 TOLL_ROUTES = {"Royaltrans", "Transjabodetabek"}         # the only services that drive on toll roads; elsewhere a toll camera
                                                          # near a route is usually on the elevated road above it
+TOLL_TOO = {"8P", "1X", "7X"}                             # city routes since 2 January 2027, on the same toll roads as before (D21, S21, S22)
 
 # metres around Jakarta, the same sums as web/road.js
 X = lambda lon: (lon - 106.8) * 110600
@@ -207,7 +208,7 @@ for c in cams:
     if c["id"].startswith("jakcctv-") and not direct_url(c["id"]):
         why["no longer on the city's page"] += 1; continue
     if c.get("url"):                                         # a toll road camera
-        rs = {r for r in rs if rtype[r] in TOLL_ROUTES}
+        rs = {r for r in rs if rtype[r] in TOLL_ROUTES or r in TOLL_TOO}
         if not rs:
             why["toll road above a street route"] += 1; continue
     kept.append({**c, "routes": rs, "x": X(lon), "y": Y(lat)})

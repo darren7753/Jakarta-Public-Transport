@@ -63,6 +63,7 @@ try { if (localStorage.getItem("tj.theme") === "dark") document.documentElement.
   <ul id="legend" aria-label="What the symbols mean"></ul>
   <div id="line"></div>
   <div id="steps" aria-label="The steps of your trip"></div>
+  <p id="oldcode" hidden></p>
   <div id="imgbox"><img id="routeimg" alt="" draggable="false"></div>
   <div id="imgbar">
     <span id="imgtabs" class="seg" hidden></span>
@@ -94,10 +95,9 @@ try { if (localStorage.getItem("tj.theme") === "dark") document.documentElement.
   <h2>Sources<small>Where every part of this map comes from</small></h2>
   <ul>
     <li><span class="k">Live buses</span><b>Transjakarta (MQTT streaming, REST fallback)</b><span class="n"><em class="un">Unofficial</em>Live</span><a href="https://transjakarta.co.id/" target="_blank" rel="noopener">transjakarta.co.id</a></li>
-    <li><span class="k">Routes, stops, schedule</span><b>Transjakarta GTFS</b><span class="n"><em class="of">Official</em>Version of 20 Nov 2026<br>© 2026 PT Transportasi Jakarta<br><a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, adapted for this map</span><a href="https://gtfs.transjakarta.co.id/" target="_blank" rel="noopener">gtfs.transjakarta.co.id</a></li>
+    <li><span class="k">Routes, stops, schedule, colours</span><b>Transjakarta GTFS</b><span class="n"><em class="of">Official</em>Version of 1 Jan 2027<br>© 2026 PT Transportasi Jakarta<br><a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>, adapted for this map</span><a href="https://gtfs.transjakarta.co.id/" target="_blank" rel="noopener">gtfs.transjakarta.co.id</a></li>
     <li><span class="k">Fares</span><b>Transjakarta, Dishub and JakLingko</b><span class="n"><em class="of">Official</em>Copy of 30 Dec 2026</span><a href="https://www.instagram.com/p/Dhe0-X0GsvU/" target="_blank" rel="noopener">instagram.com/pt_transjakarta</a><a href="https://jaklingkoindonesia.co.id/simulasi-tarif" target="_blank" rel="noopener">jaklingkoindonesia.co.id</a><a href="https://dishub.jakarta.go.id/dekat-bersahabat-jauh-lebih-hemat-tarif-integrasi-transum-jakarta-rp250-per-kilometer-maksimal-rp10-000/" target="_blank" rel="noopener">dishub.jakarta.go.id</a></li>
-    <li><span class="k">Route colours</span><b>Transjakarta</b><span class="n"><em class="of">Official</em>Copy of 17 Dec 2026</span><a href="https://transjakarta.co.id/rute" target="_blank" rel="noopener">transjakarta.co.id/rute</a></li>
-    <li><span class="k">Official route maps</span><b>Transjakarta</b><span class="n"><em class="of">Official</em>Copy of 17 Dec 2026</span><a href="https://transjakarta.co.id/rute" target="_blank" rel="noopener">transjakarta.co.id/rute</a></li>
+    <li><span class="k">Official route maps</span><b>Transjakarta</b><span class="n"><em class="of">Official</em>Copy of 2 Jan 2027</span><a href="https://transjakarta.co.id/rute" target="_blank" rel="noopener">transjakarta.co.id/rute</a></li>
     <li><span class="k">Bus types</span><b>Wikipedia, Commons photos &amp; Damri</b><span class="n"><em class="os">Open source</em>Copy of 17 Dec 2026</span><a href="https://id.wikipedia.org/wiki/Armada_Transjakarta" target="_blank" rel="noopener">id.wikipedia.org</a></li>
     <li><span class="k">Traffic cameras, DKI</span><b>Pemprov DKI Jakarta</b><span class="n"><em class="of">Official</em>Live</span><a href="https://jakcctv.jakarta.go.id/publik" target="_blank" rel="noopener">jakcctv.jakarta.go.id</a></li>
     <li><span class="k">Traffic cameras, Bali Tower</span><b>Molecool</b><span class="n"><em class="of">Account</em>Live</span><a href="https://molecool.id/live-cctv" target="_blank" rel="noopener">molecool.id</a></li>

@@ -1412,6 +1412,7 @@ function openMap(id, index = 0) {
     imageFor = id;
     imageIndex = index;
     image = null;
+    paintMode();
     const list = pictures(), tabs = $("imgtabs"), im = new Image();
     im.src = "/route-images/" + encodeURIComponent(list[index].file);
     let late = false; // slow picture: the panel opens with the loading line in it, and the camera goes first
@@ -1437,6 +1438,10 @@ function openMap(id, index = 0) {
 }
 const mapAlt = (id) => tr("Official map of route ", "Peta resmi rute ") + routeById.get(id).short;
 function paintMode() {
+    const old = route && shownMode() === "original" ? pictures()[imageIndex]?.old : "";
+    $("oldcode").hidden = !old;
+    if (old)
+        $("oldcode").textContent = tr(`This picture still has the old code (${old})`, `Gambar masih memakai kode lama (${old})`);
     $("mapmode").querySelectorAll("button").forEach(b => {
         const on = b.dataset.v === shownMode();
         b.classList.toggle("on", on);

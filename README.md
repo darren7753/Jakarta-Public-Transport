@@ -91,9 +91,8 @@ Live buses need one extra file, because their feed isn't published for public us
 | Data | Source | Type |
 |---|---|---|
 | Live bus positions | Transjakarta (MQTT streaming, REST fallback) | Unofficial |
-| Routes, stops, schedule | [Transjakarta GTFS](https://gtfs.transjakarta.co.id), © 2026 PT Transportasi Jakarta ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)) | Official |
+| Routes, stops, schedule, colours | [Transjakarta GTFS](https://gtfs.transjakarta.co.id), © 2026 PT Transportasi Jakarta ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)) | Official |
 | Fares | [Transjakarta](https://www.instagram.com/p/Dhe0-X0GsvU/) and [Dishub DKI Jakarta](https://dishub.jakarta.go.id/dekat-bersahabat-jauh-lebih-hemat-tarif-integrasi-transum-jakarta-rp250-per-kilometer-maksimal-rp10-000/), from 2 January 2027; the fares before that from the GTFS; prices of every route and the rules for changing checked against [JakLingko](https://jaklingkoindonesia.co.id/simulasi-tarif) | Official |
-| Route colours | [Transjakarta route page](https://transjakarta.co.id/rute) | Official |
 | Bus types per hull number | [Wikipedia: Armada Transjakarta](https://id.wikipedia.org/wiki/Armada_Transjakarta), checked against [en.wikipedia](https://en.wikipedia.org/wiki/Transjakarta), [Wikimedia Commons](https://commons.wikimedia.org/wiki/Category:Transjakarta) photos and Damri's delivery counts | Open |
 | Traffic cameras, DKI | [Pemprov DKI Jakarta](https://jakcctv.jakarta.go.id/publik) | Official |
 | Traffic cameras, Bali Tower | [Molecool](https://molecool.id/live-cctv) (with an account) | Operator |

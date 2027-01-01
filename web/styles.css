@@ -295,6 +295,7 @@ body.img #side2 { opacity: 1; visibility: visible; transform: none; transition: 
 #legend .cap { width: 32px; height: 24px; border-radius: 8px; box-shadow: 0 0 0 2.500px var(--c); } #legend .flow { width: 14px; height: 28px; }
 #side2[data-mode="live"] #imgbox, #side2[data-mode="live"] #imgbar, #side2[data-mode="original"] #line, #side2[data-mode="original"] #legend { opacity: 0; visibility: hidden; }
 #imgbox { overflow: hidden; touch-action: none; background: #fff; }
+#oldcode { position: absolute; inset: 56px 0 auto; height: 32px; margin: 0; padding: 0 14px; font-size: 12px; line-height: 30px; white-space: nowrap; color: var(--ink2); } #oldcode:not([hidden]) + #imgbox { top: 88px; }
 #imgbox.zoomed { cursor: grab; } #imgbox.panning { cursor: grabbing; }
 #routeimg { position: absolute; left: 0; top: 0; max-width: none; transform-origin: 0 0; user-select: none; -webkit-user-drag: none; will-change: transform; }
 

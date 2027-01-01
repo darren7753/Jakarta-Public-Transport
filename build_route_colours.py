@@ -1,9 +1,10 @@
 """Route colours as Transjakarta shows them on transjakarta.co.id/rute -> route_colours.json.
 
-Usage: uv run build_route_colours.py     then  uv run build_web_data.py  to use them
+Usage: uv run build_route_colours.py
 
-The GTFS colours are partly wrong (corridor 7 brown instead of pink, Mikrotrans dark blue instead of cyan), so the map uses
-the colour of each route's number badge on Transjakarta's own route page instead. That page loads each group of routes
+Not used by the map since 2 January 2027: it shows the GTFS's own colours now (build_web_data.py). Kept to compare the two.
+
+That page loads each group of routes
 (BRT, Mikrotrans, Royaltrans, ...) with one POST to /antarmuka, like a browser does: 1 page + 9 small requests, 1 s apart.
 robots.txt there only disallows /aset/ and /berkas/.
 """

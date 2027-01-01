@@ -29,7 +29,7 @@ export interface Schedule {
   box: Box;                                               // the whole network
   shapes?: Shapes;                                        // the roads: web/shapes.json, loaded after the page has opened (undefined until then)
 }
-export type RouteImages = Record<string, { file: string; label: string }[]>;      // web/route_images.json
+export type RouteImages = Record<string, { file: string; label: string; old?: string }[]>;      // web/route_images.json; old: the route's former code, when the picture still shows that one
 
 // ============================== the trip planner's files (build_trip.py) ==============================
 export interface PlanData {                               // web/plan.json; stops go by their place in `stops`

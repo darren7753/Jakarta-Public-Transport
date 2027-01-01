@@ -37,6 +37,9 @@ for r in rows("frequencies.txt"):
 # shapes, thinned: drop points closer than ~12 m to the previous kept one
 shape_pts = defaultdict(list)
 for r in rows("shapes.txt"):
+    if r["shape_pt_lon"] is None:                              # the file of 1 January 2027 ends in a cut-off row
+        print("shapes.txt: skipped a broken row:", r["shape_id"])
+        continue
     shape_pts[r["shape_id"]].append((int(r["shape_pt_sequence"]), float(r["shape_pt_lat"]), float(r["shape_pt_lon"])))
 
 
@@ -79,29 +82,13 @@ for t in trips:
         "freq": freq_by_trip.get(t["trip_id"], []),
     })
 
-# ---- route colours: as Transjakarta shows them on transjakarta.co.id/rute (build_route_colours.py), else the GTFS's ----
-# The GTFS has corridor 7 brown (pink everywhere else) and Mikrotrans dark blue (cyan on the site and at the stops).
+# ---- route colours: the GTFS's own pair (owner, 2 January 2027; the live feed has the same ones) ----
 import re
-
-SITE = Path("route_colours.json")
-site_colour = {}
-if SITE.exists():
-    site_colour = {re.sub(r"[^A-Z0-9]", "", k.upper()): v["color"] for k, v in json.loads(SITE.read_text(encoding="utf-8"))["routes"].items()}
-
-
-def luminance(h):
-    c = [int(h[i:i + 2], 16) / 255 for i in (1, 3, 5)]
-    c = [v / 12.92 if v <= .03928 else ((v + .055) / 1.055) ** 2.4 for v in c]
-    return .2126 * c[0] + .7152 * c[1] + .0722 * c[2]
 
 
 def colours(r):
-    """(fill, text): the site's colour with white or near-black text (whichever reads better), else the GTFS's pair."""
-    fill = site_colour.get(re.sub(r"[^A-Z0-9]", "", r["route_id"].upper()))
-    if not fill:
-        return "#" + (r["route_color"] or "888888"), "#" + (r["route_text_color"] or "000000")
-    lum = luminance(fill)
-    return fill, "#FFFFFF" if 1.05 / (lum + .05) >= (lum + .05) / (luminance("#1D1D1F") + .05) else "#1D1D1F"
+    """(fill, text) as in the GTFS. Its black is written "000000" or just "0"; the page's own near-black stands in for it."""
+    return "#" + (r["route_color"] or "888888").upper().zfill(6), "#FFFFFF" if r["route_text_color"].upper() == "FFFFFF" else "#1D1D1F"
 
 
 shapes = {sid: thin(shape_pts[sid]) for sid in used_shapes}
@@ -132,19 +119,28 @@ print(f"routes={len(out['routes'])} trips={len(trips)} stops={len(out['stops'])}
 # ---- route map images: route_images/manifest.csv -> web/route_images.json  { route_id: [ {file, label}, ... ] } ----
 
 IMG_DIR = Path("route_images")
+# Routes with a new code whose picture still has the old one: shown with a note, until the route page has a picture under the new code.
+# The stops are the same (all 12 trips compared, 2 January 2027).
+OLD_CODE = {"8P": "D21", "1X": "S21", "7X": "S22"}
 if (IMG_DIR / "manifest.csv").exists():
     norm = lambda c: re.sub(r"[^A-Z0-9]", "", c.upper())      # the manifest says JAK01, the GTFS feed says JAK.01
     gtfs_ids = {norm(r["id"]): r["id"] for r in out["routes"]}
-    images, unmatched = {}, []
+    images, unmatched, old = {}, [], {norm(o): n for n, o in OLD_CODE.items()}
     with open(IMG_DIR / "manifest.csv", encoding="utf-8-sig", newline="") as f:
         for row in csv.DictReader(f):
             if row["status"] != "ok" or not (IMG_DIR / row["file"]).exists():
                 continue
-            rid = gtfs_ids.get(norm(row["route_code"]))
+            code = norm(row["route_code"])
+            if code in old and code not in gtfs_ids:
+                images.setdefault(old[code], []).append({"file": row["file"], "label": row["group"], "old": row["route_code"]})
+                continue
+            rid = gtfs_ids.get(code)
             if rid is None:
                 unmatched.append(row["route_code"])
                 continue
             images.setdefault(rid, []).append({"file": row["file"], "label": row["group"]})
+    for rid, lst in images.items():                            # a picture with the new code replaces the old one
+        images[rid] = [i for i in lst if "old" not in i] or lst
     for lst in images.values():                                # same label twice on one route: number them
         if len({i["label"] for i in lst}) < len(lst):
             for n, i in enumerate(lst, 1):
