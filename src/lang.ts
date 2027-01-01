@@ -35,7 +35,7 @@ const PAGE: Record<string, string> = {
   "Transjakarta, Dishub and JakLingko": "Transjakarta, Dishub, dan JakLingko", "Route colours": "Warna rute", "Official route maps": "Peta rute resmi",
   "Bus types": "Jenis bus", "Wikipedia, Commons photos & Damri": "Wikipedia, foto Commons & Damri", "Traffic cameras, DKI": "Kamera lalu lintas, DKI", "Traffic cameras, Bali Tower": "Kamera lalu lintas, Bali Tower", "Traffic cameras, toll roads": "Kamera lalu lintas, jalan tol", "Bina Marga and BPJT": "Bina Marga dan BPJT",
   "Region codes": "Kode wilayah", "Map": "Peta", "OpenFreeMap · © OpenMapTiles · © OpenStreetMap contributors": "OpenFreeMap · © OpenMapTiles · © kontributor OpenStreetMap", 
-  "Footpaths and places": "Jalan kaki dan tempat", "OpenStreetMap, via Geofabrik": "OpenStreetMap, lewat Geofabrik", "House numbers": "Nomor rumah", "Overture Maps, from Meta, Foursquare and others": "Overture Maps, dari Meta, Foursquare, dan lainnya", "Icons": "Ikon", "Plus Jakarta Sans, by Tokotype": "Plus Jakarta Sans, dari Tokotype",
+  "Footpaths and places": "Jalan kaki dan tempat", "OpenStreetMap, via Geofabrik": "OpenStreetMap, lewat Geofabrik", "Addresses and places": "Alamat dan tempat", "Overture Maps, from Meta, Foursquare and others": "Overture Maps, dari Meta, Foursquare, dan lainnya", "Icons": "Ikon", "Plus Jakarta Sans, by Tokotype": "Plus Jakarta Sans, dari Tokotype",
 };
 // The dates in Sources, so a new date there needs no translating
 const MONTHS: Record<string, string> = { May: "Mei", Aug: "Agu", Oct: "Okt", Dec: "Des" }, day = (s: string) => s.replace(/\b(May|Aug|Oct|Dec)\b/g, m => MONTHS[m]);

@@ -8,6 +8,7 @@ import { find, loose, numbered, pasted, plain, streetKey } from "./find.js";
 import { fareFor, paidApart } from "./fare.js";
 import { many, min, num, onLang, tr } from "./lang.js";
 import { greyRows, greyWays } from "./loading.js";
+import { codeNote, codeSteps } from "./pluscode.js";
 import { metres, readWalk } from "./walk.js";
 import type { Arrivals, Asked, Option, RideLeg, WalkLeg } from "./plan.js";
 import type { Words } from "./lang.js";
@@ -27,6 +28,7 @@ interface Host {                                         // what app.ts lends us
   warning: (r: Route) => string;                         // a weather warning on this route, as text
 }
 
+let codeHow = false;                                     // the steps to copy a Plus Code are open, in place of the other ways to say where
 const MINE = "My location", POINT = "Point on the map";
 let D: Schedule, H: Host, asked: Asked | null = null, live: Arrivals = { ts: 0, full: false, at: new Map(), on: new Set() };
 const BAY = / Jalur \d+$/;
@@ -75,6 +77,15 @@ async function follow(link: string) {
   if (!links.has(link)) { const j = await fetch("/api/maplink?u=" + encodeURIComponent(link)).then(r => { if (r.status === 404) return { old: true }; if (!r.ok) throw new Error(String(r.status)); return r.json(); }); if (j.old) throw new Error("old"); links.set(link, j.to || ""); }
   return links.get(link)!;
 }
+// A link shared from a phone gives only the name and address. The server has a list of names: sure, or places that look like it
+interface Named { sure: boolean; found: [string, number, number][] }
+const named = new Map<string, Named>(), nameKey = (x: { name?: string; id?: string }) => `q=${encodeURIComponent(x.name!)}&id=${x.id || ""}`;
+async function findNamed(key: string) {
+  const j = await fetch("/api/place?" + key).then(r => r.ok ? r.json() as Promise<Named> : null).catch(() => null);
+  named.set(key, j || { sure: false, found: [] }); if (!j) setTimeout(() => named.delete(key), 5000);      // not now: our own search still has something
+}
+// A short Plus Code is read as one around Jakarta, so a town we don't know after it means it is somewhere else
+const ourTown = (town: string) => /\b(jakarta|bogor|depok|tangerang|bekasi)\b/i.test(town) || town.split(",").some(t => { const p = plain(t); return p.length > 2 && areas.some(a => (" " + plain(a.name) + " ").includes(" " + p + " ")); });
 // What to call a point clicked on the map. Kept in English, also in the list of recent places; placeName() says it in the page's language
 export const placeName = (name: string) => name === MINE ? tr(MINE, "Lokasi saya") : name === POINT ? tr(POINT, "Titik di peta") : name.startsWith("Near ") ? tr("Near ", "Dekat ") + name.slice(5) : name;
 export function nameAt(p: Spot) {
@@ -212,7 +223,7 @@ const walkIcon = (s = 18) => H.svg('<circle cx="11" cy="3.6" r="1.5" fill="curre
 export const tripHead = () => `<h1></h1>`;
 export const tripBody = () => `<div class="ab">${(["from", "to"] as End[]).map(w => `<label class="f"><i class="pt ${w === "from" ? "a" : "b"}"></i><span><small>${w === "from" ? tr("From", "Dari") : tr("To", "Ke")}</small>
   <span class="in"><i class="fb"></i><input type="search" data-end="${w}" autocomplete="off" spellcheck="false" placeholder="${innerWidth < 400 ? tr("Stop, route or place", "Halte, rute, tempat") : tr("Stop, route, place or address", "Halte, rute, tempat, alamat")}" aria-label="${w === "from" ? tr("From", "Dari") : tr("To", "Ke")}" role="combobox" aria-expanded="false" aria-controls="tripsug"></span></span></label>`).join("")}
-  <button class="round swap" type="button" data-act="swap" aria-label="${tr("Swap from and to", "Tukar asal dan tujuan")}" title="${tr("Swap from and to", "Tukar asal dan tujuan")}">${H.svg('<path d="M6.500 4v12M3.500 13l3 3 3-3M13.500 16V4M10.500 7l3-3 3 3"/>', 18)}</button></div><div class="sug" id="tripsug" role="listbox"></div><div class="ways"></div>`;
+  <button class="round swap" type="button" data-act="swap" aria-label="${tr("Swap from and to", "Tukar asal dan tujuan")}" title="${tr("Swap from and to", "Tukar asal dan tujuan")}">${H.svg('<path d="M6.500 4v12M3.500 13l3 3 3-3M13.500 16V4M10.500 7l3-3 3 3"/>', 18)}</button></div><div class="sug" id="tripsug" role="listbox"></div><div class="gm"></div><div class="ways"></div>`;
 
 // What else you can use instead of typing. Shown under the boxes until both are filled in
 const others = (w: End) => ([["me", AIM, placeName(MINE), tr("Stays in your browser", "Tetap di browser kamu")], ["map", PIN, tr("Choose on the map", "Pilih di peta"), tr("Tap any spot", "Ketuk titik mana saja")],
@@ -221,20 +232,30 @@ const others = (w: End) => ([["me", AIM, placeName(MINE), tr("Stays in your brow
 
 interface Row { name: string; sub: string; icon?: string; p?: Place; r?: Route }      // a place, or a route whose stop is still to be chosen
 export function wireTrip(el: HTMLElement) {
-  const inputs = [...el.querySelectorAll<HTMLInputElement>("input[data-end]")], sug = el.querySelector<HTMLElement>(".sug")!; let list: Row[] = [], sel = -1;
+  const inputs = [...el.querySelectorAll<HTMLInputElement>("input[data-end]")], sug = el.querySelector<HTMLElement>(".sug")!, gm = el.querySelector<HTMLElement>(".gm")!; let list: Row[] = [], sel = -1;
   const paint = (i: HTMLInputElement) => {
     const which = i.dataset.end as End, text = i.value.trim(), typed = text && text !== placeName(trip[which]?.name || "");
     const rows: Row[] = [], put = (e: Entry) => { rows.push({ ...rowOf(e), p: placeOf(e) }); };
-    let say = "", hint = "", missing = "", bad = false, x = typed ? pasted(text) : null; const link = !!x && /[a-z]\.[a-z]/i.test(text);
+    let say = "", hint = "", steps = "", missing = "", bad = false, x = typed ? pasted(text) : null; const link = !!x && /[a-z]\.[a-z]/i.test(text);
     if (x?.ask) {                                        // a short link: ask, then look again
       const to = links.get(x.ask);
       if (to != null) x = to ? pasted(to) : {}; else { say = tr("Opening the link…", "Membuka link…"); follow(x.ask).catch(e => { say = e.message === "old" ? tr("Links need the newest version. Close the map's Terminal window, start it again and reload this page.", "Link butuh versi terbaru. Tutup jendela Terminal peta ini, jalankan lagi, lalu muat ulang halaman ini.") : tr("The link couldn't be opened. Check your internet, then paste it again.", "Link tidak bisa dibuka. Cek internet kamu, lalu tempel lagi."); bad = true; }).then(() => { if (field !== i || i.value.trim() !== text) return; if (bad) { H.put(sug, `<div class="empty">${say}</div>`); } else paint(i); }); }
     }
+    const key = x?.name && !x.at ? nameKey(x) : "", known = named.get(key);
+    if (!say && key && loaded && !known) { say = tr("Looking for the place…", "Mencari tempatnya…"); findNamed(key).then(() => { if (field === i && i.value.trim() === text) paint(i); }); }
     if (say || typed && !loaded) {}
     else if (x) {
-      if (x.at) { const a = areaOf(x.at), name = x.name || nameAt(x.at); rows.push({ name, sub: (link ? tr("From your link", "Dari link kamu") : tr("From your coordinates", "Dari koordinat kamu")) + (a && a !== name ? " · " + a : ""), p: { name, at: x.at } }); }
-      else if (x.name && (loose(entries, areas, x.name).forEach(put), rows.length)) hint = tr("This link only has a name. The closest places we know:", "Link ini hanya berisi nama. Tempat paling mirip yang ada:");
-      else say = tr("This link doesn't say where the place is. In Google Maps, right-click the spot (on a phone, hold it), copy the coordinates and paste them here.", "Link ini tidak menyebutkan letak tempatnya. Di Google Maps, klik kanan titiknya (di ponsel, tekan lama), salin koordinatnya, lalu tempel di sini.");
+      if (x.town && !ourTown(x.town)) say = tr("This Plus Code is for a town outside Greater Jakarta.", "Plus Code ini untuk kota di luar Jabodetabek.");
+      else if (x.at) { const a = areaOf(x.at), name = x.name || nameAt(x.at); rows.push({ name, sub: (x.plus ? tr("From your Plus Code", "Dari Plus Code kamu") : link ? tr("From your link", "Dari link kamu") : tr("From your coordinates", "Dari koordinat kamu")) + (a && a !== name ? " · " + a : ""), p: { name, at: x.at }, icon: tile(PIN) }); }
+      else if (known?.sure) { const [, lat, lon] = known.found[0], at: Spot = [lat, lon], a = areaOf(at), name = x.name!.split(",")[0].trim(); rows.push({ name, sub: tr("Found by the name in your link", "Ditemukan dari nama di link kamu") + (a && a !== name ? " · " + a : ""), p: { name, at }, icon: tile(PIN) }); }
+      else if (x.name) {
+        const l = look(x.name).rows, exact = l.filter(r => plain(r.name) === plain(x!.name!.split(",")[0]));
+        for (const r of [...exact, ...(known?.found || []).map(([name, lat, lon]) => rowOf({ name, low: plain(name), kind: "other", at: [lat, lon], rank: 0 })), ...l])
+          if (rows.length < 6 && !rows.some(o => plain(o.name) === plain(r.name) && metres(o.p!.at, r.at) < 300)) rows.push({ ...r, p: { name: r.name, at: r.at, ...r.stops && { stops: r.stops } } });
+        if (rows.length) hint = tr("This link only has a name. Which one is it?", "Link ini hanya berisi nama. Yang mana tempatnya?");
+      }
+      if (!rows.length && !say) say = tr("This link doesn't say where the place is.", "Link ini tidak menyebutkan letak tempatnya.");
+      if (link && !x.at) steps = codeSteps(known?.sure ? tr("Not the right spot? Use its Plus Code", "Titiknya kurang pas? Pakai Plus Code") : rows.length ? tr("Not in the list? Use its Plus Code", "Tidak ada di daftar? Pakai Plus Code") : tr("Use its Plus Code", "Pakai Plus Code"));
     } else if (typed) {
       const l = look(text), rs = routesLike(text).slice(0, 8), some = l.rows.filter(r => r.stops).length, more = stopsLike(text).filter(e => !l.rows.some(r => r.name === e.name && r.at === e.at)).slice(0, Math.max(0, 3 - some));      // a few stops always, however many places are called that
       if (l.rows.length || more.length) rs.splice(4);
@@ -245,19 +266,19 @@ export function wireTrip(el: HTMLElement) {
     list = rows; sel = typed && rows.length ? 0 : -1;
     H.put(sug, (typed ? "" : others(which)) + (hint ? `<div class="hint">${hint}</div>` : "") +
       rows.map((r, k) => `<button class="row" type="button" role="option" data-k="${k}">${r.icon || ""}<span class="main"><b>${H.esc(placeName(r.name))}</b><small>${H.esc(r.sub)}</small></span></button>`).join("") +
-      (missing ? `<button class="row" type="button" data-paste="1">${tile(CLIP)}<span class="main link"><b>${tr(`Need number ${H.esc(missing)} exactly?`, `Perlu nomor ${H.esc(missing)} persis?`)}</b><small>${tr("Paste a Google Maps link here", "Tempel link Google Maps di sini")}</small></span></button>` : "") +
+      (missing ? `<button class="row" type="button" data-paste="1">${tile(CLIP)}<span class="main link"><b>${tr(`Need number ${H.esc(missing)} exactly?`, `Perlu nomor ${H.esc(missing)} persis?`)}</b><small>${tr("Paste its Google Maps link or Plus Code here", "Tempel link Google Maps atau Plus Code-nya di sini")}</small></span></button>` : "") +
       (!typed && rows.length ? `<button class="row clear" type="button" data-clear="1">${tr("Clear recent places", "Hapus tempat terakhir")}</button>` : "") +
-      (typed && !rows.length ? !say && !loaded && !failed ? greyRows(3, tr("Loading the places…", "Memuat daftar tempat…"), 34) : `<div class="empty">${say || (!loaded ? tr("The list of places could not be loaded.", "Daftar tempat gagal dimuat.") : text.length < 2 ? tr("Keep typing.", "Lanjutkan mengetik.") : tr(`Nothing called “${H.esc(text)}”. Try another name, click it on the map, or paste its Google Maps link or coordinates here.`, `Tidak ada yang bernama “${H.esc(text)}”. Coba nama lain, klik di peta, atau tempel link Google Maps atau koordinatnya di sini.`))}</div>` : ""));
-    mark();
+      (typed && !rows.length ? !say && !loaded && !failed ? greyRows(3, tr("Loading the places…", "Memuat daftar tempat…"), 34) : `<div class="empty">${say || (!loaded ? tr("The list of places could not be loaded.", "Daftar tempat gagal dimuat.") : text.length < 2 ? tr("Keep typing.", "Lanjutkan mengetik.") : tr(`Nothing called “${H.esc(text)}”. Try another name, click it on the map, or paste its Google Maps link, Plus Code or coordinates here.`, `Tidak ada yang bernama “${H.esc(text)}”. Coba nama lain, klik di peta, atau tempel link Google Maps, Plus Code, atau koordinatnya di sini.`))}</div>` : ""));
+    H.put(gm, typed ? steps : codeNote()); mark();
     if (typed && !loaded && !failed) loadTrip().then(() => document.activeElement === i && paint(i));
   };
   const mark = () => sug.querySelectorAll<HTMLElement>("[data-k]").forEach((b, k) => { b.classList.toggle("on", k === sel); b.setAttribute("aria-selected", String(k === sel)); });
-  const shut = () => { el.classList.remove("typing"); inputs.forEach(i => { const p = trip[i.dataset.end as End], r = routeOf(p); i.value = placeName(p?.name || ""); i.setAttribute("aria-expanded", "false"); H.put(i.previousElementSibling, r ? H.badge(r) : ""); }); H.put(sug, ""); };
+  const shut = () => { el.classList.remove("typing"); inputs.forEach(i => { const p = trip[i.dataset.end as End], r = routeOf(p); i.value = placeName(p?.name || ""); i.setAttribute("aria-expanded", "false"); H.put(i.previousElementSibling, r ? H.badge(r) : ""); }); H.put(sug, ""); H.put(gm, ""); };
   let field: HTMLInputElement | null = null;
   const take = (row: Row) => { const which = field!.dataset.end as End, i = field!; field = null; i.blur(); if (row.r) { shut(); H.choose("on", which, row.r); return; } setEnd(which, row.p!); shut(); const next = !trip.to ? inputs[1] : !trip.from ? inputs[0] : null; next?.focus({ preventScroll: true }); };
   inputs.forEach(i => {
     i.onpointerdown = () => { loadTrip(); };              // about 4 MB, so only once a place is going to be looked for
-    i.onfocus = () => { field = i; trip.editing = i.dataset.end as End; el.classList.add("typing"); i.setAttribute("aria-expanded", "true"); i.select(); paint(i); };
+    i.onfocus = () => { field = i; codeHow = false; trip.editing = i.dataset.end as End; el.classList.add("typing"); i.setAttribute("aria-expanded", "true"); i.select(); paint(i); };
     i.oninput = () => { paint(i); if (!i.value && trip[i.dataset.end as End]) { setEnd(i.dataset.end as End, null); trip.editing = i.dataset.end as End; } };
     i.onblur = () => setTimeout(() => { if (inputs.includes(document.activeElement as HTMLInputElement) || sug.contains(document.activeElement)) return; field = null; shut(); setTimeout(() => { if (!field && trip.from && trip.to) trip.editing = null; }, 900); }, 150);      // a slow click on the map still counts for this box
     i.onkeydown = e => {
@@ -266,12 +287,14 @@ export function wireTrip(el: HTMLElement) {
       else if (e.key === "Escape") { e.stopPropagation(); e.preventDefault(); i.blur(); }
     };
   });
-  sug.onpointerdown = e => e.preventDefault();           // keep the cursor in the box until the click is done
+  sug.onpointerdown = gm.onpointerdown = e => e.preventDefault();           // keep the cursor in the box until the click is done
   sug.onclick = e => { const b = (e.target as Element).closest<HTMLElement>("button"); if (!b) return; if (b.dataset.paste) { field?.focus(); field?.select(); b.querySelector("small")!.textContent = tr("Copy it in Google Maps, then paste it over your text", "Salin di Google Maps, lalu tempel menimpa teks kamu"); } else if (b.dataset.clear) { recent = []; try { localStorage.removeItem("tj.places"); } catch (err) {} if (field) paint(field); } else if (!b.dataset.how) take(list[+b.dataset.k!]); };
   el.addEventListener("click", e => {
     const t = e.target as Element, w = t.closest<HTMLElement>("[data-way]");
     if (w) choose(w.dataset.way!);
     const how = t.closest<HTMLElement>("[data-how]")?.dataset; if (how) { const w = how.for as End; field?.blur(); field = null; shut(); how.how === "me" ? locate(w) : H.choose(how.how as Way, w); }
+    const code = t.closest<HTMLElement>("[data-codehow]"); if (code) { codeHow = !!code.dataset.codehow; field?.blur(); field = null; shut(); paintTrip(el); el.querySelector<HTMLElement>(".ways [data-codehow]")?.focus({ preventScroll: true });
+      const box = el.querySelector(".ways")!.closest(".scroll"), card = el.querySelector(".pcode.wide"); if (box) box.scrollTop = card ? box.scrollTop + card.getBoundingClientRect().top - box.getBoundingClientRect().top - 12 : 0; }
     if (t.closest('[data-act="swap"]')) { const { from, to } = trip; trip.from = eitherSide(to); trip.to = eitherSide(from); asked = null; trip.options = []; trip.key = null; trip.note = null; trip.editing = !trip.from ? "from" : !trip.to ? "to" : null; shut(); H.changed("options"); draw(); compute(); }
   });
   return () => { if (!field) shut(); };                  // the names in the boxes follow what was picked on the map
@@ -303,7 +326,7 @@ export function paintTrip(el: HTMLElement) {
     ? `${none}${groups.filter(g => g[1].length).map(([h, l]) => `<h2>${h}</h2><div class="group">${l.map(opt).join("")}</div>`).join("")}
       <div class="key"><span><i class="w"></i>${tr("Walk", "Jalan kaki")}</span>${ways ? `<span><i class="q"></i>${tr("Wait", "Tunggu")}</span><span><i class="r"></i>${tr("Bus, in its route's colour", "Bus, sesuai warna rutenya")}</span>` : ""}</div>
       <p class="note">${tripFilling() && ways ? tr("Still finding buses, so more waits may turn live soon.", "Masih mencari bus, jadi waktu tunggu lain mungkin segera berubah menjadi live.") + "<br>" : ""}${tr("Live waits come from buses on the road. Estimated ones come from the timetable, and so can be off by some minutes.", "Waktu tunggu live berasal dari bus yang sedang jalan. Yang perkiraan berasal dari jadwal, jadi bisa meleset beberapa menit.")}</p>`
-    : both && trip.busy ? `<h2>${tr("Leaving now", "Berangkat sekarang")}</h2>${greyWays(tr("Looking…", "Mencari…"))}` : !both ? `<h2>${want === "from" ? tr("Where do you start?", "Berangkat dari mana?") : tr("Where are you going?", "Mau pergi ke mana?")}</h2><div class="sug">${others(want)}</div><p class="note">${tr("You can also paste a Google Maps link in the box. Your trip is worked out on your own device.", "Kamu juga bisa menempel link Google Maps di kotaknya. Perjalanan kamu dihitung di perangkat kamu sendiri.")}</p>` : ""));
+    : both && trip.busy ? `<h2>${tr("Leaving now", "Berangkat sekarang")}</h2>${greyWays(tr("Looking…", "Mencari…"))}` : !both ? codeHow ? codeSteps(tr("Copy a Plus Code on your phone", "Salin Plus Code di ponsel"), true) : `<h2>${want === "from" ? tr("Where do you start?", "Berangkat dari mana?") : tr("Where are you going?", "Mau pergi ke mana?")}</h2><div class="sug">${others(want)}</div>${codeNote()}<p class="note">${tr("Your trip is worked out on your own device.", "Perjalanan kamu dihitung di perangkat kamu sendiri.")}</p>` : ""));
   light();
   if (held && !document.activeElement?.closest("[data-way]")) [...el.querySelectorAll<HTMLElement>("[data-way]")].find(b => b.dataset.way === held)?.focus({ preventScroll: true });      // the keyboard stays where it was
 }

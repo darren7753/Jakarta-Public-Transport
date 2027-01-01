@@ -49,7 +49,7 @@ And also:
 
 - **Stops near me.** The closest stops, the walk to each and the buses you can still catch.
 - **Next buses.** Tap any stop to see what comes next.
-- **Start anywhere.** Plan from a stop, a route, a place, an address, a Google Maps link or a spot on the map.
+- **Start anywhere.** Plan from a stop, a route, a place, an address, a Google Maps link, a Plus Code or a spot on the map.
 - **Fares that follow the date.** Today's fares today, and the new ones from 2 January 2027.
 - **Every bus, or only yours.** Show the whole city, or just the buses you need to save data.
 - **Light on your phone.** Simple icons with the route number, or 3D buses if you like. Map options says how much data each one uses.
@@ -100,7 +100,7 @@ Live buses need one extra file, because their feed isn't published for public us
 | Traffic cameras, toll roads | [Bina Marga](https://binamarga.pu.go.id/contents/cctv_tol) (video from the toll operators) and [BPJT](https://bpjt.pu.go.id/cctv/) (positions) | Official |
 | Weather forecasts and warnings | [BMKG](https://data.bmkg.go.id) | Official |
 | Footpaths and places for the trip planner | [OpenStreetMap](https://www.openstreetmap.org/copyright), via [Geofabrik](https://download.geofabrik.de/asia/indonesia/java.html) | Open |
-| House numbers | [Overture Maps](https://docs.overturemaps.org/attribution/#places) places: Meta, Microsoft and others ([CDLA Permissive 2.0](https://cdla.dev/permissive-2-0/)), Foursquare (© 2024 Foursquare Labs, Inc., [Apache 2.0](https://www.apache.org/licenses/LICENSE-2.0)), AllThePlaces (CC0); only numbers and positions kept | Open |
+| Addresses and places | [Overture Maps](https://docs.overturemaps.org/attribution/#places) places: Meta, Microsoft and others ([CDLA Permissive 2.0](https://cdla.dev/permissive-2-0/)), Foursquare (© 2024 Foursquare Labs, Inc., [Apache 2.0](https://www.apache.org/licenses/LICENSE-2.0)), AllThePlaces (CC0); only names, addresses and positions kept | Open |
 | Region codes | [cahyadsn/wilayah](https://github.com/cahyadsn/wilayah) (MIT) | Open |
 | Basemap | [OpenFreeMap](https://openfreemap.org), © [OpenMapTiles](https://openmaptiles.org), © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) | Open |
 | Map library, video players | [MapLibre GL JS](https://maplibre.org) (BSD), [hls.js](https://github.com/video-dev/hls.js) (Apache 2.0), [mpegts.js](https://github.com/xqq/mpegts.js) (MIT) | Open |

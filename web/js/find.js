@@ -231,21 +231,49 @@ export function numbered(entries, areas, book, text, like) {
 const ok = (lat, lon) => isFinite(lat) && isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180 && (lat || lon) ? [lat, lon] : undefined;
 const PAIR = /^\s*\(?\s*(-?\d{1,2}\.\d+)\s*°?\s*[,;\s]\s*(-?\d{1,3}\.\d+)\s*°?\s*\)?\s*$/;
 const DMS = /(\d{1,3})\s*°\s*(\d{1,2})\s*['′’]\s*(\d{1,2}(?:\.\d+)?)\s*(?:"|″|”|'')\s*([NSEW])/gi;
-const pair = (s) => { const m = s && PAIR.exec(s.replace(/^loc:/, "")); return m ? ok(+m[1], +m[2]) : undefined; };
-// null: not a link or coordinates, so a name. {}: a link we can get nothing from.
+const degrees = (s) => {
+    const d = [...s.matchAll(DMS)], v = (m) => (+m[1] + +m[2] / 60 + +m[3] / 3600) * (/[SW]/i.test(m[4]) ? -1 : 1), ns = d.find(m => /[NS]/i.test(m[4])), ew = d.find(m => /[EW]/i.test(m[4]));
+    return d.length === 2 && ns && ew ? ok(v(ns), v(ew)) : undefined;
+};
+const pair = (s) => { const m = s && PAIR.exec(s.replace(/^loc:/, "")); return m ? ok(+m[1], +m[2]) : s ? degrees(s) : undefined; };
+// "RR4J+2C Menteng" or "6P58RR4J+2C": a square of about 14 m, written in letters (Open Location Code). The short one leaves out its first letters and is
+// the closest such square to here. All of Greater Jakarta is less than half a degree from HERE, so that always gives the right one.
+const HERE = [-6.3, 106.83], LETTERS = "23456789CFGHJMPQRVWX", CODE = /(?:^|[\s,(])((?:[2-9CFGHJMPQRVWX]{2}){2,4})\+([2-9CFGHJMPQRVWX]{2,7})(?=$|[\s,)])/i;
+function plusCode(text) {
+    const m = text && CODE.exec(text);
+    if (!m)
+        return null;
+    const gone = 8 - m[1].length, s = ("2".repeat(gone) + m[1] + m[2]).toUpperCase(), n = [...s].map(c => LETTERS.indexOf(c)), at = [-90, -180];
+    let size = 20, high = 0, wide = 0;
+    for (let i = 0; i < 10; i += 2) {
+        at[0] += n[i] * size;
+        at[1] += n[i + 1] * size;
+        high = wide = size;
+        size /= 20;
+    }
+    for (const x of n.slice(10)) {
+        high /= 5;
+        wide /= 4;
+        at[0] += Math.floor(x / 4) * high;
+        at[1] += x % 4 * wide;
+    }
+    at[0] += high / 2;
+    at[1] += wide / 2;
+    if (gone) {
+        const step = gone === 4 ? 1 : 20;
+        at.forEach((v, k) => { at[k] = v + Math.round((HERE[k] - v) / step) * step; });
+    }
+    const town = text.slice(m.index + m[0].length).replace(/^[\s,)]+/, "").trim();
+    return ok(...at) ? { at, plus: true, name: `${m[1]}+${m[2]}`.toUpperCase(), ...gone && town && { town } } : null;
+}
+// null: not a link, code or coordinates, so a name. {}: a link we can get nothing from.
 export function pasted(text) {
     const c = pair(text);
     if (c)
         return { at: c };
-    const d = [...text.matchAll(DMS)];
-    if (d.length === 2) {
-        const v = (m) => (+m[1] + +m[2] / 60 + +m[3] / 3600) * (/[SW]/i.test(m[4]) ? -1 : 1), ns = d.find(m => /[NS]/i.test(m[4])), ew = d.find(m => /[EW]/i.test(m[4]));
-        if (ns && ew)
-            return { at: ok(v(ns), v(ew)) };
-    }
-    const link = /(?:https?:\/\/)?(?:(?:www\.|maps\.)?google\.[a-z.]{2,6}|maps\.app\.goo\.gl|goo\.gl)\/\S*/i.exec(text)?.[0] || /https?:\/\/\S+/i.exec(text)?.[0];
+    const link = /(?:https?:\/\/)?(?:(?:www\.|maps\.)?google\.[a-z.]{2,6}|maps\.app\.goo\.gl|goo\.gl)[\/?]\S*/i.exec(text)?.[0] || /https?:\/\/\S+/i.exec(text)?.[0];
     if (!link)
-        return null;
+        return plusCode(text);
     let u;
     try {
         u = new URL(/^http/i.test(link) ? link : "https://" + link);
@@ -257,14 +285,17 @@ export function pasted(text) {
         return { ask: u.href };
     if (!/(^|\.)google\.[a-z.]{2,6}$/i.test(u.hostname))
         return {};
-    let path = u.pathname;
+    let path = u.pathname.replaceAll("+", " ");
     try {
         path = decodeURIComponent(path);
     }
-    catch (e) { }
+    catch (e) { } // "+" is a space here; a real one (in a Plus Code) is %2B
     const q = u.searchParams, asked = q.get("destination") || q.get("daddr") || q.get("query") || q.get("q"), last = (r) => [...path.matchAll(r)].pop();
-    const title = /\/place\/([^/@]+)/.exec(path)?.[1].replaceAll("+", " ").trim(), name = title && !PAIR.test(title) && !/°/.test(title) ? title : asked && !pair(asked) ? asked : undefined;
+    const title = /\/(?:place|search)\/(.+?)(?=\/(?:@|data=|$)|$)/.exec(path)?.[1].trim(), said = [title, asked].find(s => s && !pair(s)) || undefined, code = plusCode(title) || plusCode(asked);
     const pin = last(/!3d(-?[\d.]+)!4d(-?[\d.]+)/g), way = last(/!1d(-?[\d.]+)!2d(-?[\d.]+)/g), eye = /@(-?[\d.]+),(-?[\d.]+)/.exec(path);
-    const at = pin && ok(+pin[1], +pin[2]) || way && ok(+way[2], +way[1]) || pair(asked) || pair(title || null) || pair(q.get("ll")) || !name && eye && ok(+eye[1], +eye[2]) || undefined;
-    return { at, name };
+    const sure = pin && ok(+pin[1], +pin[2]) || way && ok(+way[2], +way[1]) || pair(asked) || pair(title) || pair(q.get("ll"));
+    if (!sure && code)
+        return code;
+    const name = code ? undefined : said, at = sure || !name && eye && ok(+eye[1], +eye[2]) || undefined, id = at ? undefined : /0x[0-9a-f]{15,16}(?=:0x)/i.exec(q.get("ftid") || path)?.[0].toLowerCase();
+    return { at, name, ...id && { id } };
 }

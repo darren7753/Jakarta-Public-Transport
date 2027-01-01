@@ -155,25 +155,44 @@ export function numbered(entries: Entry[], areas: Area[], book: Book, text: stri
   return { no: no + letter.toUpperCase(), found, key: k };
 }
 
-// ============================== Google Maps links and coordinates ==============================
-export interface Pasted { at?: Spot; name?: string; ask?: string }      // ask: a short link; only Google knows where it goes. The 0x2e69...:0x... in links is no position: read as an S2 cell it is right to ~8 km only.
+// ============================== Google Maps links, Plus Codes and coordinates ==============================
+// ask: a short link; only Google knows where it goes. id: what Google calls the place, in a link that gives only its name (phones share those). Read as an S2 cell it is
+// right at the place or kilometres off, so it only helps the server choose (place_lookup.py). plus: a Plus Code; town: what was written after a short one.
+export interface Pasted { at?: Spot; name?: string; ask?: string; id?: string; plus?: boolean; town?: string }
 const ok = (lat: number, lon: number): Spot | undefined => isFinite(lat) && isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180 && (lat || lon) ? [lat, lon] : undefined;
 const PAIR = /^\s*\(?\s*(-?\d{1,2}\.\d+)\s*°?\s*[,;\s]\s*(-?\d{1,3}\.\d+)\s*°?\s*\)?\s*$/;
 const DMS = /(\d{1,3})\s*°\s*(\d{1,2})\s*['′’]\s*(\d{1,2}(?:\.\d+)?)\s*(?:"|″|”|'')\s*([NSEW])/gi;
-const pair = (s: string | null) => { const m = s && PAIR.exec(s.replace(/^loc:/, "")); return m ? ok(+m[1], +m[2]) : undefined; };
-// null: not a link or coordinates, so a name. {}: a link we can get nothing from.
+const degrees = (s: string) => {
+  const d = [...s.matchAll(DMS)], v = (m: RegExpMatchArray) => (+m[1] + +m[2] / 60 + +m[3] / 3600) * (/[SW]/i.test(m[4]) ? -1 : 1), ns = d.find(m => /[NS]/i.test(m[4])), ew = d.find(m => /[EW]/i.test(m[4]));
+  return d.length === 2 && ns && ew ? ok(v(ns), v(ew)) : undefined;
+};
+const pair = (s?: string | null) => { const m = s && PAIR.exec(s.replace(/^loc:/, "")); return m ? ok(+m[1], +m[2]) : s ? degrees(s) : undefined; };
+// "RR4J+2C Menteng" or "6P58RR4J+2C": a square of about 14 m, written in letters (Open Location Code). The short one leaves out its first letters and is
+// the closest such square to here. All of Greater Jakarta is less than half a degree from HERE, so that always gives the right one.
+const HERE: Spot = [-6.3, 106.83], LETTERS = "23456789CFGHJMPQRVWX", CODE = /(?:^|[\s,(])((?:[2-9CFGHJMPQRVWX]{2}){2,4})\+([2-9CFGHJMPQRVWX]{2,7})(?=$|[\s,)])/i;
+function plusCode(text?: string | null): Pasted | null {
+  const m = text && CODE.exec(text); if (!m) return null;
+  const gone = 8 - m[1].length, s = ("2".repeat(gone) + m[1] + m[2]).toUpperCase(), n = [...s].map(c => LETTERS.indexOf(c)), at: Spot = [-90, -180]; let size = 20, high = 0, wide = 0;
+  for (let i = 0; i < 10; i += 2) { at[0] += n[i] * size; at[1] += n[i + 1] * size; high = wide = size; size /= 20; }
+  for (const x of n.slice(10)) { high /= 5; wide /= 4; at[0] += Math.floor(x / 4) * high; at[1] += x % 4 * wide; }
+  at[0] += high / 2; at[1] += wide / 2;
+  if (gone) { const step = gone === 4 ? 1 : 20; at.forEach((v, k) => { at[k] = v + Math.round((HERE[k] - v) / step) * step; }); }
+  const town = text.slice(m.index + m[0].length).replace(/^[\s,)]+/, "").trim();
+  return ok(...at) ? { at, plus: true, name: `${m[1]}+${m[2]}`.toUpperCase(), ...gone && town && { town } } : null;
+}
+// null: not a link, code or coordinates, so a name. {}: a link we can get nothing from.
 export function pasted(text: string): Pasted | null {
   const c = pair(text); if (c) return { at: c };
-  const d = [...text.matchAll(DMS)]; if (d.length === 2) {
-    const v = (m: RegExpMatchArray) => (+m[1] + +m[2] / 60 + +m[3] / 3600) * (/[SW]/i.test(m[4]) ? -1 : 1), ns = d.find(m => /[NS]/i.test(m[4])), ew = d.find(m => /[EW]/i.test(m[4])); if (ns && ew) return { at: ok(v(ns), v(ew)) }; }
-  const link = /(?:https?:\/\/)?(?:(?:www\.|maps\.)?google\.[a-z.]{2,6}|maps\.app\.goo\.gl|goo\.gl)\/\S*/i.exec(text)?.[0] || /https?:\/\/\S+/i.exec(text)?.[0]; if (!link) return null;
+  const link = /(?:https?:\/\/)?(?:(?:www\.|maps\.)?google\.[a-z.]{2,6}|maps\.app\.goo\.gl|goo\.gl)[\/?]\S*/i.exec(text)?.[0] || /https?:\/\/\S+/i.exec(text)?.[0]; if (!link) return plusCode(text);
   let u: URL; try { u = new URL(/^http/i.test(link) ? link : "https://" + link); } catch (e) { return {}; }
   if (/(^|\.)goo\.gl$/i.test(u.hostname)) return { ask: u.href };
   if (!/(^|\.)google\.[a-z.]{2,6}$/i.test(u.hostname)) return {};
-  let path = u.pathname; try { path = decodeURIComponent(path); } catch (e) {}
+  let path = u.pathname.replaceAll("+", " "); try { path = decodeURIComponent(path); } catch (e) {}      // "+" is a space here; a real one (in a Plus Code) is %2B
   const q = u.searchParams, asked = q.get("destination") || q.get("daddr") || q.get("query") || q.get("q"), last = (r: RegExp) => [...path.matchAll(r)].pop();
-  const title = /\/place\/([^/@]+)/.exec(path)?.[1].replaceAll("+", " ").trim(), name = title && !PAIR.test(title) && !/°/.test(title) ? title : asked && !pair(asked) ? asked : undefined;
+  const title = /\/(?:place|search)\/(.+?)(?=\/(?:@|data=|$)|$)/.exec(path)?.[1].trim(), said = [title, asked].find(s => s && !pair(s)) || undefined, code = plusCode(title) || plusCode(asked);
   const pin = last(/!3d(-?[\d.]+)!4d(-?[\d.]+)/g), way = last(/!1d(-?[\d.]+)!2d(-?[\d.]+)/g), eye = /@(-?[\d.]+),(-?[\d.]+)/.exec(path);
-  const at = pin && ok(+pin[1], +pin[2]) || way && ok(+way[2], +way[1]) || pair(asked) || pair(title || null) || pair(q.get("ll")) || !name && eye && ok(+eye[1], +eye[2]) || undefined;
-  return { at, name };
+  const sure = pin && ok(+pin[1], +pin[2]) || way && ok(+way[2], +way[1]) || pair(asked) || pair(title) || pair(q.get("ll"));
+  if (!sure && code) return code;
+  const name = code ? undefined : said, at = sure || !name && eye && ok(+eye[1], +eye[2]) || undefined, id = at ? undefined : /0x[0-9a-f]{15,16}(?=:0x)/i.exec(q.get("ftid") || path)?.[0].toLowerCase();
+  return { at, name, ...id && { id } };
 }

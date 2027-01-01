@@ -8,6 +8,7 @@ gets the same copy from /api/live, so more visitors don't mean more requests to 
 buses report where they differ from the timetable (renamed stops). /api/look says what one page is looking at, and returns its opened bus.
 For the trip planner, /api/arrivals?stops=... says which buses are on their way to those stops and when they get there.
 /api/maplink?u=... opens a shared (short) Google Maps link, to read the place from it.
+/api/place?q=<name, address>&id=<0x...> finds a place by name, for links that say no more than that (place_lookup.py).
 Weather from BMKG's open data: /api/weather/warnings (active warnings around Jakarta, with their areas, fetched when
 asked) and /api/weather/forecasts (every kelurahan in web/weather.json at the next few time steps, fetched in the background).
 
@@ -49,6 +50,7 @@ from urllib.request import Request, urlopen
 import paho.mqtt.client as mqtt
 
 import net
+import place_lookup
 from molecool_login import SESSION as MOL_SESSION, save_session
 
 WEB = Path(__file__).parent / "web"
@@ -850,13 +852,16 @@ def forecasts():
     return body
 
 
+place_lock = threading.Lock()
+
+
 def map_link(url):
     """Where a shared Google Maps link leads: the long address, which has the place in it. "" if it isn't such a link or leads
     nowhere. Only Google's two short-link hosts are ever asked, and the long address itself is not opened."""
     for _ in range(4):
         m = re.fullmatch(r"https?://(maps\.app\.goo\.gl|goo\.gl)(/[\w/-]+)(?:\?[^\s#]*)?", url)
         if not m or (m[1] == "goo.gl" and not m[2].startswith("/maps/")):
-            return url if re.match(r"https://(www\.|maps\.)?google\.[a-z.]{2,6}/", url) else ""
+            return url if re.match(r"https://(www\.|maps\.)?google\.[a-z.]{2,6}[/?]", url) else ""      # an iPhone's has no slash: https://maps.google.com?q=...
         c = http.client.HTTPSConnection(m[1], timeout=8)
         try:
             c.request("GET", m[2], headers={"User-Agent": "curl/8"})
@@ -915,6 +920,13 @@ class Handler(SimpleHTTPRequestHandler):
             except (OSError, http.client.HTTPException) as e:
                 print("map link:", repr(e), flush=True)
                 self.send_error(502)
+            return
+        if path == "/api/place":                                       # ?q=<name, address>&id=<first half of Google's place id, if known>
+            q = {k: unquote(v) for k, _, v in (kv.partition("=") for kv in query.split("&"))}
+            cell = q.get("id", "")
+            with place_lock:                                           # one at a time: it reads through the whole list
+                sure, found = place_lookup.find_place(q.get("q", "")[:300], int(cell, 16) if re.fullmatch(r"0x[0-9a-f]{15,16}", cell) else 0)
+            self.send_json({"sure": sure, "found": found})
             return
         if path == "/api/cctv-token":
             # Does this Molecool camera have a token right now? If so the page plays it through /api/cctv-stream (below),
